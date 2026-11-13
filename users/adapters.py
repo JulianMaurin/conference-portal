@@ -92,6 +92,18 @@ def _whitelisted_emails() -> frozenset[str]:
     return frozenset(entry.strip().lower() for entry in configured if entry.strip())
 
 
+def _is_whitelisted(email: str, email_hash: str) -> bool:
+    """
+    Return whether *email* is on the whitelist, logging the hit.
+
+    Touches no database.
+    """
+    if email in _whitelisted_emails():
+        logger.info("Email found in whitelist", email=email_hash)
+        return True
+    return False
+
+
 def _get_oauth_token() -> str | None:
     """
     Return a valid Bearer token, or ``None`` if OAuth2 is not configured.
@@ -163,16 +175,26 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         email = email.lower().strip()
         email_hash = hash_email(email)
 
-        # Superusers and whitelisted emails bypass everything
-        if self._is_privileged(email, email_hash):
+        # The whitelist needs no database, so it is answered before anything can fail.
+        if _is_whitelisted(email, email_hash):
             return True
 
         event = self._selected_event
 
+        # One lookup for the whole method. The superuser check below and every branch after it
+        # ask about the same row, so fetching it once also settles what a failed fetch means:
+        # a database error is a hard deny everywhere, rather than "not a superuser, carry on"
+        # in one place and "deny" in the next.
         found, user = self._lookup_user(email, email_hash)
         if not found:
             # The lookup itself failed (database error), which is not a "no such user".
             return False
+
+        # Above the is_active check, matching the documented order: an account that can reach the
+        # admin site is not locked out of the site it administers by its own event configuration.
+        if user is not None and user.is_superuser:
+            logger.info("Admin authorized", email=email_hash)
+            return True
 
         # A deactivated/banned account is never authorized. Deny up front so we neither call the
         # external validation API nor re-link the user to the event, instead of relying on a later
@@ -257,9 +279,14 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
 
     @staticmethod
     def _is_privileged(email: str, email_hash: str) -> bool:
-        """Check if email is whitelisted or belongs to a superuser."""
-        if email in _whitelisted_emails():
-            logger.info("Email found in whitelist", email=email_hash)
+        """
+        Check if email is whitelisted or belongs to a superuser.
+
+        Kept for ``can_login_by_email``, which asks the question on its own and has no user row in
+        hand. ``is_email_authorized`` answers the same two questions inline instead, because it
+        already has to fetch the user for everything that follows.
+        """
+        if _is_whitelisted(email, email_hash):
             return True
 
         UserModel = _user_model()  # noqa: N806  # NOSONAR(S117)

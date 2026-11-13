@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Any
 import httpx2
 import pytest
 from django.conf import settings
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from events.models import Event
 from users.adapters import AccountAdapter
@@ -495,3 +497,54 @@ def test_can_login_by_email_swallows_errors(
     httpx2_mock.post(api_url).mock(side_effect=side_effect)
 
     assert adapter.can_login_by_email("user@example.com") is False
+
+
+@pytest.mark.django_db
+def test_authorization_looks_the_account_up_once(
+    adapter: AccountAdapter,
+    event: Event,
+    settings: Settings,
+) -> None:
+    """
+    Authorizing an email fetches its user row once, not once per check.
+
+    The superuser check and every branch after it ask about the same row, so splitting them across
+    two lookups both doubled the query on the login path and let the two disagree about what a
+    database error means.
+    """
+    settings.AUTHORIZED_EMAILS_WHITELIST = []
+    settings.EMAIL_VALIDATION_API_URL_FALLBACK = ""
+    user = CustomUser.objects.create_user(email="member@example.com")
+    user.events.add(event)
+    adapter.set_selected_event(event)
+
+    with CaptureQueriesContext(connection) as ctx:
+        assert adapter.is_email_authorized("member@example.com") is True
+
+    lookups = [q for q in ctx.captured_queries if 'FROM "users_customuser"' in q["sql"]]
+    assert len(lookups) == 1, f"expected one user lookup, got {len(lookups)}"
+
+
+@pytest.mark.django_db
+def test_deactivated_superuser_is_still_authorized(
+    adapter: AccountAdapter,
+    event: Event,
+    settings: Settings,
+) -> None:
+    """
+    A superuser is checked above the is_active gate, as the documented order says.
+
+    Pinned because the check moved: it used to live in ``_is_privileged``, ahead of the lookup,
+    and now sits inline between the lookup and the is_active gate.
+    """
+    settings.AUTHORIZED_EMAILS_WHITELIST = []
+    settings.EMAIL_VALIDATION_API_URL_FALLBACK = ""
+    admin = CustomUser.objects.create_superuser(
+        email="root@example.com",
+        password="superuser" + "123!",
+    )
+    admin.is_active = False
+    admin.save(update_fields=["is_active"])
+    adapter.set_selected_event(event)
+
+    assert adapter.is_email_authorized("root@example.com") is True
