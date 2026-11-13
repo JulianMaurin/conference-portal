@@ -38,3 +38,26 @@ class TestValidateVideoLink:
     def test_subdomain_youtube(self) -> None:
         """Accept YouTube URLs served from subdomains like www.youtube.com."""
         validate_video_link("https://www.youtube.com/watch?v=abc")
+
+    def test_explicit_port_valid(self) -> None:
+        """Accept a provider URL that spells out its port."""
+        validate_video_link("https://www.youtube.com:443/watch?v=abc")
+
+    def test_uppercase_host_valid(self) -> None:
+        """Accept a provider URL whose host was typed in capitals."""
+        validate_video_link("https://YouTube.com/watch?v=abc")
+
+    def test_provider_as_userinfo_rejected(self) -> None:
+        """Reject a URL that only names a provider in its userinfo."""
+        with pytest.raises(ValidationError, match="valid video provider"):
+            validate_video_link("https://youtube.com@evil.example/watch?v=abc")
+
+    def test_provider_as_prefix_rejected(self) -> None:
+        """Reject a look-alike host that merely starts with a provider domain."""
+        with pytest.raises(ValidationError, match="valid video provider"):
+            validate_video_link("https://youtube.com.evil.example/watch?v=abc")
+
+    def test_unparsable_url(self) -> None:
+        """Report an unparsable URL as a validation error, not a raw ValueError."""
+        with pytest.raises(ValidationError, match="Invalid URL format"):
+            validate_video_link("https://[::1/watch?v=abc")

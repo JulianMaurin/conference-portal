@@ -22,9 +22,12 @@ def validate_video_link(video_link: str) -> None:
         return
 
     try:
-        parsed = urlparse(video_link)
-        hostname = parsed.netloc.lower()
-    except ValueError as exc:  # pragma: no cover
+        # ``hostname``, not ``netloc``: netloc also carries the port and any userinfo, so
+        # "https://youtube.com:443/watch?v=x" compared as a whole string matches no provider and
+        # was rejected. ``hostname`` is already lowercased by urllib, and it is the part the
+        # same-origin comparison below is actually about.
+        hostname = urlparse(video_link).hostname or ""
+    except ValueError as exc:
         raise ValidationError(
             _("Invalid URL format"),
             code="invalid_url",

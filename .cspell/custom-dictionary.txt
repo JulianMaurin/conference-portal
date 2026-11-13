@@ -297,6 +297,7 @@ upvote
 urllib
 urlopen
 usefixtures
+userinfo
 venv
 viewports
 vimeocdn
