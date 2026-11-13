@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18-trixie@sha256:4ef4dbc939d61acea57712655ddb4b4ab27419c913f94cca0cd57cb3ea3c2280
+    image: postgres:18-trixie@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553
     container_name: ${CONTAINER_PREFIX}-postgres
     restart: unless-stopped
     volumes:
@@ -24,7 +24,7 @@ services:
     # Shared cache. The Q&A rate limiter counts per account here, and the allauth OAuth bearer
     # token is cached here too; both need a backend common to every worker, which the default
     # per-process local memory cache is not.
-    image: redis:8-alpine@sha256:becdda6c7f4b3fb42e42fd7f120bbf5c54c4caaaf16f26da24e4563d2c1f0576
+    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
     container_name: ${CONTAINER_PREFIX}-redis
     restart: unless-stopped
     # Cache-only, so persistence is off: losing the contents on restart costs at most a reset
