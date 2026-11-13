@@ -94,9 +94,8 @@ class TalkDetailView(DetailView[Talk]):
         context = super().get_context_data(**kwargs)
         talk = self.object
 
-        # Resolve the video gate before the template reads get_video_link / video_provider.
-        # ``video_provider`` is a cached_property over ``get_video_link``, so unlocking after
-        # the first read would leave the cached "" in place.
+        # Resolve the video gate before the template reads get_video_link, which returns "" for
+        # every viewer until it is set.
         talk.allow_videos_for(self.request.user)
 
         stats = talk.get_rating_stats()

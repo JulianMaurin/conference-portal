@@ -151,14 +151,58 @@ class TestTalkModel:
         ],
     )
     def test_video_provider(self, video_link: str, expected_provider: str) -> None:
-        """Return the canonical provider name regardless of YouTube URL format."""
+        """
+        Return the canonical provider name regardless of YouTube URL format.
+
+        No ``videos_unlocked`` and no ``SHOW_UPCOMING_TALKS_LINKS`` override: who hosts a recording
+        does not depend on who is asking or on when the talk is scheduled. Needing both to read this
+        was the sign it was routed through the viewer gate.
+        """
         talk = baker.prepare(Talk, event=baker.make(Event), video_link=video_link)
         talk.save()
-        # ``video_provider`` reads ``get_video_link``, which is gated on the viewer.
-        talk.videos_unlocked = True
 
-        with override_settings(SHOW_UPCOMING_TALKS_LINKS=True):
-            assert talk.video_provider == expected_provider
+        assert talk.video_provider == expected_provider
+
+    def test_video_provider_ignores_the_viewer_gate(self) -> None:
+        """
+        The provider is the same whether or not this viewer may watch.
+
+        ``video_provider`` is a cached_property. While it went through ``get_video_link`` a read
+        before the view called ``allow_videos_for`` cached "" for good, so the player rendered
+        without its provider-specific controls.
+        """
+        talk = baker.prepare(
+            Talk,
+            event=baker.make(Event),
+            video_link="https://youtu.be/abcdefghijk",
+        )
+        talk.save()
+        assert talk.videos_unlocked is False
+
+        assert talk.video_provider == VideoProvider.Youtube.name
+
+    @pytest.mark.django_db
+    def test_video_provider_falls_back_to_the_streaming(self) -> None:
+        """A talk with no link of its own reports the provider of its covering streaming."""
+        room = baker.make(Room)
+        start = timezone.now()
+        talk = baker.make(
+            Talk,
+            event=baker.make(Event),
+            room=room,
+            video_link="",
+            start_time=start,
+            duration=timedelta(minutes=30),
+        )
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=start - timedelta(minutes=5),
+            end_time=start + timedelta(hours=1),
+            video_link="https://vimeo.com/12345",
+        )
+
+        assert talk.video_provider == VideoProvider.Vimeo.name
 
     @pytest.mark.parametrize(
         ("video_link", "expected_validation_error"),
