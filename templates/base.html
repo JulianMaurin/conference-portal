@@ -17,9 +17,12 @@
     {# Tints the browser UI to match the header on Android and installed web apps. #}
     <meta name="theme-color" content="#3778be" />
     <script>
-      // Prevent flash of wrong theme: runs synchronously before first paint
+      // Prevent flash of wrong theme: runs synchronously before first paint.
+      // localStorage throws rather than returning null where storage is blocked, so read it
+      // defensively and fall back to the system preference.
       (function() {
-        var stored = localStorage.getItem('theme');
+        var stored = null;
+        try { stored = localStorage.getItem('theme'); } catch (err) { /* storage unavailable */ }
         if (stored === 'dark' || (!stored && globalThis.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
         }
@@ -262,11 +265,25 @@
       })();
     </script>
     <script>
+      // Reading or writing localStorage throws, it does not return null, when storage is blocked
+      // (Safari with all cookies blocked, some private modes, an embedded webview). Unguarded,
+      // the write below aborted the click handler between toggling the class and updating the
+      // icons, leaving a dark page with a moon icon and a toggle that only worked every other
+      // press. saved-talks.js already wraps its own access for the same reason.
       (function() {
         var toggle = document.getElementById('theme-toggle');
         var iconLight = document.getElementById('theme-icon-light');
         var iconDark = document.getElementById('theme-icon-dark');
         var html = document.documentElement;
+
+        function storedTheme() {
+          try { return localStorage.getItem('theme'); } catch (err) { return null; }
+        }
+
+        function storeTheme(value) {
+          // The theme still applies for this page view; only the memory of it is lost.
+          try { localStorage.setItem('theme', value); } catch (err) { /* storage unavailable */ }
+        }
 
         function updateIcons() {
           var isDark = html.classList.contains('dark');
@@ -280,14 +297,14 @@
           html.classList.add('theme-transition');
           html.classList.toggle('dark');
           var isDark = html.classList.contains('dark');
-          localStorage.setItem('theme', isDark ? 'dark' : 'light');
+          storeTheme(isDark ? 'dark' : 'light');
           updateIcons();
           setTimeout(function() { html.classList.remove('theme-transition'); }, 300);
         });
 
         // Listen for system theme changes when no explicit preference is stored
         globalThis.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
-          if (!localStorage.getItem('theme')) {
+          if (!storedTheme()) {
             html.classList.toggle('dark', e.matches);
             updateIcons();
           }
