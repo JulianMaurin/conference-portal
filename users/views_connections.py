@@ -23,6 +23,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
+from django.db import transaction
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -314,12 +315,21 @@ def _send_add_email_code(email: str, code: str, event_name: str) -> None:
     )
 
 
+@transaction.atomic
 def _finalize_add_email(
     user: Any,
     email: str,
     event_slug: str,
 ) -> None:
-    """Create verified EmailAddress, update user email if needed, link to event."""
+    """
+    Create verified EmailAddress, update user email if needed, link to event.
+
+    Atomic because the destructive step comes first: the account's existing primary address is
+    demoted before either of the two writes that can fail on a uniqueness constraint. allauth has a
+    partial unique index on a verified address, and ``CustomUser.email`` is unique, so another
+    account claiming this address between step one (which checked it was free) and here would raise
+    and leave this account with no primary address at all.
+    """
     # Demote any existing primary emails for this user
     EmailAddress.objects.filter(user=user, primary=True).exclude(email__iexact=email).update(
         primary=False,

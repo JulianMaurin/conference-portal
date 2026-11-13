@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 MAX_MERGE_IDS = 500
 
 
+@login_required
 @require_POST
 def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
     """
@@ -38,6 +39,12 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
 
     If the talk is already saved, it removes the saved status. Otherwise, it saves the talk. Returns
     an HTMX partial with the updated bookmark button.
+
+    ``login_required`` alongside ``LoginRequiredMiddleware``, matching ``merge_saved_talks`` and
+    every other write endpoint here. The middleware already closes this view, but ``talks.urls``
+    says in so many words that the bookmark endpoints carry their own decorator as well, and this
+    one did not. A ``login_not_required`` added to the URL later would have opened it with nothing
+    behind it, which is the exact thing that docstring promises cannot happen.
     """
     user = cast("CustomUser", request.user)
     talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
