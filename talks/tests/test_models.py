@@ -186,6 +186,107 @@ class TestTalkModel:
 
 
 @pytest.mark.django_db
+class TestTalkPartialSaveKeepsDerivedFields:
+    """A save naming only some fields still persists the columns derived from them."""
+
+    def test_rescheduling_persists_the_new_end_time(self) -> None:
+        """
+        Moving a talk updates end_time even when only start_time is in update_fields.
+
+        This is how the Pretalx importer writes a reschedule (``update_talk`` saves just the fields
+        that differ), so without this the database kept the old finish time: the detail page printed
+        it, and both the "Happening Now" / "Completed" filters and the room overlap check key on
+        end_time.
+        """
+        talk = baker.make(
+            Talk,
+            event=baker.make(Event),
+            start_time=datetime(2026, 6, 1, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+
+        talk.start_time = datetime(2026, 6, 1, 11, 0, tzinfo=UTC)
+        talk.save(update_fields=["start_time", "updated_at"])
+        talk.refresh_from_db()
+
+        assert talk.end_time == datetime(2026, 6, 1, 11, 30, tzinfo=UTC)
+
+    def test_changing_duration_persists_the_new_end_time(self) -> None:
+        """A duration change moves end_time too, on the same partial-save path."""
+        talk = baker.make(
+            Talk,
+            event=baker.make(Event),
+            start_time=datetime(2026, 6, 1, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+
+        talk.duration = timedelta(minutes=90)
+        talk.save(update_fields=["duration", "updated_at"])
+        talk.refresh_from_db()
+
+        assert talk.end_time == datetime(2026, 6, 1, 11, 30, tzinfo=UTC)
+
+    def test_unrelated_partial_save_leaves_end_time_correct(self) -> None:
+        """Saving an unrelated field neither breaks end_time nor needs to change it."""
+        talk = baker.make(
+            Talk,
+            event=baker.make(Event),
+            title="Before",
+            start_time=datetime(2026, 6, 1, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+
+        talk.title = "After"
+        talk.save(update_fields=["title", "updated_at"])
+        talk.refresh_from_db()
+
+        assert talk.title == "After"
+        assert talk.end_time == datetime(2026, 6, 1, 10, 30, tzinfo=UTC)
+
+    def test_partial_save_on_a_stale_copy_keeps_newer_derived_columns(self) -> None:
+        """
+        A partial save writes back only the derived columns it recomputed, not every one it holds.
+
+        The chair toggle saves ``session_chair`` on a talk it loaded moments earlier. If an admin
+        pasted a recording link in between, writing all derived columns from that copy would put the
+        old, empty link back.
+        """
+        talk = baker.make(
+            Talk,
+            event=baker.make(Event),
+            title="Before",
+            start_time=datetime(2026, 6, 1, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+            video_link="",
+        )
+        stale = Talk.objects.get(pk=talk.pk)
+        Talk.objects.filter(pk=talk.pk).update(video_link="https://vimeo.com/123")
+
+        stale.title = "After"
+        stale.save(update_fields=["title", "updated_at"])
+        talk.refresh_from_db()
+
+        assert talk.title == "After"
+        assert talk.video_link == "https://vimeo.com/123"
+
+    def test_empty_update_fields_still_skips_the_write(self) -> None:
+        """An empty update_fields keeps Django's documented "do nothing" behaviour."""
+        talk = baker.make(
+            Talk,
+            event=baker.make(Event),
+            title="Unchanged",
+            start_time=datetime(2026, 6, 1, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+
+        talk.title = "Never written"
+        talk.save(update_fields=[])
+        talk.refresh_from_db()
+
+        assert talk.title == "Unchanged"
+
+
+@pytest.mark.django_db
 class TestStreamingVideoLinkValidation:
     """The streaming link is held to the same provider allowlist as the talk's own link."""
 

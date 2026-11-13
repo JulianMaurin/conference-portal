@@ -697,9 +697,37 @@ class Talk(models.Model):
         """Return a string representation of the talk."""
         return f"{self.title} by {self.speaker_names}"
 
+    # Columns ``apply_derived_defaults`` computes rather than reads. Named here so ``save`` can keep
+    # them in a partial write; see the note there.
+    DERIVED_FIELDS: ClassVar[tuple[str, ...]] = ("duration", "track", "end_time", "video_link")
+
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save the talk, filling in derived field defaults first."""
+        """
+        Save the talk, filling in derived field defaults first.
+
+        A partial save has to carry the derived columns too. ``apply_derived_defaults`` recomputes
+        ``end_time`` from ``start_time + duration``, but an ``update_fields`` naming only
+        ``start_time`` writes just that column, so the recomputed value was assigned to the instance
+        and then dropped. The Pretalx importer saves exactly that way, so a talk moved to a new slot
+        kept its old end time in the database: the detail page printed the wrong finish, the
+        "Happening Now" and "Completed" filters both key on ``end_time``, and so does the room
+        overlap check.
+
+        Only the derived columns that the recomputation actually changed are added. Adding all of
+        them would let any partial save write back whatever this instance held when it was loaded,
+        so a session chair toggled on a copy loaded before an admin pasted a recording link would
+        quietly put the old link back. An unchanged value was either already in the database or was
+        set by the caller, who then chose not to name it.
+
+        An empty ``update_fields`` is left alone: Django treats that as "skip the save entirely",
+        and turning that into a write would be a surprise of its own.
+        """
+        before = {field: getattr(self, field) for field in self.DERIVED_FIELDS}
         self.apply_derived_defaults()
+        update_fields = kwargs.get("update_fields")
+        if update_fields:
+            recomputed = {f for f in self.DERIVED_FIELDS if getattr(self, f) != before[f]}
+            kwargs["update_fields"] = {*update_fields, *recomputed}
         super().save(*args, **kwargs)
 
     def apply_derived_defaults(self) -> None:

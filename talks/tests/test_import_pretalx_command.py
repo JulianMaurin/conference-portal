@@ -31,7 +31,7 @@ from talks.management.commands._pretalx.submission import (
     submission_is_announcement,
     submission_is_lightning_talk,
 )
-from talks.management.commands._pretalx.talks import map_presentation_type
+from talks.management.commands._pretalx.talks import map_presentation_type, update_talk
 from talks.management.commands._pretalx.types import LogFn, VerbosityLevel
 from talks.management.commands._pretalx.validation import is_valid_submission
 from talks.management.commands.import_pretalx_talks import Command
@@ -1430,3 +1430,54 @@ class TestCommandFetchSubmissions:
 
         assert result == subs
         assert any("Fetched 2 talks" in m for m, _ in entries)
+
+
+@pytest.mark.django_db
+class TestUpdateTalkReschedule:
+    """``update_talk`` writes the derived end_time when Pretalx moves a talk."""
+
+    def test_reschedule_persists_the_new_end_time(self, command: Command) -> None:
+        """
+        A moved slot updates end_time, not just start_time.
+
+        ``update_talk`` saves with ``update_fields`` naming only the fields that differ, and
+        ``end_time`` is derived rather than diffed, so it was assigned to the instance and then
+        dropped by the partial write. The stale value drives the detail page's finish time, the
+        "Happening Now" / "Completed" filters, and the room overlap check.
+
+        Everywhere else in this file ``update_talk`` is mocked, which is why this went unnoticed.
+        """
+        event = Event.objects.create(slug="moved-evt", name="Moved Evt", year=2099)
+        pretalx_url = "https://pretalx.com/moved-evt"
+        submission = make_submission(
+            code="MOVED1",
+            title="Moved talk",
+            state=State.confirmed,
+            duration=30,
+            room="Main Hall",
+            start=datetime(2026, 6, 1, 11, 0, tzinfo=UTC),
+            submission_type="Talk",
+            speakers=[],
+        )
+        talk = baker.make(
+            Talk,
+            title="Moved talk",
+            event=event,
+            start_time=datetime(2026, 6, 1, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+            pretalx_link=f"{pretalx_url}/talk/{submission.code}",
+        )
+        talk.refresh_from_db()
+        assert talk.end_time == datetime(2026, 6, 1, 10, 30, tzinfo=UTC)
+
+        ctx = _ctx(
+            log_fn=command._log,
+            pretalx_event_url=pretalx_url,
+            event_obj=event,
+        )
+        changed = update_talk(talk, SubmissionData(submission, pretalx_url), [], ctx)
+
+        talk.refresh_from_db()
+        assert changed is True
+        assert talk.start_time == datetime(2026, 6, 1, 11, 0, tzinfo=UTC)
+        assert talk.end_time == datetime(2026, 6, 1, 11, 30, tzinfo=UTC)
