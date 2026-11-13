@@ -77,6 +77,21 @@ def _fetch_oauth_token(client_id: str, client_secret: str, token_url: str) -> tu
     return access_token, ttl
 
 
+def _whitelisted_emails() -> frozenset[str]:
+    """
+    Return ``AUTHORIZED_EMAILS_WHITELIST`` normalized for comparison.
+
+    Read per call, not captured at import, so a test (or a shell) that overrides the setting is
+    honored. Addresses are lowercased and stripped because the values on both sides of the
+    comparison come from humans: the caller has already lowercased the submitted address, while the
+    setting is a comma-separated env var, which ``env.list`` splits without trimming. Without this,
+    ``ADMIN_EMAILS=Alice@Example.com, bob@example.com`` whitelists neither of them, and does so
+    silently, since a failed whitelist match just falls through to the ticket API.
+    """
+    configured: list[str] = getattr(settings, "AUTHORIZED_EMAILS_WHITELIST", [])
+    return frozenset(entry.strip().lower() for entry in configured if entry.strip())
+
+
 def _get_oauth_token() -> str | None:
     """
     Return a valid Bearer token, or ``None`` if OAuth2 is not configured.
@@ -243,7 +258,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     @staticmethod
     def _is_privileged(email: str, email_hash: str) -> bool:
         """Check if email is whitelisted or belongs to a superuser."""
-        if email in getattr(settings, "AUTHORIZED_EMAILS_WHITELIST", []):
+        if email in _whitelisted_emails():
             logger.info("Email found in whitelist", email=email_hash)
             return True
 

@@ -49,6 +49,12 @@ def event() -> Event:
         ([], "test@example.com", False),
         (["test@example.com"], "Test@example.com", True),  # Case-insensitivity
         (["test@example.com"], " test@example.com", True),  # Whitespace trimming
+        # The same two normalizations, applied to the configured side. ADMIN_EMAILS (the
+        # whitelist's default) is a comma-separated env var typed by a human, so an entry can
+        # arrive capitalized or with the space after the comma still attached.
+        (["Test@Example.com"], "test@example.com", True),
+        ([" test@example.com"], "test@example.com", True),
+        (["", "  "], "test@example.com", False),
     ],
 )
 def test_whitelist_authorization(
