@@ -1,4 +1,4 @@
-# Reusable quality gate: lint, format, type check, tests.
+# Reusable quality gate: lint, format, type check, tests, and the full pre-commit hook suite.
 # Called by ci.yml (on PRs) and by deploy.yml (before any image is built or deployed).
 name: checks
 
@@ -6,6 +6,46 @@ on:
   workflow_call:
 
 jobs:
+  # Everything in .pre-commit-config.yaml, across every tracked file.
+  #
+  # Separate from "quality" below, which duplicates ruff and zuban on purpose: those two are the
+  # ones worth failing fast and reading a focused log for, and this job installs a dozen hook
+  # environments before it can say anything.
+  #
+  # The point is the "--all-files" part. Locally the hooks only ever see the files a commit stages,
+  # so a hook that would flag an untouched file stays quiet indefinitely; that is how a djlint
+  # lint error and four unformatted templates accumulated on main without anyone seeing a red run.
+  # bandit, docformatter, cspell, mdformat, pyupgrade, uv-lock and both djlint hooks had no CI
+  # enforcement at all before this job.
+  hooks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Install dependencies
+        # prek lives in the dev group, and the local "zuban" hook is language: system, so it
+        # resolves from the synced environment rather than being installed by prek itself.
+        run: uv sync --all-groups --locked --no-build
+
+      - name: Pre-commit hooks (prek)
+        # Hooks that rewrite files (ruff --fix, docformatter, djlint-reformat, mdformat,
+        # end-of-file-fixer) leave the tree dirty and exit non-zero, which is the failure we want.
+        # --show-diff-on-failure prints exactly what the hook would have changed.
+        run: uv run --no-build prek run --all-files --show-diff-on-failure
+
   quality:
     runs-on: ubuntu-latest
     permissions:
