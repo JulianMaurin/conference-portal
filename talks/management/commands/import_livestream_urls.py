@@ -202,9 +202,17 @@ class Command(BaseCommand):
             ),
         )
 
-    @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:  # noqa: ARG002
-        """Execute the command to import streaming sessions from Google Sheets."""
+        """
+        Fetch the livestream sheet from Google, then replace the event's streamings with it.
+
+        The fetch happens outside the transaction: it is a 30-second-timeout HTTP download plus an
+        Excel parse, and holding a transaction open across it pinned one against a database that is
+        also serving the site. Nothing is written before the sheet is parsed, so there is nothing
+        for the transaction to protect until then. The import itself keeps it, and needs it: it
+        deletes the event's existing streamings before writing the new ones, so a failure halfway
+        through must not leave the event with no livestreams.
+        """
         sheet_id = options["livestreams_sheet_id"]
         worksheet_name = options["livestreams_worksheet_name"]
         dry_run = options.get("dry_run", False)
@@ -233,7 +241,8 @@ class Command(BaseCommand):
             if dry_run:
                 self._report_dry_run(s_df, event)
             else:
-                self._import_streams(s_df, event)
+                with transaction.atomic():
+                    self._import_streams(s_df, event)
         except Exception as exc:
             self.stderr.write(self.style.ERROR(f"Command failed: {exc!s}"))
             logger.exception("Error importing streaming sessions")

@@ -17,6 +17,10 @@ from talks.models import Talk
 
 SEPARATOR = "-"
 
+# Seconds to wait on one page of a Vimeo folder listing. Stated rather than left to the client's
+# default, so the command's worst case is bounded by something written down here.
+VIMEO_TIMEOUT = 30
+
 
 class Command(BaseCommand):
     """Update video links with rough cuts from Vimeo."""
@@ -61,7 +65,7 @@ class Command(BaseCommand):
         }
         videos: list[dict[str, str]] = []
         while True:
-            response = httpx2.get(url, headers=headers, params=params)
+            response = httpx2.get(url, headers=headers, params=params, timeout=VIMEO_TIMEOUT)
             response.raise_for_status()
             payload = response.json()
             videos.extend(payload.get("data", []))
@@ -121,10 +125,16 @@ class Command(BaseCommand):
             return None
         return candidates[0] if candidates else None
 
-    @transaction.atomic
     def handle(self, *args: Any, **options: Any) -> None:  # noqa: ARG002
-        """Execute the command to import streaming sessions from Google Sheets."""
-        # Extract options
+        """
+        Fetch the Vimeo folders, then point each matching talk at its recording.
+
+        The fetch happens outside the transaction. It walks every configured folder a page at a
+        time, so with a slow or paginated Vimeo it can run for minutes, and running it inside the
+        transaction held one open for that whole time against a database that is also serving the
+        site. Nothing is written before the fetch finishes anyway, so there is nothing for the
+        transaction to protect until then. The writes that follow keep it: they are all-or-nothing.
+        """
         vimeo_access_token = options["vimeo_access_token"]
         vimeo_project_ids = options["vimeo_project_ids"]
         dry_run = options.get("dry_run", False)
@@ -133,20 +143,16 @@ class Command(BaseCommand):
             if dry_run:
                 self.stdout.write(self.style.NOTICE("DRY RUN: No database changes will be made"))
 
-            # Fetch data
             vimeo_data = self.fetch_vimeo_data(vimeo_access_token, vimeo_project_ids.split(","))
             self.stdout.write(f"Found {len(vimeo_data)} videos")
 
-            # Update video links
-            if not dry_run:
+            if dry_run:
+                self.stdout.write(self.style.SUCCESS("Dry run completed"))
+                return
+
+            with transaction.atomic():
                 self.update_video_links(vimeo_data)
-                self.stdout.write(
-                    self.style.SUCCESS("Successfully updated video links"),
-                )
-            else:
-                self.stdout.write(
-                    self.style.SUCCESS("Dry run completed"),
-                )
+            self.stdout.write(self.style.SUCCESS("Successfully updated video links"))
 
         except Exception as e:
             self.stderr.write(self.style.ERROR(f"Command failed: {e!s}"))
