@@ -2211,6 +2211,18 @@ msgstr "Buscar charlas"
 msgid "Search scope"
 msgstr "Ámbito de búsqueda"
 
+#: templates/talks/schedule.html:84 templates/talks/talk_list.html:108
+msgid "Matching"
+msgstr "Coincidencia"
+
+#: templates/talks/schedule.html:91 templates/talks/talk_list.html:114
+msgid "Whole word"
+msgstr "Palabra completa"
+
+#: templates/talks/schedule.html:99 templates/talks/talk_list.html:121
+msgid "Case sensitive"
+msgstr "Distinguir mayúsculas y minúsculas"
+
 #: templates/talks/talk_list.html:42
 msgid "Title"
 msgstr "Título"

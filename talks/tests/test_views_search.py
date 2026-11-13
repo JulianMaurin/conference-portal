@@ -186,6 +186,168 @@ class TestTalkListSearch:
 
 
 @pytest.mark.django_db
+class TestSearchMatchingSwitches:
+    """Verify the whole-word and case-sensitive switches on the talk list search."""
+
+    @pytest.fixture(autouse=True)
+    def _login(self, client: Client, event: Event) -> None:
+        """Create and log in a user with access to the search event."""
+        user = CustomUser.objects.create(email="e.idle@example.com")
+        user.events.add(event)
+        client.force_login(user)
+
+    @pytest.fixture
+    def ast_talks(self, event: Event) -> None:
+        """Create the talks that make a substring search for "ast" unusable."""
+        baker.make(Talk, event=event, title="Rewriting Python with the AST module")
+        baker.make(Talk, event=event, title="Fast enough: profiling in anger")
+        baker.make(Talk, event=event, title="Astronomy pipelines at scale")
+        talk = baker.make(Talk, event=event, title="Type hints in practice")
+        talk.speakers.add(baker.make(Speaker, name="Sebastian Ramirez"))
+
+    def _content(self, client: Client, url_query: str) -> str:
+        resp = client.get(reverse("talk_list") + url_query)
+        assert resp.status_code == HTTPStatus.OK
+        # Highlighting wraps matches in mark tags, which would split the titles being asserted on.
+        return re.sub(r"</?mark[^>]*>", "", resp.content.decode())
+
+    def test_substring_search_is_still_the_default(self, client: Client, ast_talks: None) -> None:
+        """Without the switches, "ast" keeps matching inside other words."""
+        content = self._content(client, "?q=ast")
+        assert "AST module" in content
+        assert "Fast enough" in content
+        assert "Astronomy pipelines" in content
+        assert "Sebastian Ramirez" in content
+
+    def test_whole_word_drops_the_substring_matches(
+        self,
+        client: Client,
+        ast_talks: None,
+    ) -> None:
+        """Whole word keeps the acronym and drops "fast", "astronomy" and "Sebastian"."""
+        content = self._content(client, "?q=ast&whole_word=1")
+        assert "AST module" in content
+        assert "Fast enough" not in content
+        assert "Astronomy pipelines" not in content
+        assert "Sebastian Ramirez" not in content
+
+    def test_whole_word_ignores_case_on_its_own(self, client: Client, ast_talks: None) -> None:
+        """A lowercase query still finds an uppercase word: the two switches are independent."""
+        assert "AST module" in self._content(client, "?q=AsT&whole_word=1")
+
+    def test_case_sensitive_drops_the_lowercase_matches(
+        self,
+        client: Client,
+        ast_talks: None,
+    ) -> None:
+        """Case sensitivity alone keeps "AST" and drops the words that only match in lowercase."""
+        content = self._content(client, "?q=AST&case_sensitive=1")
+        assert "AST module" in content
+        assert "Fast enough" not in content
+        assert "Astronomy pipelines" not in content
+
+    def test_case_sensitive_lowercase_query_misses_the_acronym(
+        self,
+        client: Client,
+        ast_talks: None,
+    ) -> None:
+        """The switch works both ways: lowercase "ast" no longer matches "AST"."""
+        content = self._content(client, "?q=ast&case_sensitive=1")
+        assert "AST module" not in content
+        assert "Fast enough" in content
+
+    def test_both_switches_together(self, client: Client, ast_talks: None) -> None:
+        """Whole word and case sensitivity combine into an exact-word search."""
+        content = self._content(client, "?q=AST&whole_word=1&case_sensitive=1")
+        assert "AST module" in content
+        assert "Fast enough" not in content
+        assert "AST module" not in self._content(client, "?q=ast&whole_word=1&case_sensitive=1")
+
+    def test_whole_word_matches_at_the_edges_of_the_text(
+        self,
+        client: Client,
+        event: Event,
+    ) -> None:
+        """A word at the start or end of a field has no character next to it to match on."""
+        talk = baker.make(Talk, event=event, title="AST")
+        baker.make(Talk, event=event, title="Coasted through the tutorial")
+
+        content = self._content(client, "?q=AST&whole_word=1&search_in=title")
+        assert reverse("talk_detail", args=[talk.pk]) in content
+        assert "Coasted through" not in content
+
+    def test_whole_word_in_description_scope(self, client: Client, event: Event) -> None:
+        """The switches apply to every scope, not just the title."""
+        baker.make(
+            Talk,
+            event=event,
+            title="Compiler corner",
+            description="We walk the AST, then emit bytecode.",
+        )
+        baker.make(Talk, event=event, title="Speed run", description="Fast by default.")
+
+        content = self._content(client, "?q=ast&whole_word=1&search_in=description")
+        assert "Compiler corner" in content
+        assert "Speed run" not in content
+
+    def test_whole_word_in_author_scope(self, client: Client, event: Event) -> None:
+        """A speaker whose name merely contains the term is no longer a hit."""
+        talk = baker.make(Talk, event=event, title="Dead Parrot Sketch")
+        talk.speakers.add(baker.make(Speaker, name="Sebastian Ramirez"))
+
+        assert "Dead Parrot" not in self._content(client, "?q=ast&whole_word=1&search_in=author")
+
+    def test_regex_characters_in_the_query_are_literal(
+        self,
+        client: Client,
+        event: Event,
+    ) -> None:
+        """A query is text, not a pattern: "C++" must not reach the engine as a quantifier."""
+        baker.make(Talk, event=event, title="Writing C++ extensions")
+        baker.make(Talk, event=event, title="Writing CCC extensions")
+
+        content = self._content(client, "?q=C%2B%2B&whole_word=1")
+        assert "C++ extensions" in content
+        assert "CCC extensions" not in content
+
+    @pytest.mark.parametrize("switches", ["&whole_word=1", "&case_sensitive=1"])
+    def test_pretalx_code_ignores_the_switches(
+        self,
+        client: Client,
+        event: Event,
+        switches: str,
+    ) -> None:
+        """A code is an identifier, already matched whole: the switches do not narrow it."""
+        baker.make(
+            Talk,
+            event=event,
+            title="Ministry of Silly Walks",
+            pretalx_link="https://pretalx.com/pycon/talk/XYZ789/",
+        )
+
+        content = self._content(client, f"?q=xyz789{switches}")
+        assert "Ministry of Silly Walks" in content
+
+    def test_switches_mark_the_filter_panel_active(self, client: Client, event: Event) -> None:
+        """The collapsed filter panel has to say that a switch is narrowing the results."""
+        baker.make(Talk, event=event, title="Any talk")
+
+        resp = client.get(reverse("talk_list") + "?q=any&whole_word=1")
+        assert resp.context["filters_active"] is True
+
+    def test_switches_without_a_query_do_not_mark_the_panel_active(
+        self,
+        client: Client,
+        event: Event,
+    ) -> None:
+        """With no search term the switches narrow nothing, so the panel must not claim they do."""
+        baker.make(Talk, event=event, title="Any talk")
+
+        resp = client.get(reverse("talk_list") + "?whole_word=1&case_sensitive=1")
+        assert resp.context["filters_active"] is False
+
+
+@pytest.mark.django_db
 def test_rating_count_not_inflated_by_search_speaker_join() -> None:
     """
     A multi-speaker talk reports its true rating count when a search joins speakers.

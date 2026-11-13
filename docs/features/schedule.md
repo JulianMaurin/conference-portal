@@ -93,7 +93,10 @@ The schedule has its own filter bar (search box, presentation type, track, and "
 the talk list, these filters are applied in Python against the already-built grid items rather than
 at the database level, because the grid is constructed for the whole day first:
 
-- **Search** matches the talk title or speaker names (case-insensitive substring).
+- **Search** matches the talk title or speaker names (case-insensitive substring), or the whole
+    pretalx code. The "Whole word" and "Case sensitive" checkboxes narrow it exactly as they do on
+    the talk list: both views share `SearchOptions` (see [Talks](talks.md#how-the-term-is-matched)),
+    so the same query cannot return different talks here.
 - **Track** and **presentation type** match exactly.
 - **Saved only** keeps talks whose id is in the current user's saved set.
 

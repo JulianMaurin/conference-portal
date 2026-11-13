@@ -340,6 +340,46 @@ class TestScheduleView:
         response = client.get(url)
         assert "Talk 1" not in response.content.decode()
 
+    @pytest.mark.parametrize(
+        ("switches", "expect_acronym", "expect_substring"),
+        [
+            ("", True, True),
+            ("&whole_word=1", True, False),
+            ("&case_sensitive=1", False, True),
+            ("&whole_word=1&case_sensitive=1", False, False),
+        ],
+    )
+    def test_search_matching_switches(
+        self,
+        client: pytest.fixture,  # type: ignore[type-arg,valid-type]
+        user: CustomUser,
+        rooms: list[Room],
+        event: Event,
+        switches: str,
+        *,
+        expect_acronym: bool,
+        expect_substring: bool,
+    ) -> None:
+        """The grid honours the same whole-word and case switches as the talk list."""
+        client.force_login(user)
+        start = timezone.now().replace(hour=10, minute=0, second=0, microsecond=0)
+        for title in ("Touring the AST", "Fast enough"):
+            baker.make(
+                Talk,
+                title=title,
+                room=rooms[0],
+                event=event,
+                start_time=start,
+                duration=timedelta(minutes=30),
+            )
+
+        # Lowercase on purpose: it is the acronym's case that the switches decide on.
+        url = reverse("schedule") + f"?date={start.date().isoformat()}&q=ast{switches}"
+        content = client.get(url).content.decode()
+
+        assert ("Touring the AST" in content) is expect_acronym
+        assert ("Fast enough" in content) is expect_substring
+
     def test_saved_filter(
         self,
         client: pytest.fixture,  # type: ignore[type-arg,valid-type]

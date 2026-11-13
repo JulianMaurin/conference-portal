@@ -8,6 +8,7 @@ from pathlib import Path
 from django.conf import settings
 from django.test import override_settings
 
+from talks.search import SearchOptions
 from talks.templatetags.highlight import _compile_pattern, highlight
 from talks.templatetags.stat_tags import stat_card
 from talks.templatetags.svg_tags import svg
@@ -67,6 +68,22 @@ class TestHighlight:
         pattern = _compile_pattern(["hello", "world"])
         assert pattern is not None
         assert pattern.search("hello world")
+
+    def test_highlight_whole_word_skips_substrings(self) -> None:
+        """With whole word on, only the standalone word is marked."""
+        result = highlight("Fast AST walks", SearchOptions(query="ast", whole_word=True))
+        assert result.count("<mark") == 1
+        assert ">AST<" in result
+
+    def test_highlight_case_sensitive(self) -> None:
+        """With case sensitivity on, a lowercase query leaves the acronym alone."""
+        assert "<mark" not in highlight("The AST", SearchOptions(query="ast", case_sensitive=True))
+
+    def test_highlight_whole_word_marks_only_the_word(self) -> None:
+        """The mark wraps the term alone, not the spaces or punctuation around it."""
+        result = highlight("(AST)", SearchOptions(query="AST", whole_word=True))
+        assert ">AST<" in result
+        assert "(" in result.split("<mark")[0]
 
 
 # ---------------------------------------------------------------------------

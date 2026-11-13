@@ -2224,6 +2224,18 @@ msgstr "Vorträge suchen"
 msgid "Search scope"
 msgstr "Suchbereich"
 
+#: templates/talks/schedule.html:84 templates/talks/talk_list.html:108
+msgid "Matching"
+msgstr "Übereinstimmung"
+
+#: templates/talks/schedule.html:91 templates/talks/talk_list.html:114
+msgid "Whole word"
+msgstr "Ganzes Wort"
+
+#: templates/talks/schedule.html:99 templates/talks/talk_list.html:121
+msgid "Case sensitive"
+msgstr "Groß-/Kleinschreibung beachten"
+
 #: templates/talks/talk_list.html:42
 msgid "Title"
 msgstr "Titel"

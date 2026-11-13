@@ -31,6 +31,7 @@ from .models import (
     prefetch_streamings,
     unlock_video_access,
 )
+from .search import SearchOptions
 from .utils import get_talk_by_id_or_pretalx, is_htmx_request, parse_iso_date, pretalx_code_q
 from .views_qa import is_moderator
 
@@ -317,8 +318,14 @@ class TalkListView(ListView[Talk]):
         selected_type = self.request.GET.get("presentation_type", "")
         valid_types = {t[0] for t in context["presentation_types"]}
         context["selected_type"] = selected_type if selected_type in valid_types else ""
-        context["search_query"] = self.request.GET.get("q", "")
+        # The highlight filter takes the whole options object, not just the text, so the marks in
+        # the results agree with what actually matched.
+        search_options = SearchOptions.from_request(self.request)
+        context["search_options"] = search_options
+        context["search_query"] = search_options.query
         context["search_in"] = self.request.GET.getlist("search_in") or ["all"]
+        context["search_whole_word"] = search_options.whole_word
+        context["search_case_sensitive"] = search_options.case_sensitive
         context["filter_saved"] = self.request.GET.get("saved", "")
 
         # Status filter
@@ -333,10 +340,16 @@ class TalkListView(ListView[Talk]):
         # anything inside it is set: a closed panel that is quietly filtering the list would
         # otherwise look like a short list. Stale selections are already blanked above, and the
         # event filter is left out on purpose, since it always has a value.
+        # The two matching switches count as well, but only with a query to narrow: the search box
+        # sits outside the panel, so a closed panel is the only place that says why a query
+        # returned fewer talks than expected. Without a query they filter nothing.
+        switches_narrowing = bool(search_options.query) and (
+            search_options.whole_word or search_options.case_sensitive
+        )
         context["filters_active"] = any(
             context[key]
             for key in ("selected_room", "selected_date", "selected_track", "selected_type")
-        ) or bool(context["selected_status"] or context["filter_saved"])
+        ) or bool(context["selected_status"] or context["filter_saved"] or switches_narrowing)
 
         # Build a set of saved talk IDs for the current user. Anonymous visitors keep their
         # bookmarks in the browser, so there is nothing to look up for them.
@@ -541,8 +554,8 @@ def _apply_status_filter(queryset: TalkQuerySet, status: str) -> TalkQuerySet:
 
 def _apply_search_filter(queryset: TalkQuerySet, request: HttpRequest) -> TalkQuerySet:
     """Apply free-text search with scope filtering to the talk queryset."""
-    query = (request.GET.get("q") or "").strip()
-    if not query:
+    options = SearchOptions.from_request(request)
+    if not options.query:
         return queryset
 
     raw_scopes = [s.strip() for s in request.GET.getlist("search_in") if s.strip()]
@@ -552,15 +565,16 @@ def _apply_search_filter(queryset: TalkQuerySet, request: HttpRequest) -> TalkQu
 
     q_obj = Q()
     if "title" in scopes:
-        q_obj |= Q(title__icontains=query)
+        q_obj |= options.field_q("title")
     if "description" in scopes:
-        q_obj |= Q(description__icontains=query) | Q(abstract__icontains=query)
+        q_obj |= options.field_q("description") | options.field_q("abstract")
     if "author" in scopes:
-        q_obj |= Q(speakers__name__icontains=query)
+        q_obj |= options.field_q("speakers__name")
 
     # Always match pretalx codes: they are unique identifiers, not scoped content. The match is on
     # the whole code, so narrowing the scope to titles still cannot be widened by a stray URL
-    # substring.
-    q_obj |= pretalx_code_q(query)
+    # substring. The whole-word and case switches are about prose and do not apply to an
+    # identifier, which is already matched whole.
+    q_obj |= pretalx_code_q(options.query)
 
     return queryset.filter(q_obj).distinct()

@@ -11,6 +11,7 @@ from events.session import events_visible_to, resolve_default_event
 
 from .grid_utils import build_grid_slices, build_time_labels, grid_line_name
 from .models import Room, SavedTalk, Talk
+from .search import SearchOptions
 from .utils import parse_iso_date
 
 
@@ -108,10 +109,28 @@ def _build_schedule_data(
     return talks, rooms, schedule_items, grid_template_rows, build_time_labels(sorted_bounds)
 
 
+def _talk_matches_search(talk: Talk, search: SearchOptions) -> bool:
+    """
+    Return True if a talk matches the search term, or if there is no term.
+
+    The searched text is the title and the speaker names, the two things the card shows. The code
+    match is exact, not a substring, to stay in step with the talk list: a pretalx code is an
+    identifier, half of one is not a hit, and the matching switches do not apply to it.
+    """
+    if not search.query:
+        return True
+    return (
+        search.matches(talk.title)
+        or search.matches(talk.speaker_names)
+        or search.query.lower() == talk.pretalx_code.lower()
+    )
+
+
 def _talk_matches_filters(
     talk: Talk,
     filters: dict[str, str],
     saved_talk_ids: set[int],
+    search: SearchOptions,
 ) -> bool:
     """Return True if a talk matches all active filters."""
     if filters.get("saved") == "1" and talk.pk not in saved_talk_ids:
@@ -122,32 +141,24 @@ def _talk_matches_filters(
     filter_type = filters.get("presentation_type", "")
     if filter_type and talk.presentation_type != filter_type:
         return False
-    search_query = filters.get("q", "")
-    if search_query:
-        q_lower = search_query.lower()
-        # The code match is exact, not a substring, to stay in step with the talk list. A pretalx
-        # code is an identifier: half of one is not a hit.
-        if (
-            q_lower not in talk.title.lower()
-            and q_lower not in talk.speaker_names.lower()
-            and q_lower != talk.pretalx_code.lower()
-        ):
-            return False
-    return True
+    return _talk_matches_search(talk, search)
 
 
 def _apply_schedule_filters(
     schedule_items: list[dict[str, Any]],
     filters: dict[str, str],
     saved_talk_ids: set[int],
+    search: SearchOptions,
 ) -> list[dict[str, Any]]:
     """Filter schedule items by search text, saved-only, track, and type."""
-    if not any(filters.get(k) for k in ("q", "saved", "track", "presentation_type")):
+    if not search.query and not any(
+        filters.get(k) for k in ("saved", "track", "presentation_type")
+    ):
         return schedule_items
     return [
         item
         for item in schedule_items
-        if _talk_matches_filters(item["talk"], filters, saved_talk_ids)
+        if _talk_matches_filters(item["talk"], filters, saved_talk_ids, search)
     ]
 
 
@@ -221,12 +232,11 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         saved_talk_ids = SavedTalk.talk_ids_for(cast("CustomUser", request.user))
 
     # Filters -----------------------------------------------------------------
-    search_query = request.GET.get("q", "").strip()
+    search = SearchOptions.from_request(request)
     filter_saved = request.GET.get("saved", "")
     filter_track = request.GET.get("track", "")
     filter_type = request.GET.get("presentation_type", "")
     schedule_filters = {
-        "q": search_query,
         "saved": filter_saved,
         "track": filter_track,
         "presentation_type": filter_type,
@@ -235,6 +245,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         schedule_items,
         schedule_filters,
         saved_talk_ids,
+        search,
     )
 
     # Track & type options for filter dropdowns
@@ -256,7 +267,9 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         "time_labels": time_labels,
         "talks": talks,
         "saved_talk_ids": saved_talk_ids,
-        "search_query": search_query,
+        "search_query": search.query,
+        "search_whole_word": search.whole_word,
+        "search_case_sensitive": search.case_sensitive,
         "filter_saved": filter_saved,
         "tracks": all_tracks,
         "presentation_types": presentation_types,

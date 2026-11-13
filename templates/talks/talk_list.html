@@ -101,6 +101,27 @@
           </label>
         </fieldset>
         {% comment %}
+          Searching for a short acronym is what these are for: "AST" otherwise arrives as a
+          substring and brings back "fast", "Sebastian" and "astronomy" with it.
+        {% endcomment %}
+        <fieldset class="flex flex-wrap gap-x-4 gap-y-2 items-center">
+          <legend class="text-sm text-subtle mb-1">{% trans "Matching" %}</legend>
+          <label class="inline-flex items-center gap-2 min-h-11">
+            <input type="checkbox"
+                   name="whole_word"
+                   value="1"
+                   {% if search_whole_word %}checked{% endif %} />
+            <span>{% trans "Whole word" %}</span>
+          </label>
+          <label class="inline-flex items-center gap-2 min-h-11">
+            <input type="checkbox"
+                   name="case_sensitive"
+                   value="1"
+                   {% if search_case_sensitive %}checked{% endif %} />
+            <span>{% trans "Case sensitive" %}</span>
+          </label>
+        </fieldset>
+        {% comment %}
             Saved talks live against the user account, so the filter has nothing to match on
             for an anonymous visitor and the view ignores it. Hide it rather than offer a
             control that silently does nothing.
@@ -171,9 +192,9 @@
               </div>
               <a href="{% url 'talk_detail' talk.pk %}"
                  class="link-title text-base sm:text-lg after:absolute after:inset-0 after:content-['']">
-                {{ talk.title|highlight:search_query }}
+                {{ talk.title|highlight:search_options }}
               </a>
-              <p class="text-muted text-sm">{{ talk.speaker_names|highlight:search_query }}</p>
+              <p class="text-muted text-sm">{{ talk.speaker_names|highlight:search_options }}</p>
               {% if show_rating_summary %}
                 <div class="mt-1">{% star_rating talk.average_rating talk.rating_count %}</div>
               {% endif %}

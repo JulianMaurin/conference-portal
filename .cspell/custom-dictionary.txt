@@ -140,6 +140,7 @@ idiomorph
 inkscape
 inlinehilite
 ipython
+iregex
 isort
 isready
 keepalive

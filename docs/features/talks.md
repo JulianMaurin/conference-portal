@@ -93,6 +93,36 @@ are highlighted in the title and speaker name via the `highlight` template filte
 
 Search and filters compose: the search narrows the queryset first, then the filters apply on top.
 
+#### How the term is matched
+
+Two checkboxes under "Matching" decide how strict the match is. Both are off by default, which is
+the substring search described above.
+
+| Switch         | GET param        | Behavior                                      |
+| -------------- | ---------------- | --------------------------------------------- |
+| Whole word     | `whole_word`     | `1` matches only where a word starts and ends |
+| Case sensitive | `case_sensitive` | `1` matches the exact casing typed            |
+
+They exist for short acronyms. As a substring, "AST" also returns "fast", "Sebastian" and
+"astronomy"; whole word returns the module.
+
+`talks/search.py` holds both switches in a `SearchOptions` dataclass, which builds the `Q` for the
+talk list and does the same match in Python for the schedule (which filters an in-memory list, not a
+queryset). The two paths have to agree, so they share the pattern.
+
+Once either switch is on, the query goes to the regex lookup (`iregex`, or `regex` when case
+sensitive) instead of `icontains`, and the term is escaped, so a query is never read as a pattern.
+Two details are load-bearing:
+
+- The whole-word pattern is `(^|[^\w])term([^\w]|$)`, not `\b`. Python's `re` (SQLite) reads `\b` as
+    a word boundary; PostgreSQL reads it as a backspace, so a `\b` pattern would match in
+    development and match nothing in production.
+- Case-sensitive search uses the regex lookup rather than `contains` because SQLite's `LIKE` ignores
+    case for ASCII: `contains` there behaves like `icontains` and the switch would appear to do
+    nothing in development.
+
+The pretalx code is matched whole either way, so neither switch narrows it.
+
 ### Dashboard statistics
 
 The `dashboard_stats` view renders a small per-event summary used on the dashboard: total talks,
