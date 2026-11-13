@@ -716,6 +716,36 @@ class TestChangelistQueryCounts:
 
         assert response.status_code == HTTPStatus.OK
 
+    def test_question_changelist_filter_does_not_scale_with_talks(
+        self,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+    ) -> None:
+        """
+        Keep the Q&A sidebar filters bounded by events, not by the number of talks.
+
+        Filtering on ``talk__title`` made Django render an AllValuesFieldListFilter: one sidebar
+        link per distinct title, which for a conference is hundreds of links nobody scrolls through.
+        The event is the division a moderator triages by, and there is one of those per conference.
+        """
+        event = baker.make(Event, slug="qc3", name="QC3", year=2099)
+        for offset in range(8):
+            talk = baker.make(Talk, event=event, title=f"Distinct title {offset}")
+            baker.make(Question, talk=talk, content=f"Question {offset}")
+
+        model_admin = QuestionAdmin(Question, site)
+        request = rf.get("/")
+        request.user = admin_user
+        changelist = model_admin.get_changelist_instance(request)
+
+        title_choices = [
+            choice
+            for spec in changelist.get_filters(request)[0]
+            for choice in spec.choices(changelist)
+            if "Distinct title" in str(choice.get("display", ""))
+        ]
+        assert title_choices == [], "the sidebar must not list one entry per talk title"
+
     def test_pending_change_changelist_joins_event_and_talk(
         self,
         client: Client,

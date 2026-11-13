@@ -55,7 +55,12 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         "has_answers",
         "created_at",
     )
-    list_filter = ("status", "created_at", "talk__title")
+    # By event, not by talk title. ``talk__title`` is a CharField at the end of the path, so
+    # Django rendered it as an AllValuesFieldListFilter: one sidebar link per distinct title,
+    # which for a conference is hundreds of links nobody scrolls through. The event is the
+    # division a moderator actually triages by, and narrowing to one talk is what the search box
+    # is for, since ``talk__title`` is already in ``search_fields``.
+    list_filter = ("status", "created_at", "talk__event")
     search_fields = ("content", "user__email", "user__first_name", "user__last_name", "talk__title")
     actions = (
         "approve_questions",
