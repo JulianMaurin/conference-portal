@@ -74,13 +74,18 @@ class Command(BaseCommand):
 
     def _clean_streams_dataframe(self, s_df: pd.DataFrame) -> pd.DataFrame:
         """
-        Keep only Vimeo rows with an embed link and a usable start/end time.
+        Keep only Vimeo rows with an embed link, a named room, and a usable start/end time.
 
         Parsing uses ``errors="coerce"`` so a blank or malformed time cell becomes ``NaT`` rather
         than aborting the whole (atomic) import on one bad spreadsheet row, and the DST arguments
         keep a wall-clock time in the spring-forward gap / fall-back hour from raising. Rows that
         end up with a missing start or end are then dropped: ``Streaming`` has NOT NULL datetime
         columns and a ``CHECK(start < end)`` constraint, so a ``NaT`` would raise IntegrityError.
+
+        The room name is normalized to a stripped string here rather than at each use. pandas reads
+        an empty cell as ``NaN``, a float, so every later ``room_name.strip()`` raised
+        ``AttributeError`` and took the whole import down over one blank cell in a spreadsheet
+        humans edit during the conference.
         """
         s_df = s_df[(s_df[COL_VIMEO_RESTREAM] == "Vimeo") & (s_df[COL_EMBED_LINK].notna())]
         s_df = s_df[[COL_ROOM, COL_START_TIME, COL_END_TIME, COL_EMBED_LINK]]
@@ -94,12 +99,19 @@ class Command(BaseCommand):
 
         before = len(s_df)
         s_df = s_df.dropna(subset=[COL_START_TIME, COL_END_TIME])
-        dropped = before - len(s_df)
-        if dropped:
-            self.stdout.write(
-                self.style.WARNING(f"Skipped {dropped} row(s) with a missing/invalid time."),
-            )
+        self._report_skipped(before - len(s_df), "a missing/invalid time")
+
+        s_df[COL_ROOM] = s_df[COL_ROOM].fillna("").astype(str).str.strip()
+        before = len(s_df)
+        s_df = s_df[s_df[COL_ROOM] != ""]
+        self._report_skipped(before - len(s_df), "no room name")
+
         return s_df
+
+    def _report_skipped(self, dropped: int, reason: str) -> None:
+        """Warn about rows dropped from the sheet, staying quiet when none were."""
+        if dropped:
+            self.stdout.write(self.style.WARNING(f"Skipped {dropped} row(s) with {reason}."))
 
     def get_room(self, room_name: str, event: Event | None = None) -> Room | None:
         """
@@ -108,8 +120,12 @@ class Command(BaseCommand):
         Rooms are event-scoped, so the same name can exist in several events. With an event, the
         lookup is unambiguous; without one it falls back to a global match (first by ordering) for
         backward compatibility when no event is configured.
+
+        An empty name matches nothing rather than matching a room whose own name is empty.
         """
-        room_name = room_name.strip()
+        room_name = str(room_name).strip()
+        if not room_name:
+            return None
         qs = Room.objects.filter(name=room_name)
         if event is not None:
             qs = qs.filter(event=event)
@@ -137,7 +153,7 @@ class Command(BaseCommand):
             if not room:
                 self.stdout.write(
                     self.style.WARNING(
-                        f"Room '{row[COL_ROOM].strip()}' not found. Skipping this row.",
+                        f"Room '{row[COL_ROOM]}' not found. Skipping this row.",
                     ),
                 )
                 skipped_count += 1

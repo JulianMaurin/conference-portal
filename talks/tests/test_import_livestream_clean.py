@@ -60,6 +60,66 @@ def test_drops_rows_with_blank_times() -> None:
     assert "Skipped 1 row" in cmd.stdout.getvalue()  # type: ignore[union-attr]
 
 
+def test_drops_rows_with_a_blank_room() -> None:
+    """
+    A blank room cell drops its row instead of crashing the import.
+
+    pandas reads an empty cell as NaN, a float, so the room name reached ``str.strip()`` as one and
+    took the whole atomic import down with an AttributeError.
+    """
+    cmd = _command()
+    df = _frame(
+        [
+            {
+                COL_ROOM: "Room A",
+                COL_START_TIME: "2026-06-12 10:00",
+                COL_END_TIME: "2026-06-12 11:00",
+                COL_EMBED_LINK: "https://vimeo.com/1",
+                COL_VIMEO_RESTREAM: "Vimeo",
+            },
+            {
+                COL_ROOM: None,  # blank room cell
+                COL_START_TIME: "2026-06-12 12:00",
+                COL_END_TIME: "2026-06-12 13:00",
+                COL_EMBED_LINK: "https://vimeo.com/2",
+                COL_VIMEO_RESTREAM: "Vimeo",
+            },
+            {
+                COL_ROOM: "   ",  # whitespace-only room cell
+                COL_START_TIME: "2026-06-12 14:00",
+                COL_END_TIME: "2026-06-12 15:00",
+                COL_EMBED_LINK: "https://vimeo.com/3",
+                COL_VIMEO_RESTREAM: "Vimeo",
+            },
+        ],
+    )
+
+    cleaned = cmd._clean_streams_dataframe(df)
+
+    assert list(cleaned[COL_ROOM]) == ["Room A"]
+    assert "Skipped 2 row(s) with no room name" in cmd.stdout.getvalue()  # type: ignore[union-attr]
+
+
+def test_strips_surrounding_whitespace_from_the_room() -> None:
+    """A room name padded in the spreadsheet still matches the Room row."""
+    cmd = _command()
+    df = _frame(
+        [
+            {
+                COL_ROOM: "  Room A  ",
+                COL_START_TIME: "2026-06-12 10:00",
+                COL_END_TIME: "2026-06-12 11:00",
+                COL_EMBED_LINK: "https://vimeo.com/1",
+                COL_VIMEO_RESTREAM: "Vimeo",
+            },
+        ],
+    )
+
+    cleaned = cmd._clean_streams_dataframe(df)
+
+    assert list(cleaned[COL_ROOM]) == ["Room A"]
+
+
 def test_keeps_only_vimeo_rows_with_embed_link() -> None:
     """Non-Vimeo rows and rows without an embed link are filtered out."""
     cmd = _command()
