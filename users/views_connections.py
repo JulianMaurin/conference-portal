@@ -27,10 +27,14 @@ from django.db import transaction
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
-from django.utils.translation import gettext as _
+from django.utils.translation import (
+    gettext as _,
+    ngettext,
+)
 from django.views.decorators.http import require_http_methods
 
 from events.models import Event
+from talks.ratelimit import RateLimit, claim, seconds_until_reset
 from users.adapters_social import DISCORD_PROVIDER
 from users.models import EventAccessGrant, grant_event_access
 from utils.email_utils import hash_email, obfuscate_email
@@ -128,6 +132,22 @@ _ADD_EMAIL_CODE_TIMEOUT = 300  # 5 minutes
 _ADD_EMAIL_MAX_ATTEMPTS = 3
 _ADD_EMAIL_TEMPLATE = "users/add_email.html"
 
+# Scope name for the add-email allowance.
+_ADD_EMAIL_SCOPE = "add_email_code"
+
+
+def _add_email_limit() -> RateLimit:
+    """
+    Return how many add-email codes one account may request.
+
+    Read from settings per call, like ``question_limits``, so an organizer can loosen it during the
+    conference without a redeploy.
+    """
+    return RateLimit(
+        limit=settings.ADD_EMAIL_RATE_LIMIT,
+        window_seconds=settings.ADD_EMAIL_RATE_WINDOW,
+    )
+
 
 @require_http_methods(["GET", "POST"])
 def add_email_view(request: HttpRequest) -> HttpResponse:
@@ -166,51 +186,97 @@ def add_email_view(request: HttpRequest) -> HttpResponse:
 
     if request.method == "POST":
         email = request.POST.get("email", "").lower().strip()
-        event_slug = request.POST.get("event", "")
-
-        # Basic format validation
-        try:
-            validate_email(email)
-        except ValidationError:
-            error = _("Please enter a valid email address.")
+        error = _start_email_verification(request, user, email, request.POST.get("event", ""))
+        if error:
             return _render_form(email)
-
-        # Check email is not already used by a different user
-        UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-        if UserModel.objects.filter(email=email).exclude(pk=user.pk).exists():
-            error = _("This email address is already in use by another account.")
-            return _render_form(email)
-
-        # Validate via the authorization API (same as login)
-        adapter = cast("AccountAdapter", get_adapter(request))
-        event = (
-            Event.objects.filter(slug=event_slug, is_active=True).first() if event_slug else None
-        )
-        adapter.set_selected_event(event)
-
-        if not adapter.is_email_authorized(email):
-            error = _("This email is not authorized for access.")
-            return _render_form(email)
-
-        # Generate code and store in session
-        code = generate_user_code()
-        expires_at = (timezone.now() + timedelta(seconds=_ADD_EMAIL_CODE_TIMEOUT)).isoformat()
-        request.session[_ADD_EMAIL_SESSION_KEY] = {
-            "email": email,
-            "code": code,
-            "expires": expires_at,
-            "attempts": 0,
-            "event_slug": event_slug,
-        }
-
-        # Send the code via email
-        event_name = event.name if event else ""
-        _send_add_email_code(email, code, event_name)
-
-        logger.info("Add-email verification code sent", email=hash_email(email))
         return redirect("confirm_add_email")
 
     return _render_form()
+
+
+def _start_email_verification(
+    request: HttpRequest,
+    user: CustomUser,
+    email: str,
+    event_slug: str,
+) -> str:
+    """
+    Check *email*, then mail *user* a code for it.
+
+    Returns "" on success, or the reason it failed. Split out of ``add_email_view`` so the view
+    stays a form/redirect shell and the checks that decide whether a code goes out read top to
+    bottom in one place.
+    """
+    try:
+        validate_email(email)
+    except ValidationError:
+        return str(_("Please enter a valid email address."))
+
+    limited = _rate_limit_reason(user, email)
+    if limited:
+        return limited
+
+    UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
+    if UserModel.objects.filter(email=email).exclude(pk=user.pk).exists():
+        return str(_("This email address is already in use by another account."))
+
+    # Validate via the authorization API (same as login)
+    adapter = cast("AccountAdapter", get_adapter(request))
+    event = Event.objects.filter(slug=event_slug, is_active=True).first() if event_slug else None
+    adapter.set_selected_event(event)
+    if not adapter.is_email_authorized(email):
+        return str(_("This email is not authorized for access."))
+
+    code = generate_user_code()
+    expires_at = (timezone.now() + timedelta(seconds=_ADD_EMAIL_CODE_TIMEOUT)).isoformat()
+    request.session[_ADD_EMAIL_SESSION_KEY] = {
+        "email": email,
+        "code": code,
+        "expires": expires_at,
+        "attempts": 0,
+        "event_slug": event_slug,
+    }
+    _send_add_email_code(email, code, event.name if event else "")
+    logger.info("Add-email verification code sent", email=hash_email(email))
+    return ""
+
+
+def _rate_limit_reason(user: CustomUser, email: str) -> str:
+    """
+    Claim one code request against this account's allowance; return "" when it is within it.
+
+    Everything after this point costs something on the account's behalf: a call to the ticket API,
+    and then an email to whatever address was submitted. Neither was bounded. Once any event is
+    public, ``is_email_authorized`` says yes to any well-formed address (open registration), and the
+    event is whichever active one the form names, so a signed-in visitor could loop this and have
+    the site mail a code to any address they liked, from the conference's own From: address.
+
+    Claimed ahead of every check that answers a question about the address, not just before the
+    send. "Already in use by another account" says whether an address has an account here, and
+    "not authorized" says whether it holds a ticket, so both are probes, and the same allowance
+    bounds how fast either can be asked, as well as the outbound validation calls. Only the format
+    check comes first: a typo reveals nothing and should not cost part of the allowance.
+
+    Keyed per account, never per IP: the venue shares one NAT address, the same reason recorded for
+    ``ACCOUNT_RATE_LIMITS``. Q&A already limits this way, so this reuses that limiter.
+    """
+    rule = _add_email_limit()
+    if claim(_ADD_EMAIL_SCOPE, str(user.pk), rule):
+        return ""
+
+    minutes = max(round(seconds_until_reset(rule) / 60), 1)
+    logger.warning(
+        "Add-email code request rate limited",
+        user_pk=user.pk,
+        email=hash_email(email),
+    )
+    return ngettext(
+        "You have requested several verification codes recently. Please wait about "
+        "%(minutes)d minute and try again.",
+        "You have requested several verification codes recently. Please wait about "
+        "%(minutes)d minutes and try again.",
+        minutes,
+    ) % {"minutes": minutes}
 
 
 @require_http_methods(["GET", "POST"])

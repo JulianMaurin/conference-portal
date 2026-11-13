@@ -187,10 +187,19 @@ per user account, never per IP: the venue's attendees share one NAT address.
 | `QA_QUESTION_RATE_WINDOW_OVERALL`  | `3600`     | That window, in seconds.                                              |
 | `QA_SPAM_KEYWORDS`                 | empty      | Extra words that send a question to the moderation queue.             |
 | `LOGIN_CODE_IP_RATE_LIMIT`         | `60/5m/ip` | Per-IP ceiling on login-code requests, on top of the per-email limit. |
+| `ADD_EMAIL_RATE_LIMIT`             | `5`        | "Add a ticket email" codes one account may request per window.        |
+| `ADD_EMAIL_RATE_WINDOW`            | `3600`     | That window, in seconds.                                              |
 
 The rate limits are env-configurable because the moment an organizer needs to loosen them is
 mid-conference, not at deploy time. Keep `LOGIN_CODE_IP_RATE_LIMIT` well above the opening-session
 rush: it exists to make bulk signup pointless, not to throttle real attendees.
+
+`ADD_EMAIL_RATE_LIMIT` covers the "add a ticket email" flow for Discord-only accounts. That view is
+this project's own rather than allauth's, so `ACCOUNT_RATE_LIMITS` does not reach it, and the flow
+mails a code to whatever address was submitted. The limit bounds that mail, the ticket-API call
+behind it, and the "already in use" answer. Without the limit, that answer tells a visitor which
+addresses have an account. The view rejects a malformed address before it applies the limit, so a
+typo costs nothing.
 
 `QA_SPAM_KEYWORDS` is empty by default. Keyword lists date badly, so it is a lever for a conference
 under a specific ongoing campaign rather than something to maintain speculatively.

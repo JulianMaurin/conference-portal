@@ -391,6 +391,15 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = env(
     default="",
 )
 
+# How many verification codes one account may request from the "add a ticket email" flow
+# (``users.views_connections.add_email_view``). That flow is ours, not allauth's, so
+# ACCOUNT_RATE_LIMITS above does not reach it, and without a limit a signed-in visitor could
+# make the site mail a code to any address they liked. Keyed per account, never per IP, for the
+# reason recorded above. Generous: the flow exists to attach one address, and a retry or two
+# after a typo is normal.
+ADD_EMAIL_RATE_LIMIT = env.int("ADD_EMAIL_RATE_LIMIT", default=5)
+ADD_EMAIL_RATE_WINDOW = env.int("ADD_EMAIL_RATE_WINDOW", default=3600)
+
 # --------------------------
 # Social accounts (Discord)
 # https://docs.allauth.org/en/latest/socialaccount/configuration.html

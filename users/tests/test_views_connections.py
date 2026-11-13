@@ -409,6 +409,49 @@ class TestAddEmailView:
         assert response.status_code == HTTPStatus.OK
         assert b"already in use" in response.content
 
+    def test_email_taken_probe_is_rate_limited(
+        self,
+        client: Any,
+        discord_user: CustomUser,
+        email_user: CustomUser,
+        settings: Any,
+    ) -> None:
+        """
+        Count the "already in use" answer against the code allowance.
+
+        That answer says whether an address has an account here, so asking it in a loop is a probe
+        for who is registered. It shares the allowance with the code request rather than being free.
+        """
+        settings.ADD_EMAIL_RATE_LIMIT = 1
+        settings.ADD_EMAIL_RATE_WINDOW = 3600
+        client.force_login(discord_user)
+
+        first = client.post(reverse("add_email"), {"email": email_user.email})
+        assert b"already in use" in first.content
+
+        second = client.post(reverse("add_email"), {"email": email_user.email})
+        assert second.status_code == HTTPStatus.OK
+        assert b"already in use" not in second.content
+        assert b"verification codes recently" in second.content
+
+    def test_invalid_format_is_not_counted(
+        self,
+        client: Any,
+        discord_user: CustomUser,
+        email_user: CustomUser,
+        settings: Any,
+    ) -> None:
+        """A typo reveals nothing about any address, so it costs none of the allowance."""
+        settings.ADD_EMAIL_RATE_LIMIT = 1
+        settings.ADD_EMAIL_RATE_WINDOW = 3600
+        client.force_login(discord_user)
+
+        for _attempt in range(3):
+            client.post(reverse("add_email"), {"email": "not-an-email"})
+
+        response = client.post(reverse("add_email"), {"email": email_user.email})
+        assert b"already in use" in response.content
+
     @patch("users.views_connections.get_adapter")
     @patch("users.views_connections._send_add_email_code")
     def test_unauthorized_email_rejected(
@@ -468,6 +511,45 @@ class TestAddEmailView:
         assert mime == "text/html"
         assert "verification code" in str(html_content).lower()
         assert "expire" in str(html_content).lower()
+
+    @patch("users.views_connections.get_adapter")
+    @patch("users.views_connections._send_add_email_code")
+    def test_code_requests_are_rate_limited(
+        self,
+        mock_send: Any,
+        mock_get_adapter: Any,
+        client: Any,
+        discord_user: CustomUser,
+        settings: Any,
+    ) -> None:
+        """
+        Stop one account requesting an unbounded number of codes.
+
+        The flow mails a verification code to whatever address was typed in, and once any event is
+        public ``is_email_authorized`` says yes to any well-formed address. Unbounded, that let a
+        signed-in visitor have the site mail a code to any address they liked, from the conference's
+        own From: address. This view is ours, not allauth's, so ACCOUNT_RATE_LIMITS does not reach
+        it.
+        """
+        settings.ADD_EMAIL_RATE_LIMIT = 2
+        settings.ADD_EMAIL_RATE_WINDOW = 3600
+        mock_adapter = mock_get_adapter.return_value
+        mock_adapter.is_email_authorized.return_value = True
+        client.force_login(discord_user)
+
+        for attempt in range(settings.ADD_EMAIL_RATE_LIMIT):
+            response = client.post(reverse("add_email"), {"email": f"ok{attempt}@example.com"})
+            assert response.status_code == HTTPStatus.FOUND
+
+        # One past the allowance: the form comes back with the wait message, nothing is sent,
+        # and the ticket API is not called again either.
+        calls_before = mock_adapter.is_email_authorized.call_count
+        response = client.post(reverse("add_email"), {"email": "over@example.com"})
+
+        assert response.status_code == HTTPStatus.OK
+        assert "verification codes recently" in response.content.decode()
+        assert mock_send.call_count == settings.ADD_EMAIL_RATE_LIMIT
+        assert mock_adapter.is_email_authorized.call_count == calls_before
 
     def test_unauthenticated_redirect(self, client: Any) -> None:
         """Unauthenticated users are redirected."""
