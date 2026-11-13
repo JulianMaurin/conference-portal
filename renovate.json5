@@ -23,12 +23,12 @@
   // to open; the hosted App decides when it actually runs.
   schedule: ["* 2-6 * * 1"],
 
-  // Hold a non-security release for 3 days before opening a PR. This also keeps Renovate compatible
-  // with "[tool.uv] exclude-newer" in pyproject.toml: uv refuses to lock an artifact younger than
-  // 1 day, so proposing anything newer would yield an unresolvable "uv lock" PR.
-  minimumReleaseAge: "3 days",
+  // Hold a non-security release as long as "[tool.uv] exclude-newer" in pyproject.toml does: uv
+  // refuses to lock an artifact younger than that, so a shorter hold yields an unresolvable
+  // "uv lock" PR, and a longer one holds back what uv would lock. Change the two together.
+  minimumReleaseAge: "1 day",
 
-  // Security fixes open immediately, bypassing the weekly window and the 3-day hold. The pinned
+  // Security fixes open immediately, bypassing the weekly window and the release hold. The pinned
   // minimumReleaseAge keeps that bypass even with a global value set above. osvVulnerabilityAlerts
   // adds OSV.dev coverage for the Python dependencies.
   osvVulnerabilityAlerts: true,
@@ -93,7 +93,7 @@
       matchPackageNames: ["astral-sh/uv-pre-commit", "ghcr.io/astral-sh/uv"],
       groupName: "uv",
       // ghcr.io publishes no build timestamp, so timestamp-required (the default) would park
-      // version bumps as pending forever. timestamp-optional ships once the 3-day hold has passed
+      // version bumps as pending forever. timestamp-optional ships once the release hold has passed
       // using the GitHub release date when available, or immediately when no timestamp exists.
       minimumReleaseAgeBehaviour: "timestamp-optional",
     },
@@ -109,7 +109,7 @@
     },
 
     // --- Base-image digest refresh. A digest move is a same-tag rebuild (typically a CVE fix), so
-    //     it must NOT sit behind the 3-day hold. cgr.dev (wolfi-base) and ghcr.io (uv) publish no
+    //     it must NOT sit behind the release hold. cgr.dev (wolfi-base) and ghcr.io (uv) publish no
     //     build timestamp, and Renovate's default (timestamp-required) would otherwise park a
     //     timestamp-less update as "pending" forever; timestamp-optional ships it immediately.
     //     Scoped to the docker managers so the no-cooldown policy never touches Action SHA bumps. ---
