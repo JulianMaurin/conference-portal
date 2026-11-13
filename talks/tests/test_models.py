@@ -186,6 +186,48 @@ class TestTalkModel:
 
 
 @pytest.mark.django_db
+class TestStreamingVideoLinkValidation:
+    """The streaming link is held to the same provider allowlist as the talk's own link."""
+
+    @pytest.mark.parametrize(
+        ("video_link", "expected_validation_error"),
+        [
+            ("http://invalid-video-link.com/embed", True),
+            ("https://evil.example\\.youtube.com/embed", True),
+            ("https://player.vimeo.com/video/12345", False),
+            ("https://www.youtube.com/embed/abc", False),
+        ],
+    )
+    def test_streaming_video_link_validation(
+        self,
+        video_link: str,
+        *,
+        expected_validation_error: bool,
+    ) -> None:
+        """
+        Reject a streaming link from an unknown provider.
+
+        ``Talk.get_video_link`` falls back to the covering streaming's link, and the result goes
+        straight into the detail page's iframe src, so this field is one of the two ways a URL
+        reaches that iframe. Validating only ``Talk.video_link`` left the other one open.
+        """
+        now = timezone.now()
+        streaming = baker.prepare(
+            Streaming,
+            room=baker.make(Room),
+            start_time=now,
+            end_time=now + timedelta(hours=1),
+            video_link=video_link,
+        )
+        if expected_validation_error:
+            with pytest.raises(ValidationError, match=r"URL must be from a valid video provider\."):
+                streaming.full_clean()
+        else:
+            # full_clean() must succeed without raising.
+            streaming.full_clean()
+
+
+@pytest.mark.django_db
 class TestTalkRoomConflict:
     """Test has_room_conflict() and clean() prevent overlapping talks in the same room."""
 

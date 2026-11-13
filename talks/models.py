@@ -171,7 +171,12 @@ class Streaming(models.Model):
         help_text=_("When the streaming ends"),
     )
 
+    # Same allowlist as ``Talk.video_link``. ``Talk.get_video_link`` falls back to this value when
+    # the talk carries no link of its own, and the result goes straight into the detail page's
+    # iframe src, so about half the URLs that end up framed arrive through here. Validating only
+    # the talk field left the allowlist enforced on one of the two paths to the same iframe.
     video_link = models.URLField(
+        validators=[validate_video_link],
         help_text=_("Link to the streaming"),
     )
 
