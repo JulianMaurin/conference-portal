@@ -1,6 +1,6 @@
 // Renovate configuration: automated dependency updates across pyproject.toml / uv.lock, GitHub
-// Actions, docker/Dockerfile (base-image digests and the COPY --from uv pin), docker/compose.yaml,
-// and .pre-commit-config.yaml hook revs.
+// Actions, docker/Dockerfile (base-image digests, the COPY --from uv pin, and the Tailwind CLI
+// release), docker/compose.yaml, and .pre-commit-config.yaml hook revs.
 //
 // Setup: install the Renovate GitHub App (https://github.com/apps/renovate) and merge the one-time
 // "Configure Renovate" onboarding PR. Renovate's GitHub-sourced security PRs need the repo's
@@ -14,8 +14,10 @@
   // config:best-practices applies this repo's policy by default: GitHub Actions pinned to a full
   // commit SHA (with the version kept in the trailing comment), Docker images pinned by digest, and
   // weekly uv.lock maintenance. It also enables the Dependency Dashboard issue. ":enablePreCommit"
-  // is separate because the pre-commit manager is off by default.
-  extends: ["config:best-practices", ":enablePreCommit"],
+  // is separate because the pre-commit manager is off by default. "customManagers:dockerfileVersions"
+  // reads a "# renovate: datasource=... depName=..." comment above an ARG/ENV *_VERSION line, which
+  // is how docker/Dockerfile pins the Tailwind CLI binary it downloads.
+  extends: ["config:best-practices", ":enablePreCommit", "customManagers:dockerfileVersions"],
 
   timezone: "Europe/Berlin",
 

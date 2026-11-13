@@ -50,10 +50,15 @@ COPY uv.lock pyproject.toml /app/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-build --no-install-project --no-default-groups --group prod
 
-# Install TailwindCSS (ADD fetches over HTTPS and applies --chmod in one layer)
+# Install TailwindCSS (ADD fetches over HTTPS and applies --chmod in one layer).
+# Pinned to a release, not "latest": the same commit must build the same CSS, and a "latest" URL
+# also lets BuildKit reuse a cached download of an older binary without saying so. Renovate bumps
+# the version through the comment below (customManagers:dockerfileVersions in renovate.json5).
+# renovate: datasource=github-releases depName=tailwindlabs/tailwindcss
+ARG TAILWIND_VERSION=v4.3.5
 ARG PLATFORM=linux-x64
 ADD --chmod=0555 \
-    "https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-${PLATFORM}" \
+    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-${PLATFORM}" \
     /usr/local/bin/tailwindcss
 
 # Copy project

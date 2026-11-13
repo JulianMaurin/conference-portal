@@ -272,6 +272,7 @@ superfences
 supersample
 supersampled
 tailwindcss
+tailwindlabs
 tamasfe
 tasklist
 templatetags
