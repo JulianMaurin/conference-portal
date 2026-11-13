@@ -29,7 +29,8 @@
                 hx-swap="outerHTML"
                 hx-push-url="true">
           <option value="all" {% if status_filter == 'all' %}selected{% endif %}>{% translate "All" %}</option>
-          <option value="mine" {% if status_filter == 'mine' %}selected{% endif %}>{% translate "My questions" %}</option>
+          <option value="mine"
+                  {% if status_filter == 'mine' %}selected{% endif %}>{% translate "My questions" %}</option>
           <option value="approved"
                   {% if status_filter == 'approved' %}selected{% endif %}>{% translate "Active" %}</option>
           <option value="answered"

@@ -17,7 +17,8 @@
           title="{% if is_saved %}{{ remove_title }}{% else %}{{ save_title }}{% endif %}"
           data-title-saved="{{ remove_title }}"
           data-title-unsaved="{{ save_title }}">
-    <span data-save-icon-solid class="{% if not is_saved %}hidden{% endif %}">{% svg 'bookmark-solid' "h-4 w-4" %}</span>
+    <span data-save-icon-solid
+          class="{% if not is_saved %}hidden{% endif %}">{% svg 'bookmark-solid' "h-4 w-4" %}</span>
     <span data-save-icon-outline class="{% if is_saved %}hidden{% endif %}">{% svg 'bookmark' "h-4 w-4" %}</span>
     {% translate "Saved" as saved_label %}
     {% translate "Save" as unsaved_label %}

@@ -45,7 +45,8 @@
       <span>{% translate "Back to Talk" %}</span>
     </a>
     <h1 class="text-xl sm:text-2xl font-bold mb-6">
-      {% translate "Questions for" %} <a href="{% url 'talk_detail' talk.pk %}" class="link-primary">{{ talk.title }}</a>
+      {% translate "Questions for" %} <a href="{% url 'talk_detail' talk.pk %}"
+                                         class="link-primary">{{ talk.title }}</a>
     </h1>
     {% comment %}
       The one place Q&A errors are delivered, whichever control produced them.

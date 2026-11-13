@@ -12,7 +12,8 @@
       <form method="post" action="{% url 'confirm_add_email' %}">
         {% csrf_token %}
         <div class="mb-6">
-          <label for="id_code" class="block text-sm font-medium text-label mb-1">{% translate "Verification Code" %}</label>
+          <label for="id_code"
+                 class="block text-sm font-medium text-label mb-1">{% translate "Verification Code" %}</label>
           <input type="text"
                  name="code"
                  id="id_code"
