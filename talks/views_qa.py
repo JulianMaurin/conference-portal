@@ -30,10 +30,11 @@ from django.utils.translation import (
 from django.views.decorators.http import require_POST, require_safe
 from django.views.generic import CreateView, ListView, UpdateView
 
+from utils.ratelimit import RateLimit, claim, question_limits, refund, seconds_until_reset
+
 from .forms_qa import QuestionForm
 from .models import Talk, is_qa_moderator, user_can_join_qa
 from .models_qa import Question, QuestionQuerySet, QuestionVote
-from .ratelimit import RateLimit, claim, question_limits, refund, seconds_until_reset
 from .spam import spam_flag_reason
 from .utils import get_talk_by_id_or_pretalx, is_htmx_request
 

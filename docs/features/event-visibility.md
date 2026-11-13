@@ -165,7 +165,7 @@ rather than their question.
     English blog comments when half the input here is German.
 
 - **Rate limiting**
-    ([`talks/ratelimit.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/ratelimit.py)).
+    ([`utils/ratelimit.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/utils/ratelimit.py)).
     Five questions per talk per ten minutes and twenty per hour overall, per account and never per
     IP. Moderators are exempt. The allowance is claimed with an atomic increment before the content
     is validated, so a burst of concurrent posts cannot all pass a check none of them had counted

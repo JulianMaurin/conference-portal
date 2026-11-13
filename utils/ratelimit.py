@@ -1,12 +1,16 @@
 """
-Cache-backed rate limiting for user-generated Q&A content.
+Cache-backed rate limiting for actions an account takes.
+
+Used by the Q&A (see ``talks.views_qa``) and by the "add a ticket email" flow (see
+``users.views_connections``). It lives here rather than in either app because both need it and
+neither owns it; ``utils.turnstile`` sits here for the same reason.
 
 Keyed per user account, never per IP. At the conference venue ~2000 attendees reach the site through
 one NAT address, so a per-IP limit there is collective punishment: one spammer, or simply the rush
 after a popular talk, would lock out the whole room. This mirrors the reasoning already recorded for
 ``ACCOUNT_RATE_LIMITS`` in the settings module.
 
-Q&A always requires a login, so there is always an account to key on and no anonymous case to
+Every caller requires a login, so there is always an account to key on and no anonymous case to
 invent. Note the limiter is only as global as the cache backend: on the default per-process local
 memory cache the allowance is effectively per worker. That is fine for a single-worker deployment,
 and ``DJANGO_CACHE_URL`` points at Redis for anything larger.
@@ -38,6 +42,10 @@ _UNREACHABLE_CACHE = "cache backend errors are driver-specific; see the module d
 
 
 # Bumped if the stored value ever changes shape, so old entries cannot be misread.
+#
+# Still says "talks" after the move to ``utils``: the string is a live cache key, not a module
+# path. Renaming it would orphan every counter in flight, which mid-conference means handing a
+# fresh allowance to everyone who had spent one.
 _KEY_PREFIX: Final = "talks.ratelimit:v1"
 
 

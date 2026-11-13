@@ -34,10 +34,10 @@ from django.utils.translation import (
 from django.views.decorators.http import require_http_methods
 
 from events.models import Event
-from talks.ratelimit import RateLimit, claim, seconds_until_reset
 from users.adapters_social import DISCORD_PROVIDER
 from users.models import EventAccessGrant, grant_event_access
 from utils.email_utils import hash_email, obfuscate_email
+from utils.ratelimit import RateLimit, claim, seconds_until_reset
 
 
 if TYPE_CHECKING:

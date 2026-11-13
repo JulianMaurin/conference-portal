@@ -16,7 +16,8 @@ from model_bakery import baker
 from events.models import Event
 from talks.models import Talk
 from talks.models_qa import Question
-from talks.ratelimit import (
+from users.models import CustomUser
+from utils.ratelimit import (
     RateLimit,
     claim,
     consume,
@@ -24,7 +25,6 @@ from talks.ratelimit import (
     refund,
     seconds_until_reset,
 )
-from users.models import CustomUser
 
 
 if TYPE_CHECKING:
