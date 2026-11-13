@@ -567,6 +567,52 @@ class TestQuestionAdmin:
         q.refresh_from_db()
         assert q.status == Question.Status.APPROVED
 
+    def test_approve_questions_clears_the_flag(
+        self,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+    ) -> None:
+        """Bulk approve clears the auto-flag, the same way ``Question.approve()`` does."""
+        admin = QuestionAdmin(Question, site)
+        q = baker.make(
+            Question,
+            status=Question.Status.PENDING,
+            flag_reason="many_links",
+        )
+        request = rf.post("/")
+        request.user = admin_user
+        from django.contrib.messages.storage.fallback import FallbackStorage
+
+        request.session = "session"  # type: ignore[assignment]
+        request._messages = FallbackStorage(request)  # type: ignore[attr-defined]
+        admin.approve_questions(request, Question.objects.filter(pk=q.pk))
+        q.refresh_from_db()
+        assert q.status == Question.Status.APPROVED
+        assert q.flag_reason == ""
+
+    def test_reject_questions_keeps_the_flag(
+        self,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+    ) -> None:
+        """Keep the auto-flag on a rejected question: it records why the queue caught it."""
+        admin = QuestionAdmin(Question, site)
+        q = baker.make(
+            Question,
+            status=Question.Status.PENDING,
+            flag_reason="many_links",
+        )
+        request = rf.post("/")
+        request.user = admin_user
+        from django.contrib.messages.storage.fallback import FallbackStorage
+
+        request.session = "session"  # type: ignore[assignment]
+        request._messages = FallbackStorage(request)  # type: ignore[attr-defined]
+        admin.reject_questions(request, Question.objects.filter(pk=q.pk))
+        q.refresh_from_db()
+        assert q.status == Question.Status.REJECTED
+        assert q.flag_reason == "many_links"
+
 
 # ---------------------------------------------------------------------------
 # QuestionVoteAdmin

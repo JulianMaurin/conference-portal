@@ -120,9 +120,14 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         queryset: QuerySet[Question],
         status: Question.Status,
         message_template: StrOrPromise,
+        *,
+        clear_flag: bool = False,
     ) -> None:
         """Update *queryset*'s status and notify the admin user."""
-        updated = queryset.update(status=status, updated_at=timezone.now())
+        fields: dict[str, Any] = {"status": status, "updated_at": timezone.now()}
+        if clear_flag:
+            fields["flag_reason"] = ""
+        updated = queryset.update(**fields)
         self.message_user(request, message_template % {"count": updated})
 
     @admin.action(description=_("Send selected questions back for review"))
@@ -157,12 +162,20 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
 
     @admin.action(description=_("Approve selected questions"))
     def approve_questions(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
-        """Mark selected questions as approved."""
+        """
+        Mark selected questions as approved, clearing any auto-flag.
+
+        Same rule as ``Question.approve()``, which is what the moderator button in the Q&A page
+        calls: a moderator saying yes settles the matter. Without it, a question approved in bulk
+        here kept the ``flag_reason`` the spam heuristics gave it, so the ``flag_reason`` column
+        went on marking a question that had already been cleared.
+        """
         self._bulk_set_status(
             request,
             queryset,
             Question.Status.APPROVED,
             _("%(count)d question(s) have been approved."),
+            clear_flag=True,
         )
 
 
