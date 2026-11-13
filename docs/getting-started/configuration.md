@@ -173,6 +173,14 @@ fallback below is used.
 | `EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET` | empty          | OAuth2 client secret.                                                  |
 | `EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL`     | empty          | OAuth2 token endpoint. All three OAuth2 values are required to enable. |
 
+!!! warning "`AUTHORIZED_EMAILS_WHITELIST` falls back to `ADMIN_EMAILS` only when unset"
+
+    Leaving the variable out entirely makes every address in `ADMIN_EMAILS` a login-bypass entry: the
+    whitelist is checked before the event check and before the `is_active` gate. Setting it to an empty
+    value is not the same thing and does not fall back, so `AUTHORIZED_EMAILS_WHITELIST=` means an empty
+    whitelist. Decide which you want rather than inheriting one by omission, and remember `ADMIN_EMAILS`
+    also decides who receives exception mail.
+
 ## Q&A anti-spam
 
 Public events accept any email at registration, so the Q&A has several floors under it. See
