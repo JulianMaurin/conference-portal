@@ -246,12 +246,26 @@ class CustomUser(AbstractUser):
         return base.filter(is_active=True).order_by("name")
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Save superuser with a password and non-superusers without a password."""
+        """
+        Save superuser with a password and non-superusers without a password.
+
+        When the password is cleared here it is added to ``update_fields``, or a partial save would
+        drop the change: ``set_unusable_password`` only touches the instance, and an
+        ``update_fields`` naming ``preferred_language`` writes just that column. The account would
+        then keep a working password while this method reports having removed it, which is the one
+        outcome the check exists to prevent.
+
+        Only added when it was actually cleared, so an ordinary partial save still writes only what
+        its caller asked for.
+        """
         if self.is_superuser and not self.password:
             msg = "Superusers must have a password"
             raise ValidationError(msg)
         if not self.is_superuser and self.has_usable_password():
             self.set_unusable_password()
+            update_fields = kwargs.get("update_fields")
+            if update_fields:
+                kwargs["update_fields"] = {*update_fields, "password"}
         super().save(*args, **kwargs)
 
 

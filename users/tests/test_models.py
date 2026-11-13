@@ -230,6 +230,47 @@ def test_user_save_non_superuser_with_password() -> None:
 
 
 @pytest.mark.django_db
+def test_user_partial_save_persists_the_cleared_password() -> None:
+    """
+    A partial save still removes a non-superuser's password.
+
+    ``set_unusable_password`` only touches the instance, so an ``update_fields`` naming something
+    else wrote just that column and left the working password in the database, while ``save``
+    reported having removed it. Demotion outside ``save`` (a queryset update, a data migration) is
+    how an account reaches that state.
+    """
+    user = CustomUser.objects.create_superuser(
+        email="demoted@example.com",
+        password="super" + "secret1!",
+    )
+    CustomUser.objects.filter(pk=user.pk).update(is_superuser=False, is_staff=False)
+    user.refresh_from_db()
+    assert user.has_usable_password()
+
+    user.preferred_language = "de"
+    user.save(update_fields=["preferred_language"])
+    user.refresh_from_db()
+
+    assert not user.has_usable_password()
+    assert user.preferred_language == "de"
+
+
+@pytest.mark.django_db
+def test_user_partial_save_writes_only_what_was_asked_for() -> None:
+    """An ordinary partial save is untouched when there is no password to clear."""
+    user = CustomUser.objects.create_user(email="ordinary@example.com")
+    CustomUser.objects.filter(pk=user.pk).update(first_name="Stored")
+    user.first_name = "Not written"
+
+    user.preferred_language = "es"
+    user.save(update_fields=["preferred_language"])
+    user.refresh_from_db()
+
+    assert user.preferred_language == "es"
+    assert user.first_name == "Stored"
+
+
+@pytest.mark.django_db
 def test_ticket_str_includes_id_and_event() -> None:
     """A Ticket's string representation combines the ticket ID and event."""
     event = Event.objects.create(slug="pyconde-2030", name="PyConDE 2030", year=2030)
