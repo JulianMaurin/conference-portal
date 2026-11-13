@@ -61,3 +61,26 @@ class TestValidateVideoLink:
         """Report an unparsable URL as a validation error, not a raw ValueError."""
         with pytest.raises(ValidationError, match="Invalid URL format"):
             validate_video_link("https://[::1/watch?v=abc")
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            # Python's urlsplit does not treat a backslash as a path delimiter; a browser does,
+            # so it would navigate to evil.example and read the rest as the path.
+            "https://evil.example\\.youtube.com/watch",
+            # Same disagreement, via a percent.
+            "https://evil%.youtube.com/watch",
+            # An IPv6 zone id. urlsplit hands back "::1%.youtube.com" with the brackets stripped.
+            "https://[::1%.youtube.com]/watch",
+        ],
+    )
+    def test_host_confusion_is_rejected(self, url: str) -> None:
+        """
+        Reject a host that only ends in a provider domain as far as urlsplit is concerned.
+
+        Each of these parses to a hostname ending in ".youtube.com" while a browser would resolve
+        somewhere else, so a plain suffix comparison accepts a URL that plays something other than
+        the provider's video.
+        """
+        with pytest.raises(ValidationError, match="valid video provider"):
+            validate_video_link(url)
