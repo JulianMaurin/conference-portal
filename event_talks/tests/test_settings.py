@@ -3,6 +3,7 @@
 import pytest
 from allauth.core.internal.ratelimit import parse_rates
 from django.conf import settings
+from markdownify.templatetags.markdownify import markdownify
 
 
 @pytest.mark.parametrize("action", ["login_failed", "request_login_code", "confirm_email"])
@@ -77,3 +78,33 @@ def test_admins_pairs_every_configured_email() -> None:
     than be dropped.
     """
     assert [email for _name, email in settings.ADMINS] == settings.ADMIN_EMAILS
+
+
+@pytest.mark.parametrize(
+    ("markdown_source", "must_not_contain"),
+    [
+        ("<script>alert(1)</script>", "<script"),
+        ("<img src=x onerror=alert(1)>", "onerror"),
+        ("<p onclick='alert(1)'>hi</p>", "onclick"),
+        ("[click](javascript:alert(1))", "javascript:"),
+        ('<a href="javascript:alert(1)">x</a>', "javascript:"),
+        ("<iframe src='https://evil.example'></iframe>", "<iframe"),
+    ],
+)
+def test_markdownify_strips_active_content(markdown_source: str, must_not_contain: str) -> None:
+    """
+    The MARKDOWNIFY config must keep stripping scripts, handlers and javascript: URLs.
+
+    ``talk.description`` is rendered through ``|markdownify`` and is the one place the site emits
+    unescaped HTML. Its content comes from Pretalx, i.e. from whatever a speaker typed into a third-
+    party form, so the bleach pass that WHITELIST_TAGS configures is load-bearing. Adding a tag to
+    that list, or turning BLEACH off, should fail here rather than in production.
+    """
+    rendered = str(markdownify(markdown_source))
+    assert must_not_contain not in rendered.lower()
+
+
+def test_markdownify_keeps_an_ordinary_link() -> None:
+    """Sanitizing must not be so aggressive that a normal link in an abstract disappears."""
+    rendered = str(markdownify("[docs](https://example.com)"))
+    assert 'href="https://example.com"' in rendered
