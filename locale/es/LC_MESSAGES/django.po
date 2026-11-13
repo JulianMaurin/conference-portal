@@ -2755,6 +2755,16 @@ msgstr "Esta dirección de correo electrónico ya está en uso por otra cuenta."
 msgid "The verification code has expired. Please request a new one."
 msgstr "El código de verificación ha caducado. Solicite uno nuevo."
 
+#: users/views_connections.py:274
+msgid ""
+"You have requested several verification codes recently. Please wait about "
+"%(minutes)d minute and try again."
+msgid_plural ""
+"You have requested several verification codes recently. Please wait about "
+"%(minutes)d minutes and try again."
+msgstr[0] "Ha solicitado varios códigos de verificación recientemente. Espere alrededor de %(minutes)d minuto e inténtelo de nuevo."
+msgstr[1] "Ha solicitado varios códigos de verificación recientemente. Espere alrededor de %(minutes)d minutos e inténtelo de nuevo."
+
 #: users/views_connections.py:255
 msgid "Too many incorrect attempts. Please request a new code."
 msgstr "Demasiados intentos incorrectos. Solicite un código nuevo."
