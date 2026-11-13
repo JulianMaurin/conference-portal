@@ -97,7 +97,7 @@
                   {{ start_time }} to see the start of the talk.{% endblocktrans %}
                 </div>
               {% else %}
-                <button id="jump-to-time" class="btn-secondary btn-neutral">
+                <button type="button" id="jump-to-time" class="btn-secondary btn-neutral">
                   {% blocktrans with start_time=talk.get_video_start_time|format_seconds %}Jump to {{ start_time }}{% endblocktrans %}
                 </button>
               {% endif %}

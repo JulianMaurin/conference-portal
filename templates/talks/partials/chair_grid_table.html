@@ -90,7 +90,8 @@
                         {{ talk.chair_display_name }}
                       </span>
                       {% translate "Step down" as step_down_title %}
-                      <button hx-post="{% url 'toggle_session_chair' talk.pk %}"
+                      <button type="button"
+                              hx-post="{% url 'toggle_session_chair' talk.pk %}"
                               hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                               hx-vals='{"event": "{{ selected_event }}"}'
                               hx-target="#chair-grid-table"
@@ -107,7 +108,8 @@
                   {% else %}
                     {# Unassigned, non-admin moderator: claim for self. #}
                     {% translate "Chair this talk" as chair_title %}
-                    <button hx-post="{% url 'toggle_session_chair' talk.pk %}"
+                    <button type="button"
+                            hx-post="{% url 'toggle_session_chair' talk.pk %}"
                             hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                             hx-vals='{"event": "{{ selected_event }}"}'
                             hx-target="#chair-grid-table"

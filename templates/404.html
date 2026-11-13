@@ -25,7 +25,8 @@
     </div>
     <div class="flex flex-col sm:flex-row gap-4 mb-12">
       <a href="{% url 'home' %}" class="btn-primary">{% trans "Return to Homepage" %}</a>
-      <button class="go-back-button btn-outline-primary"
+      <button type="button"
+              class="go-back-button btn-outline-primary"
               onclick="window.history.back();">{% trans "Go Back" %}</button>
     </div>
     <div class="mt-8 border-t border-weak pt-8 w-full max-w-2xl">
