@@ -217,8 +217,18 @@ class ProcessingMixin(LoggingMixin):
         submissions: Sequence[Submission],
         ctx: ImportContext,
     ) -> None:
-        """Best-effort avatar warm-up; failures here must not abort the import."""
-        if ctx.no_avatars:
+        """
+        Best-effort avatar warm-up; failures here must not abort the import.
+
+        Skipped under ``--dry-run`` and ``--detect-only`` as well as ``--no-avatars``. Neither of
+        those two modes ever reaches ``TalkImageGenerator.generate`` (every handler returns before
+        it), so the prefetch downloads one avatar per speaker and writes them all to disk for an
+        image that is never drawn. That matters most for the admin's "Check Pretalx now" button,
+        which runs detect-only synchronously inside a web request.
+
+        The cache is on disk, so a later real import warms it then instead of losing anything.
+        """
+        if ctx.no_avatars or ctx.dry_run or ctx.detect_only:
             return
         try:
             prefetch_avatars_for_submissions(submissions, ctx)

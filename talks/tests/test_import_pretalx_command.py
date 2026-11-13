@@ -9,7 +9,7 @@ Tests cover the core logic without making actual API calls.
 
 from datetime import UTC, datetime, timedelta
 from io import StringIO
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -44,6 +44,10 @@ from talks.models import (
     Talk,
 )
 from talks.tests._pretalx_factory import make_speaker, make_submission
+
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 def _noop_log(
@@ -1132,6 +1136,48 @@ class TestDetectOnlyMode:
         change = PendingPretalxChange.objects.get()
         assert "room" in change.field_diffs
         assert change.field_diffs["room"]["new"] == "Main Hall"
+
+    @pytest.mark.parametrize(
+        ("mode", "should_prefetch"),
+        [
+            ({"detect_only": True}, False),
+            ({"dry_run": True}, False),
+            ({"no_avatars": True}, False),
+            ({}, True),
+        ],
+    )
+    def test_avatars_are_only_prefetched_when_an_image_will_be_drawn(
+        self,
+        command: Command,
+        mock_submission: Submission,
+        mocker: MockerFixture,
+        mode: dict[str, bool],
+        *,
+        should_prefetch: bool,
+    ) -> None:
+        """
+        Detect-only and dry-run skip the avatar warm-up, like they skip the bulk upserts.
+
+        Neither mode ever reaches the image generator, so prefetching downloads one avatar per
+        speaker and writes them all to disk for an image that is never drawn. The admin's "Check
+        Pretalx now" button runs detect-only synchronously inside a web request, so that is a burst
+        of outbound HTTP on a page load.
+        """
+        prefetch = mocker.patch(
+            "talks.management.commands._pretalx.mixins.prefetch_avatars_for_submissions",
+        )
+        event = Event.objects.create(slug="evt-avatars", name="Evt", year=2099)
+        ctx = _ctx(
+            log_fn=command._log,
+            skip_images=True,
+            pretalx_event_url="https://pretalx.com/evt",
+            event_obj=event,
+            **mode,
+        )
+
+        command._prefetch_avatars([mock_submission], ctx)
+
+        assert prefetch.called is should_prefetch
 
     def test_detect_no_changes_yields_unchanged(
         self,
