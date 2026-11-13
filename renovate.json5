@@ -45,6 +45,16 @@
   semanticCommitScope: "deps",
 
   packageRules: [
+    {
+      // The default ("replace") never touches a ">=" range, since every new release satisfies it,
+      // so pyproject.toml would never record what uv.lock moves to. requires-python is left out:
+      // a new Python release must not raise the floor the project supports.
+      description: "Python deps: raise the lower bound of each range to the new version",
+      matchManagers: ["pep621"],
+      matchDepTypes: ["project.dependencies", "dependency-groups"],
+      rangeStrategy: "bump",
+    },
+
     // --- Ecosystem grouping: batch minor+patch, let majors land alone for their own review. ---
     {
       description: "GitHub Actions: group minor+patch",
