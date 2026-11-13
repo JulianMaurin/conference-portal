@@ -6,7 +6,7 @@ live ``Talk``/``Speaker`` graph. Used by the importer when ``--detect-only`` is 
 review and apply changes from the admin UI on their own schedule.
 """
 
-import datetime
+import datetime as dt
 from typing import TYPE_CHECKING, Any
 
 from django.db import IntegrityError, transaction
@@ -235,9 +235,9 @@ def _jsonify(value: Any) -> Any:
     """
     if value is None:
         return None
-    if isinstance(value, datetime.datetime | datetime.date | datetime.time):
+    if isinstance(value, dt.datetime | dt.date | dt.time):
         return value.isoformat()
-    if isinstance(value, datetime.timedelta):
+    if isinstance(value, dt.timedelta):
         return int(value.total_seconds())
     # Django model instances are not JSON-friendly; render to string.
     if hasattr(value, "_meta") and hasattr(value, "pk"):

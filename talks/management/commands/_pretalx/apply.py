@@ -7,7 +7,7 @@ snapshot for a CREATE. Applying the row mutates the local DB and flips ``applied
 change cannot be applied twice.
 """
 
-import datetime
+import datetime as dt
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
@@ -272,19 +272,19 @@ def _resolve_room(
     )
 
 
-def _parse_datetime(value: Any) -> datetime.datetime:
+def _parse_datetime(value: Any) -> dt.datetime:
     """Parse an ISO datetime string back to ``datetime``; fall back to ``FAR_FUTURE``."""
     if not value:
         return FAR_FUTURE
-    if isinstance(value, datetime.datetime):
+    if isinstance(value, dt.datetime):
         return value
-    return datetime.datetime.fromisoformat(value)
+    return dt.datetime.fromisoformat(value)
 
 
-def _parse_duration(value: Any) -> datetime.timedelta:
+def _parse_duration(value: Any) -> dt.timedelta:
     """Parse stored integer seconds back to a ``timedelta``; ``None`` becomes zero."""
     if value is None:
-        return datetime.timedelta()
-    if isinstance(value, datetime.timedelta):
+        return dt.timedelta()
+    if isinstance(value, dt.timedelta):
         return value
-    return datetime.timedelta(seconds=int(value))
+    return dt.timedelta(seconds=int(value))
