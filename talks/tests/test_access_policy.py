@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 CLOSED_ENDPOINTS = [
     ("talk_questions", "talk", "get"),
     ("question_create", "talk", "post"),
+    ("question_redirect", "talk", "get"),
     ("question_vote", "question", "post"),
     ("question_edit", "question", "post"),
     ("question_delete", "question", "post"),
@@ -39,6 +40,7 @@ CLOSED_ENDPOINTS = [
     ("delete_rating", "talk", "post"),
     ("talk_rating_stats", "talk", "get"),
     ("toggle_save_talk", "talk", "post"),
+    ("merge_saved_talks", "none", "post"),
     ("toggle_session_chair", "talk", "post"),
     ("chair_grid", "none", "get"),
 ]
@@ -51,6 +53,9 @@ OPEN_ENDPOINTS = [
     ("upcoming_talks", "none"),
     ("dashboard_stats", "none"),
     ("talk_detail", "pk"),
+    # Answers with a redirect to the talk rather than a body, so the assertion below checks
+    # where it sends the visitor rather than the status alone.
+    ("talk_redirect", "talk"),
 ]
 
 
@@ -103,16 +108,28 @@ def test_endpoint_is_open_to_anonymous(
     url_name: str,
     kwarg_kind: str,
 ) -> None:
-    """Browsing endpoints answer anonymous visitors directly instead of redirecting."""
-    url = (
-        reverse(url_name, kwargs={"pk": public_talk.pk})
-        if kwarg_kind == "pk"
-        else reverse(url_name)
-    )
+    """
+    Browsing endpoints serve anonymous visitors instead of sending them to log in.
+
+    Stated as "not the login page" rather than "200", because one of these answers with a redirect
+    of its own: ``talk_redirect`` resolves an id or Pretalx code and forwards to the talk. What the
+    policy is about is where the visitor ends up, not the status code.
+    """
+    if kwarg_kind == "pk":
+        url = reverse(url_name, kwargs={"pk": public_talk.pk})
+    elif kwarg_kind == "talk":
+        url = reverse(url_name, kwargs={"talk_id": public_talk.pk})
+    else:
+        url = reverse(url_name)
 
     response = client.get(url)
 
-    assert response.status_code == HTTPStatus.OK, f"{url_name} did not answer an anonymous request"
+    assert response.status_code in (HTTPStatus.OK, HTTPStatus.FOUND), (
+        f"{url_name} did not answer an anonymous request"
+    )
+    assert "/accounts/login/" not in response.headers.get("Location", ""), (
+        f"{url_name} sent an anonymous visitor to the login page"
+    )
 
 
 @pytest.mark.django_db
@@ -124,3 +141,26 @@ def test_talk_detail_url_uses_pk_not_talk_id(public_talk: Talk) -> None:
     ``reverse`` would fail loudly here rather than silently skipping coverage.
     """
     assert reverse("talk_detail", kwargs={"pk": public_talk.pk})
+
+
+def test_every_talks_url_is_classified() -> None:
+    """
+    Every URL in ``talks.urls`` appears in exactly one of the two lists above.
+
+    Without this the policy is only as good as someone's memory: a URL nobody adds here is simply
+    never checked, whichever way it is wrapped. That is not hypothetical. ``merge_saved_talks``
+    (a POST that writes bookmarks), ``question_redirect`` and ``talk_redirect`` were all missing,
+    so nothing asserted which side of the login wall they were on.
+
+    Failing here is the prompt to decide: put the name in CLOSED_ENDPOINTS or OPEN_ENDPOINTS,
+    which is the deliberate edit this module exists to force.
+    """
+    from talks import urls as talks_urls  # noqa: PLC0415
+
+    defined = {pattern.name for pattern in talks_urls.urlpatterns if pattern.name}
+    closed = {name for name, _kind, _method in CLOSED_ENDPOINTS}
+    opened = {name for name, _kind in OPEN_ENDPOINTS}
+
+    assert defined - (closed | opened) == set(), "new talks URL is not classified open or closed"
+    assert (closed | opened) - defined == set(), "policy lists a URL that no longer exists"
+    assert closed & opened == set(), "a URL cannot be both open and closed"
