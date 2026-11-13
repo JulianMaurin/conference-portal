@@ -78,6 +78,9 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
     )
     list_filter = (PendingStatusFilter, "kind", "event")
     search_fields = ("pretalx_code", "talk__title")
+    # Every row renders the event column and calls ``summarize()``, which reads ``talk.title``
+    # for an UPDATE or DELETE. Without this the changelist runs two extra SELECTs per row.
+    list_select_related = ("event", "talk")
     readonly_fields = (
         "event",
         "pretalx_code",

@@ -12,11 +12,12 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
-from .models import Rating, Room, Speaker, Streaming, Talk
+from .models import Rating, Room, Speaker, Streaming, Talk, prefetch_streamings
 from .utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
+    from django.contrib.admin.views.main import ChangeList
     from django.db.models import QuerySet
     from django.http import HttpRequest
     from django_stubs_ext import StrOrPromise
@@ -273,6 +274,38 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
         return getattr(obj, "_talk_count", obj.talks.count())
 
 
+def _talk_changelist_class() -> type[ChangeList]:
+    """
+    Return a ``ChangeList`` that batch-loads the streaming for the rows on the page.
+
+    The "Has Video" column calls ``Talk.has_recording``, which falls back to the talk's covering
+    ``Streaming`` when the talk has no ``video_link`` of its own. That lookup is a query per row, so
+    a page of 100 talks with no recordings yet (every talk, between the Pretalx import and the
+    YouTube upload) cost 100 extra queries.
+
+    ``get_results`` is the hook Django gives for this: it is where the page's rows are chosen, and
+    it is the only place with both the paginated result list and a chance to touch it before the
+    template iterates. The list has to be materialized first, because ``prefetch_streamings`` writes
+    the cache onto instances and a queryset would rebuild them on the next iteration.
+
+    Defined as a function, not a module-level class, so the import of Django's ``ChangeList`` stays
+    inside a function the way ``ModelAdmin.get_changelist`` does it.
+    """
+    from django.contrib.admin.views.main import ChangeList  # noqa: PLC0415
+
+    class TalkChangeList(ChangeList):  # type: ignore[misc]
+        """A changelist that resolves each row's streaming in one query instead of N."""
+
+        def get_results(self, request: HttpRequest) -> None:
+            """Pick the page's rows as usual, then warm the streaming cache on them."""
+            super().get_results(request)
+            rows: list[Talk] = list(self.result_list)
+            prefetch_streamings(rows)
+            self.result_list = rows
+
+    return TalkChangeList
+
+
 @admin.register(Talk)
 class TalkAdmin(admin.ModelAdmin[Talk]):
     """
@@ -384,6 +417,10 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         "display_image_preview",
         "display_active_streaming",
     )
+
+    def get_changelist(self, request: HttpRequest, **kwargs: Any) -> type[ChangeList]:  # noqa: ARG002
+        """Use the changelist that batch-loads streamings for the "Has Video" column."""
+        return _talk_changelist_class()
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Talk]:
         """Prefetch related speakers and room to optimize database queries."""

@@ -3,11 +3,13 @@
 # ruff: noqa: PLC0415, PLR2004
 
 from datetime import timedelta
+from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from django.contrib.admin.sites import AdminSite
 from django.test import RequestFactory
-from django.urls import ResolverMatch
+from django.urls import ResolverMatch, reverse
 from django.utils import timezone
 from model_bakery import baker
 
@@ -21,9 +23,14 @@ from talks.admin import (
 )
 from talks.admin_qa import AnswerAdmin, QuestionAdmin, QuestionVoteAdmin
 from talks.admin_rating import HasCommentFilter, RatingAdmin
-from talks.models import Rating, Room, SavedTalk, Speaker, Streaming, Talk
+from talks.models import PendingPretalxChange, Rating, Room, SavedTalk, Speaker, Streaming, Talk
 from talks.models_qa import Answer, Question, QuestionVote
 from users.models import CustomUser
+from utils.test_perf import assert_no_n_plus_one
+
+
+if TYPE_CHECKING:
+    from django.test.client import Client
 
 
 site = AdminSite()
@@ -668,3 +675,69 @@ class TestAnswerAdmin:
         q = baker.make(Question, content="z" * 100)
         a = baker.make(Answer, question=q)
         assert admin.question_preview(a).endswith("...")
+
+
+# ---------------------------------------------------------------------------
+# Changelist query counts
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestChangelistQueryCounts:
+    """Pin the admin changelists that render a column from a related row per result."""
+
+    def test_talk_changelist_resolves_streamings_in_one_query(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+    ) -> None:
+        """
+        Render the "Has Video" column without a Streaming query per row.
+
+        The column calls ``Talk.has_recording``, which falls back to the talk's covering streaming
+        whenever the talk carries no ``video_link`` of its own, i.e. every talk between the Pretalx
+        import and the YouTube upload.
+        """
+        event = baker.make(Event, slug="qc", name="QC", year=2099)
+        room = baker.make(Room, name="QC Room", event=event)
+        start = timezone.now() - timedelta(days=1)
+        for offset in range(6):
+            baker.make(
+                Talk,
+                event=event,
+                room=room,
+                video_link="",
+                start_time=start + timedelta(hours=offset),
+                duration=timedelta(minutes=30),
+            )
+
+        client.force_login(admin_user)
+        url = reverse("admin:talks_talk_changelist")
+        with assert_no_n_plus_one(exempt=("SAVEPOINT", "django_session", "users_customuser")):
+            response = client.get(url)
+
+        assert response.status_code == HTTPStatus.OK
+
+    def test_pending_change_changelist_joins_event_and_talk(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+    ) -> None:
+        """Render the event column and the summary without a query per row."""
+        event = baker.make(Event, slug="qc2", name="QC2", year=2099)
+        for offset in range(6):
+            talk = baker.make(Talk, event=event, title=f"Talk {offset}")
+            PendingPretalxChange.objects.create(
+                event=event,
+                pretalx_code=f"CODE{offset}",
+                kind=PendingPretalxChange.Kind.UPDATE,
+                talk=talk,
+                field_diffs={"title": {"old": "a", "new": "b"}},
+                speaker_diffs={"added": [], "removed": []},
+                pretalx_payload={},
+            )
+
+        client.force_login(admin_user)
+        url = reverse("admin:talks_pendingpretalxchange_changelist")
+        with assert_no_n_plus_one(exempt=("SAVEPOINT", "django_session", "users_customuser")):
+            response = client.get(url)
+
+        assert response.status_code == HTTPStatus.OK
