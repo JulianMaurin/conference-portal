@@ -4,11 +4,10 @@ icon: lucide/settings
 
 # Configuration
 
-All runtime settings are controlled through environment variables. There is no separate
-`settings_local.py`:
+Environment variables control all runtime settings. There is no separate `settings_local.py`.
 [`event_talks/settings.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/event_talks/settings.py)
-reads each value from the environment (via [django-environ]) and applies a sensible default when the
-variable is unset.
+reads each value from the environment through [django-environ]. If a variable is unset, it uses a
+default.
 
 ## How settings are loaded
 
@@ -18,8 +17,8 @@ environment variables always win. On top of that, the app can optionally read va
 - `DJANGO_READ_VARS_FILE` (default `False`). When `True`, settings are also read from
     [`django-vars.env`](https://github.com/PioneersHub/pyconde-talks/blob/main/django-vars.env) in
     the project root. OS environment variables still take precedence over file values.
-- `scripts/dev-setup.sh` sets this automatically: `True` when `django-vars.env` is present, `False`
-    otherwise. So a normal local checkout reads from the committed file.
+- `scripts/dev-setup.sh` sets this for you. If `django-vars.env` is present, it sets `True`, and if
+    not, `False`. A normal local checkout therefore reads from the committed file.
 
 ```python
 READ_VARS_FILE = env.bool("DJANGO_READ_VARS_FILE", default=False)
@@ -29,20 +28,21 @@ if READ_VARS_FILE:
 
 !!! danger "Keep django-vars.env and docker/.env in sync"
 
-    There are two environment files. `django-vars.env` drives local development; `docker/.env` drives
+    There are two environment files. `django-vars.env` drives local development. `docker/.env` drives
     the Docker Compose production stack. When you add, rename, or remove a variable in one, you must
     make the matching change in the other in the same commit. They are intentionally kept aligned so a
     setting that exists in dev is not silently missing in production.
 
 !!! warning "Never commit real secrets"
 
-    `django-vars.env` and `docker/.env` are tracked, so they may only contain placeholders or safe local
-    defaults. The committed `DJANGO_SECRET_KEY` is an obvious dev-only placeholder and must be replaced
-    in production. Real tokens (Pretalx, Vimeo, Mailgun, Discord) and the real secret key belong only in
-    the deployment environment, never in a commit.
+    `django-vars.env` and `docker/.env` are tracked, so they must contain only placeholders or safe
+    local defaults. The committed `DJANGO_SECRET_KEY` is an obvious dev-only placeholder and must be
+    replaced in production. Real tokens (Pretalx, Vimeo, Mailgun, Discord) and the real secret key
+    belong only in the deployment environment, never in a commit.
 
-In the tables below, "Default" is the value `settings.py` falls back to when the variable is unset.
-Where the committed `django-vars.env` differs (because it targets local development), that is noted.
+If a variable is unset, `settings.py` uses the value in the "Default" column of the tables below.
+The tables also note where the committed `django-vars.env` uses a different value for local
+development.
 
 ## Core Django
 
@@ -67,27 +67,27 @@ name with no address is ignored, since there is nothing to send to.
 
 ## Static and media files
 
-| Variable                      | Default                 | Purpose                                                       |
-| ----------------------------- | ----------------------- | ------------------------------------------------------------- |
-| `DJANGO_STATIC_URL`           | `static/`               | URL prefix for static assets.                                 |
-| `DJANGO_STATIC_ROOT`          | `<project>/staticfiles` | Where `collectstatic` writes files.                           |
-| `DJANGO_STATICFILES_DIRS`     | `<project>/static`      | Extra source directories for static files.                    |
-| `DJANGO_STATICFILES_STORAGE`  | `StaticFilesStorage`    | Set to `ManifestStaticFilesStorage` in prod for hashed names. |
-| `DJANGO_DEFAULT_FILE_STORAGE` | `FileSystemStorage`     | Default file storage backend.                                 |
-| `DJANGO_MEDIA_URL`            | `/media/`               | URL prefix for uploaded/generated media.                      |
-| `DJANGO_MEDIA_ROOT`           | `media`                 | Directory for media files (resolved under the project root).  |
-| `DJANGO_SERVE_STATIC_LOCALLY` | `False`                 | Let Django serve static/media when running without Nginx.     |
+| Variable                      | Default                 | Purpose                                                                |
+| ----------------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `DJANGO_STATIC_URL`           | `static/`               | URL prefix for static assets.                                          |
+| `DJANGO_STATIC_ROOT`          | `<project>/staticfiles` | Where `collectstatic` writes files.                                    |
+| `DJANGO_STATICFILES_DIRS`     | `<project>/static`      | Extra source directories for static files.                             |
+| `DJANGO_STATICFILES_STORAGE`  | `StaticFilesStorage`    | Set to `ManifestStaticFilesStorage` in prod for hashed names.          |
+| `DJANGO_DEFAULT_FILE_STORAGE` | `FileSystemStorage`     | Default file storage backend.                                          |
+| `DJANGO_MEDIA_URL`            | `/media/`               | URL prefix for uploaded/generated media.                               |
+| `DJANGO_MEDIA_ROOT`           | `media`                 | Directory for media files (resolved under the project root).           |
+| `DJANGO_SERVE_STATIC_LOCALLY` | `False`                 | If `True`, Django serves static and media files. Use it without Nginx. |
 
 ## Database
 
-The database is configured from a single connection URL.
+A single connection URL sets up the database.
 
-| Variable                    | Default                | Purpose                                                                         |
-| --------------------------- | ---------------------- | ------------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `sqlite:///db.sqlite3` | Connection string. Use a `postgres://...` URL in production.                    |
-| `DJANGO_CONN_MAX_AGE`       | `60`                   | Seconds to keep a persistent connection open. Ignored when the pool is enabled. |
-| `DJANGO_CONN_HEALTH_CHECKS` | `True`                 | Detect and replace stale persistent connections.                                |
-| `DJANGO_DB_POOL`            | `False`                | Postgres + psycopg3 native connection pool. Leave off on SQLite and under ASGI. |
+| Variable                    | Default                | Purpose                                                                             |
+| --------------------------- | ---------------------- | ----------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `sqlite:///db.sqlite3` | Connection string. Use a `postgres://...` URL in production.                        |
+| `DJANGO_CONN_MAX_AGE`       | `60`                   | Seconds to keep a persistent connection open. If the pool is on, Django ignores it. |
+| `DJANGO_CONN_HEALTH_CHECKS` | `True`                 | Detect and replace stale persistent connections.                                    |
+| `DJANGO_DB_POOL`            | `False`                | Postgres + psycopg3 native connection pool. Leave off on SQLite and under ASGI.     |
 
 !!! note "Connection pool vs `CONN_MAX_AGE`"
 
@@ -103,24 +103,27 @@ The database is configured from a single connection URL.
 
 !!! warning "The default cache is per process"
 
-    `locmemcache://` lives inside one worker. Two things need a backend shared by all of them: the Q&A
-    rate limiter, whose allowance silently becomes "limit x number of workers" otherwise, and the
-    allauth OAuth bearer token, which would be refetched per process. Fine for local development and a
-    single-worker deployment; point it at Redis for anything larger. The Docker Compose stack ships a
-    Redis service and is already configured this way.
+    `locmemcache://` lives inside one worker. Two things need a backend that all workers share. The
+    first is the Q&A rate limiter: on a per-process cache, its allowance becomes "limit x number of
+    workers". The second is the allauth OAuth bearer token: on a per-process cache, each process fetches
+    its own.
 
-    The local backend also caps itself at 300 entries and evicts at random once full, which would lose
-    live rate-limit counters on a busy talk, so `MAX_ENTRIES` is raised for it in settings.
+    The default cache is enough for local development and a single-worker deployment. For anything
+    larger, point it at Redis. The Docker Compose stack ships a Redis service and uses it already.
 
-A cache that cannot be reached fails **open**: the rate limiter allows the action and logs a
-warning. Django does not wrap backend errors, so a Redis blip would otherwise surface as an uncaught
-driver exception and turn every question submission into a 500. Losing the limit for the length of
-an outage is a smaller problem than losing the Q&A.
+    The local backend also stores at most 300 entries. When it is full, it evicts entries at random, and
+    on a busy talk it can lose live rate-limit counters. For this reason, the settings module raises
+    `MAX_ENTRIES` for it.
+
+A cache that the app cannot reach fails open: the rate limiter allows the action and logs a warning.
+Django does not wrap backend errors. Without this behavior, a short Redis outage raises an uncaught
+driver exception, and every question submission returns a 500 error. Losing the limit for the length
+of an outage is a smaller problem than losing the Q&A.
 
 ## Email
 
-Login codes and admin notifications are sent by email. In development this points at Mailpit; in
-production it uses Mailgun via [django-anymail].
+The app sends login codes and admin notifications by email. In development, email goes to Mailpit.
+In production, it goes through Mailgun with [django-anymail].
 
 | Variable                | Default                                       | Purpose                                                      |
 | ----------------------- | --------------------------------------------- | ------------------------------------------------------------ |
@@ -130,14 +133,14 @@ production it uses Mailgun via [django-anymail].
 | `EMAIL_TIMEOUT`         | `10`                                          | SMTP socket timeout in seconds.                              |
 | `DEFAULT_FROM_EMAIL`    | `webmaster@localhost`                         | Default `From` address.                                      |
 | `SERVER_EMAIL`          | `root@localhost`                              | `From` address for error mail to admins.                     |
-| `MAILGUN_API_KEY`       | empty                                         | Mailgun API key (required when the Anymail backend is used). |
+| `MAILGUN_API_KEY`       | empty                                         | Mailgun API key. The Anymail backend requires it.            |
 | `MAILGUN_API_URL`       | `https://api.eu.mailgun.net/v3`               | Mailgun API base URL.                                        |
-| `MAILGUN_SENDER_DOMAIN` | empty                                         | Mailgun sending domain (required with the Anymail backend).  |
+| `MAILGUN_SENDER_DOMAIN` | empty                                         | Mailgun sending domain. The Anymail backend requires it.     |
 
-!!! note "Mailgun settings are only read when the Anymail backend is active"
+!!! note "Only the Anymail backend reads the Mailgun variables"
 
-    The `MAILGUN_*` variables are only consulted when `DJANGO_EMAIL_BACKEND` is set to
-    `anymail.backends.mailgun.EmailBackend`. With the default SMTP backend they are ignored.
+    If `DJANGO_EMAIL_BACKEND` is `anymail.backends.mailgun.EmailBackend`, Django reads the `MAILGUN_*`
+    variables. With the default SMTP backend, Django ignores them.
 
 ## Authentication and accounts
 
@@ -153,33 +156,32 @@ flow.
 
 !!! warning "Set the proxy count correctly behind a proxy"
 
-    `ALLAUTH_TRUSTED_PROXY_COUNT` must reflect how many trusted proxy hops sit in front of the app. If
-    it stays `0` behind Nginx, every request looks like `127.0.0.1`, so allauth's per-IP rate limits
-    collapse into one global bucket and a single attacker can lock everyone out. The Docker/Nginx
-    deployment sets it to `1`.
+    `ALLAUTH_TRUSTED_PROXY_COUNT` must match the number of trusted proxy hops in front of the app. If it
+    stays `0` behind Nginx, every request seems to come from `127.0.0.1`. Then allauth puts all of its
+    per-IP rate limits into one global bucket, and a single attacker can lock everyone out. The Docker
+    and Nginx deployment sets it to `1`.
 
 ## Email validation API
 
-A new attendee's email is checked against an external validation API to confirm a ticket purchase
-before an account is created. An event can define its own `validation_api_url`; otherwise the
-fallback below is used.
+Before the app creates an account for a new attendee, it sends the email address to an external
+validation API. The API tells whether that address bought a ticket. An event can define its own
+`validation_api_url`. If it does not, the app uses the fallback below.
 
 | Variable                                    | Default        | Purpose                                                                |
 | ------------------------------------------- | -------------- | ---------------------------------------------------------------------- |
-| `EMAIL_VALIDATION_API_URL_FALLBACK`         | empty          | Validation API URL used when an event does not define its own.         |
+| `EMAIL_VALIDATION_API_URL_FALLBACK`         | empty          | Validation API URL for an event that does not define its own.          |
 | `EMAIL_VALIDATION_API_TIMEOUT`              | `10`           | Timeout in seconds for validation API calls.                           |
 | `AUTHORIZED_EMAILS_WHITELIST`               | `ADMIN_EMAILS` | Emails that bypass API validation entirely. Case and spacing ignored.  |
 | `EMAIL_VALIDATION_API_OAUTH2_CLIENT_ID`     | empty          | OAuth2 client id for authenticated validation calls.                   |
 | `EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET` | empty          | OAuth2 client secret.                                                  |
 | `EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL`     | empty          | OAuth2 token endpoint. All three OAuth2 values are required to enable. |
 
-!!! warning "`AUTHORIZED_EMAILS_WHITELIST` falls back to `ADMIN_EMAILS` only when unset"
+!!! warning "An unset `AUTHORIZED_EMAILS_WHITELIST` falls back to `ADMIN_EMAILS`"
 
-    Leaving the variable out entirely makes every address in `ADMIN_EMAILS` a login-bypass entry: the
-    whitelist is checked before the event check and before the `is_active` gate. Setting it to an empty
-    value is not the same thing and does not fall back, so `AUTHORIZED_EMAILS_WHITELIST=` means an empty
-    whitelist. Decide which you want rather than inheriting one by omission, and remember `ADMIN_EMAILS`
-    also decides who receives exception mail.
+    If you leave the variable out, every address in `ADMIN_EMAILS` becomes a login-bypass entry. The app
+    checks the whitelist before the event check and before the `is_active` gate. An empty value is
+    different: `AUTHORIZED_EMAILS_WHITELIST=` gives an empty whitelist and does not fall back. Decide
+    which one you want. `ADMIN_EMAILS` also decides who receives exception mail.
 
 ## Q&A anti-spam
 
@@ -189,65 +191,64 @@ per user account, never per IP: the venue's attendees share one NAT address.
 
 | Variable                           | Default    | Purpose                                                               |
 | ---------------------------------- | ---------- | --------------------------------------------------------------------- |
-| `QA_QUESTION_RATE_LIMIT_PER_TALK`  | `5`        | Questions one account may ask about one talk per window.              |
+| `QA_QUESTION_RATE_LIMIT_PER_TALK`  | `5`        | Questions one account can ask about one talk per window.              |
 | `QA_QUESTION_RATE_WINDOW_PER_TALK` | `600`      | That window, in seconds.                                              |
-| `QA_QUESTION_RATE_LIMIT_OVERALL`   | `20`       | Questions one account may ask across all talks per window.            |
+| `QA_QUESTION_RATE_LIMIT_OVERALL`   | `20`       | Questions one account can ask across all talks per window.            |
 | `QA_QUESTION_RATE_WINDOW_OVERALL`  | `3600`     | That window, in seconds.                                              |
 | `QA_SPAM_KEYWORDS`                 | empty      | Extra words that send a question to the moderation queue.             |
 | `LOGIN_CODE_IP_RATE_LIMIT`         | `60/5m/ip` | Per-IP ceiling on login-code requests, on top of the per-email limit. |
-| `ADD_EMAIL_RATE_LIMIT`             | `5`        | "Add a ticket email" codes one account may request per window.        |
+| `ADD_EMAIL_RATE_LIMIT`             | `5`        | "Add a ticket email" codes one account can request per window.        |
 | `ADD_EMAIL_RATE_WINDOW`            | `3600`     | That window, in seconds.                                              |
 
-The rate limits are env-configurable because the moment an organizer needs to loosen them is
-mid-conference, not at deploy time. Keep `LOGIN_CODE_IP_RATE_LIMIT` well above the opening-session
-rush: it exists to make bulk signup pointless, not to throttle real attendees.
+You set the rate limits through environment variables because an organizer needs to loosen them
+during the conference, not at deploy time. Keep `LOGIN_CODE_IP_RATE_LIMIT` well above the
+opening-session rush: it exists to make bulk signup pointless, not to throttle real attendees.
 
-`ADD_EMAIL_RATE_LIMIT` covers the "add a ticket email" flow for Discord-only accounts. That view is
-this project's own rather than allauth's, so `ACCOUNT_RATE_LIMITS` does not reach it, and the flow
-mails a code to whatever address was submitted. The limit bounds that mail, the ticket-API call
-behind it, and the "already in use" answer. Without the limit, that answer tells a visitor which
-addresses have an account. The view rejects a malformed address before it applies the limit, so a
-typo costs nothing.
+`ADD_EMAIL_RATE_LIMIT` covers the "add a ticket email" flow for Discord-only accounts. This project
+owns that view, not allauth, so `ACCOUNT_RATE_LIMITS` does not apply to it. The flow sends a code to
+any address that the user types. The limit bounds that mail, the ticket-API call behind it, and the
+"already in use" answer. Without the limit, that answer tells a visitor which addresses have an
+account. The view rejects a malformed address before it applies the limit, so a typo costs nothing.
 
 `QA_SPAM_KEYWORDS` is empty by default. Keyword lists date badly, so it is a lever for a conference
 under a specific ongoing campaign rather than something to maintain speculatively.
 
 ### Cloudflare Turnstile
 
-Optional. With either key unset the captcha is skipped entirely, so local development and CI need no
-configuration.
+Optional. If either key is unset, the app skips the captcha, so local development and CI need no
+extra variables.
 
-| Variable               | Default | Purpose                                                 |
-| ---------------------- | ------- | ------------------------------------------------------- |
-| `TURNSTILE_SITE_KEY`   | empty   | Public widget key. Blank disables the captcha.          |
-| `TURNSTILE_SECRET_KEY` | empty   | Server-side key. Blank disables the captcha.            |
-| `TURNSTILE_TIMEOUT`    | `5`     | Seconds to wait for Cloudflare.                         |
-| `TURNSTILE_FAIL_OPEN`  | `True`  | Let submissions through when Cloudflare is unreachable. |
+| Variable               | Default | Purpose                                                |
+| ---------------------- | ------- | ------------------------------------------------------ |
+| `TURNSTILE_SITE_KEY`   | empty   | Public widget key. Blank disables the captcha.         |
+| `TURNSTILE_SECRET_KEY` | empty   | Server-side key. Blank disables the captcha.           |
+| `TURNSTILE_TIMEOUT`    | `5`     | Seconds to wait for Cloudflare.                        |
+| `TURNSTILE_FAIL_OPEN`  | `True`  | If Cloudflare is unreachable, let submissions through. |
 
-`TURNSTILE_FAIL_OPEN` defaults on deliberately: a conference Q&A going down for the duration of
-someone else's outage is worse than a few minutes without a captcha. Set it to `False` if you would
-rather refuse submissions than risk unverified ones.
+`TURNSTILE_FAIL_OPEN` is on by default. A conference Q&A that goes down during another company's
+outage is worse than a few minutes without a captcha. If you prefer to refuse submissions over
+accepting unverified ones, set it to `False`.
 
 ## Discord OAuth
 
 Optional login with Discord, gated by guild membership and role. See
 [Authentication](authentication.md) for how roles map to permissions.
 
-| Variable                | Default | Purpose                                                         |
-| ----------------------- | ------- | --------------------------------------------------------------- |
-| `DISCORD_CLIENT_ID`     | empty   | Discord OAuth application client id.                            |
-| `DISCORD_CLIENT_SECRET` | empty   | Discord OAuth application client secret.                        |
-| `DISCORD_GUILD_ID`      | empty   | Numeric id of the Discord server checked for membership.        |
-| `DISCORD_API_TIMEOUT`   | `5`     | Timeout in seconds for Discord API calls.                       |
-| `DISCORD_ROLES`         | `{}`    | JSON map of role name to role id (e.g. `{"attendee":"BBBBB"}`). |
-| `DISCORD_ALLOWED_ROLES` | empty   | Role names permitted to log in. Empty means no Discord access.  |
-| `DISCORD_ADMIN_ROLES`   | empty   | Role names that grant `is_superuser` and `is_staff`.            |
-| `DISCORD_STAFF_ROLES`   | empty   | Role names that grant `is_staff` only.                          |
+| Variable                | Default | Purpose                                                               |
+| ----------------------- | ------- | --------------------------------------------------------------------- |
+| `DISCORD_CLIENT_ID`     | empty   | Discord OAuth application client id.                                  |
+| `DISCORD_CLIENT_SECRET` | empty   | Discord OAuth application client secret.                              |
+| `DISCORD_GUILD_ID`      | empty   | Numeric id of the Discord server checked for membership.              |
+| `DISCORD_API_TIMEOUT`   | `5`     | Timeout in seconds for Discord API calls.                             |
+| `DISCORD_ROLES`         | `{}`    | JSON map of role name to role id, for example `{"attendee":"BBBBB"}`. |
+| `DISCORD_ALLOWED_ROLES` | empty   | Role names permitted to log in. Empty means no Discord access.        |
+| `DISCORD_ADMIN_ROLES`   | empty   | Role names that grant `is_superuser` and `is_staff`.                  |
+| `DISCORD_STAFF_ROLES`   | empty   | Role names that grant `is_staff` only.                                |
 
 !!! warning "An empty `DISCORD_ALLOWED_ROLES` rejects all Discord logins"
 
-    Discord access is opt-in. With no allowed roles configured, every Discord login is rejected. Roles
-    in `DISCORD_ROLES` must use the same names referenced by the allowed/admin/staff lists.
+    Discord access is opt-in. If no allowed roles are set, the app rejects every Discord login. Roles in
+    `DISCORD_ROLES` must use the same names referenced by the allowed/admin/staff lists.
 
 ## Pretalx sync
 
@@ -271,7 +272,7 @@ importer modes and workflow.
 
 ## Social cards
 
-Talk social cards are rendered with a configurable font.
+The app renders talk social cards with a font that you can change.
 
 | Variable              | Default                     | Purpose                                       |
 | --------------------- | --------------------------- | --------------------------------------------- |
@@ -290,20 +291,20 @@ Talk social cards are rendered with a configurable font.
 
 !!! info "Email privacy in logs"
 
-    With `LOG_EMAIL_HASH=True`, emails are recorded as a SHA-256 hash rather than plaintext, so log
-    files do not leak attendee addresses. This is described further in
-    [Authentication](authentication.md).
+    With `LOG_EMAIL_HASH=True`, the logs record each email address as a SHA-256 hash, not as plain text.
+    Log files therefore do not leak attendee addresses. [Authentication](authentication.md) tells more
+    about this.
 
 ## Error tracking (Sentry)
 
-Sentry is only initialized when a DSN is set, so dev and test stay quiet.
+If no DSN is set, the app does not start Sentry, so development and test runs send nothing.
 
-| Variable                    | Default                                  | Purpose                                                       |
-| --------------------------- | ---------------------------------------- | ------------------------------------------------------------- |
-| `SENTRY_DSN`                | empty                                    | Sentry project DSN. Leave blank to disable Sentry.            |
-| `SENTRY_ENVIRONMENT`        | `production` (or `development` if debug) | Environment tag reported to Sentry.                           |
-| `SENTRY_TRACES_SAMPLE_RATE` | `0.0`                                    | Performance trace sampling rate (errors are always captured). |
-| `SENTRY_SEND_DEFAULT_PII`   | `False`                                  | Whether to send user identifiers. Off by default for privacy. |
+| Variable                    | Default                                   | Purpose                                                       |
+| --------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
+| `SENTRY_DSN`                | empty                                     | Sentry project DSN. Leave blank to disable Sentry.            |
+| `SENTRY_ENVIRONMENT`        | `production`, `development` in debug mode | Environment tag reported to Sentry.                           |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0.0`                                     | Performance trace sampling rate (errors are always captured). |
+| `SENTRY_SEND_DEFAULT_PII`   | `False`                                   | Whether to send user identifiers. Off by default for privacy. |
 
 ## Security and cookies
 
@@ -320,9 +321,9 @@ development.
 | `SECURE_HSTS_PRELOAD`            | `False`                             | Opt in to the HSTS preload list. Off by default.                   |
 | `DATA_UPLOAD_MAX_NUMBER_FIELDS`  | `3000`                              | Max form fields per request (raised to manage many users at once). |
 
-Other security headers (`X-Frame-Options: DENY`, content-type nosniff, referrer policy, the
-cross-origin opener policy, and the `SECURE_PROXY_SSL_HEADER`) are set in code and are not
-environment-configurable.
+The code sets the other security headers, and no environment variable changes them. These are
+`X-Frame-Options: DENY`, content-type nosniff, the referrer policy, the cross-origin opener policy,
+and `SECURE_PROXY_SSL_HEADER`.
 
 ## Feature flags and event behaviour
 
