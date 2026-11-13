@@ -30,11 +30,13 @@
 
   // Security fixes open immediately, bypassing the weekly window and the release hold. The pinned
   // minimumReleaseAge keeps that bypass even with a global value set above. osvVulnerabilityAlerts
-  // adds OSV.dev coverage for the Python dependencies.
+  // adds OSV.dev coverage for the Python dependencies. Renovate's default for these is
+  // "update-lockfile", which would leave pyproject.toml's floor below the fixed version.
   osvVulnerabilityAlerts: true,
   vulnerabilityAlerts: {
     labels: ["dependencies", "security"],
     minimumReleaseAge: "0 days",
+    rangeStrategy: "bump",
   },
 
   labels: ["dependencies"],
