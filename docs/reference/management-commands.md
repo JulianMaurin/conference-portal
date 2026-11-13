@@ -157,7 +157,8 @@ uv run python manage.py import_livestream_urls \
   --livestreams-worksheet-name Sheet1
 ```
 
-The whole command runs inside a single database transaction, so a failure rolls back cleanly.
+The sheet is fetched first, then the import runs inside a single database transaction, so a failure
+rolls back cleanly and the download does not hold a transaction open while it runs.
 
 !!! warning "This replaces, it does not merge"
 
@@ -195,6 +196,8 @@ The cleaner keeps rows where `Vimeo / Restream` equals `Vimeo` and the `Embed Li
 then uses these columns:
 
 - `Room` - matched against an existing `Room.name` (scoped to the event when one is given).
+    Surrounding whitespace is trimmed, and a blank cell drops its row with a warning rather than
+    aborting the whole import.
 - `Start Time` and `End Time` - parsed as `Europe/Berlin` local time. Blank or unparseable cells are
     dropped (with a warning) rather than aborting the whole import.
 - `Embed Link` - stored as the streaming's video link.
@@ -244,7 +247,8 @@ uv run python manage.py update_video_links \
   --vimeo-project-ids 123,456
 ```
 
-Runs inside a single transaction.
+The Vimeo folders are listed first, then the talk updates run inside a single transaction, so the
+paginated API walk does not hold a transaction open while it runs.
 
 !!! note "Matching is exact on the Pretalx code"
 

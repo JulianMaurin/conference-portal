@@ -57,7 +57,8 @@ and the account adapter
 apply this order:
 
 1. **Whitelist or superuser.** Emails in `AUTHORIZED_EMAILS_WHITELIST`, and any existing superuser,
-    are always allowed.
+    are always allowed. The whitelist is matched with case and surrounding spacing ignored, so a
+    capitalized entry or the space after a comma still counts.
 2. **Already linked to the selected event.** An active user already associated with the chosen event
     is allowed straight away.
 3. **Validation API.** Otherwise the email is checked against the event's `validation_api_url` (or

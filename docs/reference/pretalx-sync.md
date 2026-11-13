@@ -133,6 +133,11 @@ New talks always get an image (unless `--skip-images` is set).
 the result to `PendingPretalxChange` rows instead of mutating the live `Talk` / `Speaker` / `Room`
 graph.
 
+Neither `--detect-only` nor `--dry-run` generates a social card, so neither downloads speaker
+avatars either: the prefetch that warms `MEDIA_ROOT/avatars/` is skipped in both. The next real
+import warms it instead. This keeps the "Check Pretalx now" button, which runs detect-only inside a
+web request, from adding one outbound download per speaker to a page load.
+
 ```mermaid
 flowchart LR
     A[Pretalx API] -->|import_pretalx_talks --detect-only| B[PendingPretalxChange rows]

@@ -58,8 +58,12 @@ Where the committed `django-vars.env` differs (because it targets local developm
 | `USE_TZ`                 | `True`              | Store datetimes as timezone-aware UTC.                                            |
 | `LANGUAGE_COOKIE_SECURE` | `True`              | Mark the `django_language` cookie Secure. Set `False` for local dev (no HTTPS).   |
 | `DJANGO_ADMIN_URL`       | `admin/`            | Path prefix for the Django admin site.                                            |
-| `ADMIN_NAMES`            | `Admin`             | Comma-separated admin display names (zipped with `ADMIN_EMAILS`).                 |
+| `ADMIN_NAMES`            | `Admin`             | Comma-separated admin display names, paired positionally with `ADMIN_EMAILS`.     |
 | `ADMIN_EMAILS`           | `admin@example.com` | Comma-separated admin emails. Used as `ADMINS` / `MANAGERS`.                      |
+
+Keep the two admin lists the same length: they are paired by position. An address with no matching
+name still becomes an admin, with an empty display name, and startup warns about the mismatch. A
+name with no address is ignored, since there is nothing to send to.
 
 ## Static and media files
 
@@ -164,7 +168,7 @@ fallback below is used.
 | ------------------------------------------- | -------------- | ---------------------------------------------------------------------- |
 | `EMAIL_VALIDATION_API_URL_FALLBACK`         | empty          | Validation API URL used when an event does not define its own.         |
 | `EMAIL_VALIDATION_API_TIMEOUT`              | `10`           | Timeout in seconds for validation API calls.                           |
-| `AUTHORIZED_EMAILS_WHITELIST`               | `ADMIN_EMAILS` | Emails that bypass API validation entirely.                            |
+| `AUTHORIZED_EMAILS_WHITELIST`               | `ADMIN_EMAILS` | Emails that bypass API validation entirely. Case and spacing ignored.  |
 | `EMAIL_VALIDATION_API_OAUTH2_CLIENT_ID`     | empty          | OAuth2 client id for authenticated validation calls.                   |
 | `EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET` | empty          | OAuth2 client secret.                                                  |
 | `EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL`     | empty          | OAuth2 token endpoint. All three OAuth2 values are required to enable. |
