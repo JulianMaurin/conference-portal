@@ -2,6 +2,8 @@
 
 import logging
 import re
+import warnings
+from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -249,7 +251,23 @@ ADMIN_URL = env("DJANGO_ADMIN_URL", default="admin/")
 # https://docs.djangoproject.com/en/dev/ref/settings/#admins
 ADMIN_NAMES = env.list("ADMIN_NAMES", default=["Admin"])
 ADMIN_EMAILS = env.list("ADMIN_EMAILS", default=["admin@example.com"])
-ADMINS = list(zip(ADMIN_NAMES, ADMIN_EMAILS, strict=False))
+# The email is what makes an admin reachable; the name is only the display part of the To: header.
+# So pair every email with a name, padding with "" when ADMIN_NAMES is the shorter list, rather
+# than zipping the two and stopping at the shorter one. Zipping dropped the surplus addresses
+# silently, and ADMINS is also the fallback for PRETALX_DIGEST_RECIPIENTS, so adding an address
+# without adding a matching name left that person out of both the error mail and the digest with
+# nothing to show for it. A surplus name has no address to go with it and is ignored; the warning
+# covers both directions so the mismatch is visible in the deploy log.
+if len(ADMIN_NAMES) != len(ADMIN_EMAILS):
+    warnings.warn(
+        f"ADMIN_NAMES lists {len(ADMIN_NAMES)} name(s) but ADMIN_EMAILS lists "
+        f"{len(ADMIN_EMAILS)} address(es). They are paired positionally, so the two "
+        "lists should be the same length.",
+        stacklevel=1,
+    )
+ADMINS = [
+    (name, email) for name, email in zip_longest(ADMIN_NAMES, ADMIN_EMAILS, fillvalue="") if email
+]
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#managers
 MANAGERS = ADMINS

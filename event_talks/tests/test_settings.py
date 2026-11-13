@@ -64,3 +64,16 @@ def test_trusted_proxy_count_is_configured() -> None:
     """ALLAUTH_TRUSTED_PROXY_COUNT must exist so allauth can derive the real client IP."""
     assert isinstance(settings.ALLAUTH_TRUSTED_PROXY_COUNT, int)
     assert settings.ALLAUTH_TRUSTED_PROXY_COUNT >= 0
+
+
+def test_admins_pairs_every_configured_email() -> None:
+    """
+    Every address in ADMIN_EMAILS must reach ADMINS, named or not.
+
+    ADMIN_NAMES and ADMIN_EMAILS are paired positionally from two independent comma-separated env
+    vars, so the lists drift apart the moment someone adds an address without adding a name. The
+    email is what makes an admin reachable and ADMINS is also the fallback for
+    PRETALX_DIGEST_RECIPIENTS, so a surplus address has to keep its slot with an empty name rather
+    than be dropped.
+    """
+    assert [email for _name, email in settings.ADMINS] == settings.ADMIN_EMAILS
