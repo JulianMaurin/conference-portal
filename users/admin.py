@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from allauth.account.models import EmailAddress
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
-from django.db.models import Prefetch
+from django.db.models import Exists, OuterRef, Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
@@ -22,7 +22,14 @@ if TYPE_CHECKING:
 
 
 class EmailVerificationListFilter(admin.SimpleListFilter):
-    """Filter users by email verification status."""
+    """
+    Filter users by whether they hold at least one verified email address.
+
+    The question is about the account, not about any one address, so both options are the two halves
+    of one ``Exists`` subquery. Joining to ``emailaddress`` instead would get all three edge cases
+    wrong, and an account can genuinely have several addresses: the "add a ticket email" flow gives
+    a Discord-only user a second one.
+    """
 
     title = _("Email verification")
     parameter_name = "verified"
@@ -43,11 +50,20 @@ class EmailVerificationListFilter(admin.SimpleListFilter):
         request: HttpRequest,  # noqa: ARG002
         queryset: QuerySet[CustomUser],
     ) -> QuerySet[CustomUser]:
-        """Filter queryset based on selected option."""
+        """Keep only users who do (or do not) have a verified address."""
+        has_verified = Exists(
+            EmailAddress.objects.filter(user=OuterRef("pk"), verified=True),
+        )
         if self.value() == "yes":
-            return queryset.filter(emailaddress__verified=True)
+            # A join would emit one changelist row per verified address, so an account with two
+            # of them was listed twice and counted twice.
+            return queryset.filter(has_verified)
         if self.value() == "no":
-            return queryset.filter(emailaddress__verified=False)
+            # "No verified address", not "has an unverified one". The old join said the latter,
+            # which listed accounts that were in fact verified (a verified primary plus a pending
+            # second address) and hid the ones an admin is actually looking for: accounts with no
+            # EmailAddress row at all, which an inner join drops.
+            return queryset.filter(~has_verified)
         return queryset
 
 

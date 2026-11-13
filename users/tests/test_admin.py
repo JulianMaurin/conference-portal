@@ -89,6 +89,43 @@ class TestEmailVerificationListFilter:
         # Should return all users
         assert qs.count() == CustomUser.objects.count()
 
+    @staticmethod
+    def _filtered(rf: RequestFactory, value: str) -> set[str]:
+        """Return the emails the filter keeps for the given lookup value."""
+        admin = CustomUserAdmin(CustomUser, site)
+        request = rf.get("/")
+        f = EmailVerificationListFilter(request, {"verified": [value]}, CustomUser, admin)
+        return set(f.queryset(request, CustomUser.objects.all()).values_list("email", flat=True))
+
+    def test_verified_lists_a_multi_address_user_once(self, rf: RequestFactory) -> None:
+        """Count an account once however many verified addresses it holds."""
+        user = baker.make(CustomUser, email="two@example.com")
+        EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+        EmailAddress.objects.create(user=user, email="alt@example.com", verified=True)
+
+        admin = CustomUserAdmin(CustomUser, site)
+        request = rf.get("/")
+        f = EmailVerificationListFilter(request, {"verified": ["yes"]}, CustomUser, admin)
+        rows = list(f.queryset(request, CustomUser.objects.all()).values_list("pk", flat=True))
+
+        assert rows == [user.pk]
+
+    def test_not_verified_excludes_a_partly_verified_user(self, rf: RequestFactory) -> None:
+        """Treat an account with one verified address as verified, whatever else it has."""
+        user = baker.make(CustomUser, email="mixed@example.com")
+        EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+        EmailAddress.objects.create(user=user, email="pending@example.com", verified=False)
+
+        assert self._filtered(rf, "yes") == {"mixed@example.com"}
+        assert self._filtered(rf, "no") == set()
+
+    def test_not_verified_includes_a_user_with_no_address(self, rf: RequestFactory) -> None:
+        """Surface accounts that have no email address at all, which is the point of the filter."""
+        baker.make(CustomUser, email="noaddress@example.com")
+
+        assert self._filtered(rf, "no") == {"noaddress@example.com"}
+        assert self._filtered(rf, "yes") == set()
+
 
 # ---------------------------------------------------------------------------
 # CustomUserAdmin display methods
