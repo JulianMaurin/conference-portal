@@ -33,65 +33,65 @@ classifiers = [
 dependencies = [
     "argon2-cffi>=25.1.0",
     "daphne>=4.2.3",
-    "django-allauth[socialaccount]>=65.19.2",
-    "django-anymail[mailgun]>=15.1",
+    "django-allauth[socialaccount]>=65.22.0",
+    "django-anymail[mailgun]>=15.2",
     "django-environ>=0.14.0",
-    "django-health-check[psutil]>=4.5.1",
+    "django-health-check[psutil]>=4.11.4",
     "django-htmx>=1.29.0",
     "django-markdownify>=0.9.7",
-    "django-structlog>=10.1.0",
-    "django-stubs-ext>=6.1.0",
-    "django>=6.1.1",
-    "emoji>=2.15.0",
+    "django-structlog>=11.0.0",
+    "django-stubs-ext>=6.1.2",
+    "django>=6.1.3",
+    "emoji>=2.16.0",
     "furl>=2.1.4",
-    "httpx2>=2.12.0",
-    "matplotlib>=3.11.1",
-    "model-bakery>=1.24.0",
+    "httpx2>=2.16.0",
+    "matplotlib>=3.11.2",
+    "model-bakery>=1.24.2",
     "openpyxl>=3.1.5",
-    "pandas>=3.0.5",
-    "pillow>=12.3.0",
+    "pandas>=3.1.1",
+    "pillow>=13.0.0",
     "pilmoji>=2.0.5",
-    "pydantic>=2.13.5",
-    "sentry-sdk[django]>=2.68.1",
+    "pydantic>=2.14.3",
+    "sentry-sdk[django]>=2.75.0",
     "structlog>=26.1.0",
-    "tenacity>=9.1.4",
+    "tenacity>=9.2.1",
 ]
 
 [dependency-groups]
 dev = [
     "bandit[sarif]>=1.9.4",
-    "django-stubs[compatible-mypy]>=6.1.0",
-    "djlint>=1.45.0",
-    "faker>=40.38.0",
-    "ipython>=9.17.1",
-    "mypy>=2.3.1",
-    "pandas-stubs>=3.0.5.260730",
-    "prek>=0.5.2",
-    "ruff>=0.16.5",
-    "zizmor>=1.30.0",
-    "zuban>=0.9.3",
+    "django-stubs[compatible-mypy]>=6.1.2",
+    "djlint>=1.50.0",
+    "faker>=40.54.0",
+    "ipython>=9.18.1",
+    "mypy>=2.4.1",
+    "pandas-stubs>=3.1.0.261029",
+    "prek>=0.5.10",
+    "ruff>=0.17.5",
+    "zizmor>=1.32.0",
+    "zuban>=0.10.2",
 ]
 test = [
-    "hypothesis>=6.167.1",
-    "inline-snapshot>=0.35.4",
-    "pytest>=9.1.1",
+    "hypothesis>=6.170.15",
+    "inline-snapshot>=0.36.2",
+    "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
     "pytest-httpx2>=1.0.0",
-    "pytest-mock>=3.15.1",
+    "pytest-mock>=3.17.0",
     "pytest-random-order>=1.2.0",
 ]
 prod = [
     # psycopg3 (a.k.a. `psycopg`) is the actively-maintained successor to psycopg2.
     # ``[binary]`` ships its own libpq wheel so the Docker image does not need libpq-dev.
     # Add the ``pool`` extra to enable Django's native connection pool (`DJANGO_DB_POOL=True`).
-    "psycopg[binary]>=3.3.5",
+    "psycopg[binary]>=3.3.9",
     # Client for Django's built-in RedisCache (`DJANGO_CACHE_URL=redis://...`). Django ships the
     # backend itself, so django-redis is not needed - only the driver.
     "redis>=8.1.0",
 ]
 docs = [
-    "zensical>=0.0.58",
+    "zensical>=0.1.1",
 ]
 
 [project.urls]
@@ -103,6 +103,11 @@ Issues = "https://github.com/PioneersHub/pyconde-talks/issues"
 
 [tool.uv]
 exclude-newer = "1 day"
+
+[tool.uv.exclude-newer-package]
+ruff = "6 hours"
+zensical = "6 hours"
+zuban = "6 hours"
 
 [tool.mypy]
 python_version = "3.14"
