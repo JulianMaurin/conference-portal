@@ -36,9 +36,10 @@ def diff_speakers(
     """
     Return the symmetric difference between *talk*'s speakers and *submission_speakers*.
 
-    Read-only: never touches the database. Output shape is ``{"added": [{"code", "name"}, ...],
-    "removed": [{"code", "name"}, ...]}``, with empty lists when nothing changed. *talk* may be
-    ``None`` for the CREATE case (every speaker counts as "added").
+    Read-only: never touches the database. Output shape is
+    ``{"added": [{"code", "name"}, ...], "removed": [{"code", "name"}, ...]}``, with empty lists
+    when nothing changed. *talk* may be ``None`` for the CREATE case (every speaker counts as
+    "added").
     """
     current: dict[str, str] = {}
     if talk is not None and talk.pk is not None:

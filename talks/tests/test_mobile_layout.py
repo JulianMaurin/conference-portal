@@ -372,8 +372,8 @@ class TestScheduleLayoutChoice:
     """
     ?view=grid is how a phone visitor asks for the room-per-column grid anyway.
 
-    The layout is otherwise the viewport's decision, so this parameter has to survive every link
-    and form on the page: losing it would drop the visitor back to the agenda on the next tap.
+    The layout is otherwise the viewport's decision, so this parameter has to survive every link and
+    form on the page: losing it would drop the visitor back to the agenda on the next tap.
     """
 
     def test_the_default_leaves_the_choice_to_the_viewport(

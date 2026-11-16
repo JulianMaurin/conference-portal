@@ -491,8 +491,8 @@ class Fit:
         Return whether the automatic allocation may put the volunteer in this duty at all.
 
         An ask is enough on its own: nobody has to also mark the time as free for a duty they asked
-        for. Otherwise they must be free, must not have ruled the duty or its place out,
-        and must not be in an audience then or have said they could not do this duty.
+        for. Otherwise they must be free, must not have ruled the duty or its place out, and must
+        not be in an audience then or have said they could not do this duty.
         """
         if self.kind == Wish.Kind.DECLINED or self.attending:
             return False

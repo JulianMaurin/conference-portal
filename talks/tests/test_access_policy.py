@@ -147,12 +147,12 @@ def test_every_talks_url_is_classified() -> None:
     Every URL in ``talks.urls`` appears in exactly one of the two lists above.
 
     Without this the policy is only as good as someone's memory: a URL nobody adds here is simply
-    never checked, whichever way it is wrapped. That is not hypothetical. ``merge_saved_talks``
-    (a POST that writes bookmarks), ``question_redirect`` and ``talk_redirect`` were all missing,
-    so nothing asserted which side of the login wall they were on.
+    never checked, whichever way it is wrapped. That is not hypothetical. ``merge_saved_talks`` (a
+    POST that writes bookmarks), ``question_redirect`` and ``talk_redirect`` were all missing, so
+    nothing asserted which side of the login wall they were on.
 
-    Failing here is the prompt to decide: put the name in CLOSED_ENDPOINTS or OPEN_ENDPOINTS,
-    which is the deliberate edit this module exists to force.
+    Failing here is the prompt to decide: put the name in CLOSED_ENDPOINTS or OPEN_ENDPOINTS, which
+    is the deliberate edit this module exists to force.
     """
     from talks import urls as talks_urls  # noqa: PLC0415
 

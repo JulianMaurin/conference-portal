@@ -252,10 +252,10 @@ def _rate_limit_reason(user: CustomUser, email: str) -> str:
     the site mail a code to any address they liked, from the conference's own From: address.
 
     Claimed ahead of every check that answers a question about the address, not just before the
-    send. "Already in use by another account" says whether an address has an account here, and
-    "not authorized" says whether it holds a ticket, so both are probes, and the same allowance
-    bounds how fast either can be asked, as well as the outbound validation calls. Only the format
-    check comes first: a typo reveals nothing and should not cost part of the allowance.
+    send. "Already in use by another account" says whether an address has an account here, and "not
+    authorized" says whether it holds a ticket, so both are probes, and the same allowance bounds
+    how fast either can be asked, as well as the outbound validation calls. Only the format check
+    comes first: a typo reveals nothing and should not cost part of the allowance.
 
     Keyed per account, never per IP: the venue shares one NAT address, the same reason recorded for
     ``ACCOUNT_RATE_LIMITS``. Q&A already limits this way, so this reuses that limiter.

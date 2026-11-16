@@ -553,9 +553,9 @@ def take(user: CustomUser, duty: Duty, role: StaffRole, slot_index: int) -> Outc
     """
     Let *user* take an open slot of *role* in *duty* themselves, shortly before the start.
 
-    At short notice nobody can wait for an administrator. The rules that protect the volunteer
-    still hold: no two duties at once, and no combination a role forbids. The administrators see
-    on the grid that the spot was taken this way.
+    At short notice nobody can wait for an administrator. The rules that protect the volunteer still
+    hold: no two duties at once, and no combination a role forbids. The administrators see on the
+    grid that the spot was taken this way.
     """
     if not can_take_now(duty):
         return Outcome(error=_("This spot can be taken only shortly before the start. Ask for it."))

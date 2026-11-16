@@ -427,8 +427,8 @@ class _DayModel:
 
     Every hard rule is about one day: a person is in one place at a time, room changes, and the
     daily limit. Only fairness looks across days, and it is carried in through ``base_minutes``
-    (what each volunteer already does up to this day) and ``share`` (the even share up to this
-    day). Solving day by day keeps each model small enough to solve well in seconds.
+    (what each volunteer already does up to this day) and ``share`` (the even share up to this day).
+    Solving day by day keeps each model small enough to solve well in seconds.
     """
 
     def __init__(
@@ -747,8 +747,8 @@ def _solve_day(day_model: _DayModel, solver: cp_model.CpSolver) -> _DayResult:
 
     One objective holds both the score and the tie-break: the score is scaled up so far that no
     amount of tie-breaking can outweigh a single point of it, and the remainder prefers volunteers
-    who answered earlier. Fairness is part of the score, so ties are broken by fairness first and
-    by submission time second.
+    who answered earlier. Fairness is part of the score, so ties are broken by fairness first and by
+    submission time second.
     """
     if not day_model.takes:
         return _DayResult()

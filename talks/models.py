@@ -490,7 +490,7 @@ class TalkQuerySet(models.QuerySet["Talk"]):  # type: ignore[call-arg]
         Evaluate the queryset and batch-load the ``streaming`` cache on every row.
 
         Returns a list (not a queryset): like Django's own ``prefetch_related`` chain, this is a
-        terminal operation, because further filtering would invalidate the cache.  Use it in views
+        terminal operation, because further filtering would invalidate the cache. Use it in views
         where you would otherwise call ``list(qs)`` and then iterate each talk's ``get_video_link``
         / ``get_transcription_url`` / ``streaming``.
         """
@@ -963,12 +963,12 @@ class Talk(models.Model):
         Returns "Youtube" for both youtube.com and youtu.be links. Returns "Vimeo" for vimeo.com
         links. Returns an empty string when no video link is available.
 
-        Reads the stored link, and the covering streaming's as a fallback, rather than going
-        through ``get_video_link``. Who hosts a recording does not depend on who is asking, and
-        routing through the viewer gate made this ``cached_property`` cache an answer that was only
-        true for one viewer: read it before the view calls ``allow_videos_for`` and the cached ""
-        stayed, so the player would render without its provider-specific controls. Templates pair
-        it with ``get_video_link`` anyway, which is what actually withholds a recording.
+        Reads the stored link, and the covering streaming's as a fallback, rather than going through
+        ``get_video_link``. Who hosts a recording does not depend on who is asking, and routing
+        through the viewer gate made this ``cached_property`` cache an answer that was only true for
+        one viewer: read it before the view calls ``allow_videos_for`` and the cached "" stayed, so
+        the player would render without its provider-specific controls. Templates pair it with
+        ``get_video_link`` anyway, which is what actually withholds a recording.
         """
         video_link = self.video_link or (self.streaming.video_link if self.streaming else "")
         for provider in VideoProvider:
@@ -1155,7 +1155,7 @@ def prefetch_streamings(talks: list[Talk]) -> None:
 
     Each access to ``Talk.streaming`` triggers a query unless the value is already cached on the
     instance; in list views this would be an N+1 (one query per row from ``get_video_link`` /
-    ``get_transcription_url`` / ``has_active_streaming``).  This helper runs a single ``IN`` query
+    ``get_transcription_url`` / ``has_active_streaming``). This helper runs a single ``IN`` query
     for every room involved, matches each talk to its covering streaming in Python, and writes the
     result into the ``streaming`` ``cached_property`` slot so subsequent access is free.
 

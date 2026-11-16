@@ -534,8 +534,8 @@ def test_deactivated_superuser_is_still_authorized(
     """
     A superuser is checked above the is_active gate, as the documented order says.
 
-    Pinned because the check moved: it used to live in ``_is_privileged``, ahead of the lookup,
-    and now sits inline between the lookup and the is_active gate.
+    Pinned because the check moved: it used to live in ``_is_privileged``, ahead of the lookup, and
+    now sits inline between the lookup and the is_active gate.
     """
     settings.AUTHORIZED_EMAILS_WHITELIST = []
     settings.EMAIL_VALIDATION_API_URL_FALLBACK = ""

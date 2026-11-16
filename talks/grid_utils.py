@@ -1,8 +1,8 @@
 """
 Shared CSS Grid helpers for talk schedule and chair-grid views.
 
-Both views lay out talks in a grid where columns are rooms and rows are time boundaries.  Card
-height is proportional to talk duration.
+Both views lay out talks in a grid where columns are rooms and rows are time boundaries. Card height
+is proportional to talk duration.
 """
 
 from datetime import datetime, timedelta
@@ -19,7 +19,7 @@ def build_grid_slices(talks: list[Talk]) -> tuple[list[datetime], str]:
     """
     Compute CSS Grid named row lines from all talk start/end time boundaries.
 
-    Returns (sorted_boundaries, css_grid_template_rows).  Each boundary becomes a named grid line
+    Returns (sorted_boundaries, css_grid_template_rows). Each boundary becomes a named grid line
     like ``[t-0930]``. Heights are proportional to the gap between consecutive boundaries (2 px/min,
     minimum 20 px).
     """
