@@ -38,6 +38,34 @@ The script creates these dev users (the passwordless login codes land in Mailpit
 - `mod@example.com` - staff moderator, also passwordless
 - `admin@example.com` / `admin` - superuser with password login
 
+### Test with a production backup
+
+You can run the dev server against a copy of the production database. The script restores a plain
+SQL `pg_dump` file into a local Postgres 18 container, and the server then uses that container
+instead of `db.sqlite3`. Docker must be running.
+
+```bash
+RESTORE_BACKUP=path/to/postgres-backup.sql scripts/dev-setup.sh
+```
+
+The script does these steps:
+
+1. It removes the container `pyconde-talks-dev-db` if it exists, and starts a new one on
+    `127.0.0.1:5433`.
+2. It restores the dump into the new container.
+3. It runs the migrations, so that the database matches your branch.
+4. It creates the dev users from the list below, if `GEN_TEST_USERS=true`.
+
+Fake data is off by default in this mode, so that it does not mix with the real talks. To start the
+server again later without a new restore, run `DEV_POSTGRES=true scripts/dev-setup.sh`. Set
+`DEV_DB_PORT` if port 5433 is in use.
+
+!!! warning "Real attendee data"
+
+    Keep the container and the dump on your machine. The dump does not contain the media files, so talk
+    images and avatars are missing. Login emails go to Mailpit, but an event with a `validation_api_url`
+    still sends the email address of each login attempt to that ticket API.
+
 !!! tip "Clean slate"
 
     For a truly fresh start, wipe everything that is not checked in but keep the virtualenv and the

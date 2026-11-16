@@ -317,3 +317,4 @@ zizmorcore
 zoneinfo
 zuban
 zubanls
+psql

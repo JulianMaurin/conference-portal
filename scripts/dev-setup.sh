@@ -15,6 +15,23 @@ FAKE_DATA_COUNT="${FAKE_DATA_COUNT:-50}"
 RUN_SERVER="${RUN_SERVER:-true}"
 DJANGO_PORT="${DJANGO_PORT:-8000}"
 SKIP_STEPS="${SKIP_STEPS:-}"
+# Restore a production pg_dump (plain SQL) into a local Postgres container and run against it,
+# e.g. RESTORE_BACKUP=path/to/postgres-backup.sql. Fake data is then off by default, so it does not
+# mix with the real talks. DEV_POSTGRES=true reuses the container from an earlier restore without
+# restoring again.
+RESTORE_BACKUP="${RESTORE_BACKUP:-}"
+DEV_POSTGRES="${DEV_POSTGRES:-false}"
+DEV_DB_CONTAINER="${DEV_DB_CONTAINER:-pyconde-talks-dev-db}"
+# Not 5432, so a Postgres already running on the laptop does not get in the way.
+DEV_DB_PORT="${DEV_DB_PORT:-5433}"
+# Same major version as production. The dump starts with \restrict, which only psql 18 knows.
+DEV_DB_IMAGE="${DEV_DB_IMAGE:-postgres:18}"
+# The dump assigns every table to this role, so the container creates it as its main user.
+DEV_DB_USER="django_talks"
+if [[ -n "$RESTORE_BACKUP" ]]; then
+    DEV_POSTGRES=true
+    GEN_FAKE_DATA="${GEN_FAKE_DATA:-false}"
+fi
 GEN_FAKE_DATA="${GEN_FAKE_DATA:-true}"
 GEN_TEST_USERS="${GEN_TEST_USERS:-true}"
 PRETALX_SYNC="${PRETALX_SYNC:-false}"
@@ -188,7 +205,12 @@ setup_dependencies() {
     fi
 
     log "Syncing dependencies with uv..."
-    uv sync --group dev --group test
+    local sync_groups=(--group dev --group test)
+    # The Postgres driver lives in the prod group.
+    if [[ "$DEV_POSTGRES" == "true" ]]; then
+        sync_groups+=(--group prod)
+    fi
+    uv sync "${sync_groups[@]}"
 
     log "Installing pre-commit hooks..."
     $VENV_DIR/bin/prek install
@@ -200,6 +222,67 @@ setup_dependencies() {
         log "Reading settings from django-vars.env file..."
         export DJANGO_READ_VARS_FILE=True
     fi
+}
+
+# Wait until the dev Postgres container accepts connections
+wait_for_dev_db() {
+    local attempt
+    for attempt in $(seq 1 30); do
+        if docker exec "$DEV_DB_CONTAINER" pg_isready -q -U "$DEV_DB_USER" -d "$DEV_DB_USER" 2>/dev/null; then
+            return 0
+        fi
+        sleep 1
+    done
+    error "Postgres in container ${DEV_DB_CONTAINER} did not become ready after ${attempt} seconds"
+}
+
+# Start (or restore) the dev Postgres container and point Django at it
+setup_dev_postgres() {
+    if [[ "$DEV_POSTGRES" != "true" ]]; then
+        return 0
+    fi
+
+    command -v docker &>/dev/null || error "DEV_POSTGRES and RESTORE_BACKUP need Docker."
+    docker info &>/dev/null || error "Docker is not running."
+
+    if [[ -n "$RESTORE_BACKUP" ]]; then
+        [[ -s "$RESTORE_BACKUP" ]] || error "Backup file is missing or empty: ${RESTORE_BACKUP}"
+
+        # Restoring into a database that already has the tables would fail halfway, so start
+        # from an empty container. Only the dev container is removed, never a named volume.
+        if docker container inspect "$DEV_DB_CONTAINER" &>/dev/null; then
+            warn "Replacing container ${DEV_DB_CONTAINER} and the data in it..."
+            docker rm -f "$DEV_DB_CONTAINER" >/dev/null
+        fi
+
+        log "Starting ${DEV_DB_IMAGE} as ${DEV_DB_CONTAINER} on port ${DEV_DB_PORT}..."
+        # Bound to 127.0.0.1 because the database holds real attendee data.
+        docker run -d --name "$DEV_DB_CONTAINER" \
+            -e POSTGRES_USER="$DEV_DB_USER" \
+            -e POSTGRES_PASSWORD="$DEV_DB_USER" \
+            -e POSTGRES_DB="$DEV_DB_USER" \
+            -p "127.0.0.1:${DEV_DB_PORT}:5432" \
+            "$DEV_DB_IMAGE" >/dev/null || error "Could not start the Postgres container"
+        wait_for_dev_db
+
+        log "Restoring ${RESTORE_BACKUP}..."
+        # psql inside the container, so its version matches the dump whatever is installed here.
+        docker exec -i "$DEV_DB_CONTAINER" \
+            psql -q -v ON_ERROR_STOP=1 -U "$DEV_DB_USER" -d "$DEV_DB_USER" <"$RESTORE_BACKUP" \
+            >/dev/null || error "Restore failed"
+    else
+        docker container inspect "$DEV_DB_CONTAINER" &>/dev/null \
+            || error "No container ${DEV_DB_CONTAINER}. Run once with RESTORE_BACKUP=<file>."
+        log "Starting existing container ${DEV_DB_CONTAINER}..."
+        docker start "$DEV_DB_CONTAINER" >/dev/null
+        wait_for_dev_db
+    fi
+
+    # The OS environment wins over django-vars.env, so the committed SQLite setting stays.
+    export DATABASE_URL="postgres://${DEV_DB_USER}:${DEV_DB_USER}@127.0.0.1:${DEV_DB_PORT}/${DEV_DB_USER}"
+    log "Using Postgres at 127.0.0.1:${DEV_DB_PORT} (container ${DEV_DB_CONTAINER})"
+    warn "This database holds real attendee data. Keep it on this machine."
+    return 0
 }
 
 # Setup TailwindCSS
@@ -528,6 +611,7 @@ collect_static() {
 main() {
     log "Starting development environment setup..."
     setup_dependencies
+    setup_dev_postgres
     setup_tailwind
     setup_mailpit
     initialize_django
