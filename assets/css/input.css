@@ -569,5 +569,7 @@ html.theme-transition,
 html.theme-transition *,
 html.theme-transition *::before,
 html.theme-transition *::after {
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
+  /* The universal selector has to beat every element's own transition for the length of a theme
+     switch, and no selector can out-rank them all, so this cannot be solved with specificity. */
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important; /* NOSONAR(S9423) */
 }

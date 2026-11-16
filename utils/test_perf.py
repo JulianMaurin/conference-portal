@@ -70,7 +70,9 @@ def assert_no_n_plus_one(
     """
     ctx = CaptureQueriesContext(connection)
     with ctx:
-        yield ctx
+        # The check below is meant to be skipped when the body raises: a second failure about
+        # repeated queries would only bury the error that stopped the test.
+        yield ctx  # NOSONAR(S9152) no cleanup follows, only an assertion on a completed body
 
     counts: defaultdict[str, int] = defaultdict(int)
     for q in ctx.captured_queries:
