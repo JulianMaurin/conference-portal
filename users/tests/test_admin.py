@@ -478,6 +478,45 @@ class TestCustomUserAdminViews:
         response = client.get(url)
         assert response.status_code == HTTPStatus.OK
 
+    def test_select_user_type_offers_staff(self, client: Client, superuser: CustomUser) -> None:
+        """Offer a separate staff option so staff are not confused with superusers."""
+        client.force_login(superuser)
+        response = client.get(reverse("admin:users_customuser_select"))
+        assert "user_type=staff" in response.content.decode()
+
+    def test_add_staff_user_redirects(self, client: Client, superuser: CustomUser) -> None:
+        """Redirect to the add form with user_type=staff query parameter."""
+        client.force_login(superuser)
+        response = client.get(reverse("admin:users_customuser_add_staffuser"))
+        assert response.status_code == HTTPStatus.FOUND
+        assert "user_type=staff" in response.headers["Location"]
+
+    def test_add_view_post_staff_user(self, client: Client, superuser: CustomUser) -> None:
+        """Create a passwordless staff user who is not a superuser, with the chosen events."""
+        event = baker.make(Event)
+        client.force_login(superuser)
+        url = reverse("admin:users_customuser_add") + "?user_type=staff"
+        data = {
+            "email": "newchair@example.com",
+            "is_active": "on",
+            "events": [event.pk],
+            "is_superuser": "on",
+            # Inline management forms the add view expects
+            "emailaddress_set-TOTAL_FORMS": "0",
+            "emailaddress_set-INITIAL_FORMS": "0",
+            "tickets-TOTAL_FORMS": "0",
+            "tickets-INITIAL_FORMS": "0",
+            "event_access_grants-TOTAL_FORMS": "0",
+            "event_access_grants-INITIAL_FORMS": "0",
+        }
+        response = client.post(url, data)
+        assert response.status_code == HTTPStatus.FOUND
+        user = CustomUser.objects.get(email="newchair@example.com")
+        assert user.is_staff is True
+        assert user.is_superuser is False
+        assert not user.has_usable_password()
+        assert list(user.events.all()) == [event]
+
     def test_add_view_post_super_user(
         self,
         client: Client,

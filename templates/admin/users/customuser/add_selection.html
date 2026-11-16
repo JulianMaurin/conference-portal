@@ -16,7 +16,7 @@
           margin: 1em;
           border: 1px solid var(--border-color);
           border-radius: 8px;
-          width: 280px;
+          width: 260px;
           text-align: center;
           background-color: var(--darkened-bg);
           color: var(--body-fg);
@@ -89,14 +89,21 @@
       <div class="user-type-card">
         <h3>{% trans "Regular User" %}</h3>
         <p>
-          {% trans "Create a regular user with passwordless authentication. This user can login with email login links, but not with a password." %}
+          {% trans "An attendee. Logs in with email login links (no password) and has no access to the admin site." %}
         </p>
         <a href="{{ regularuser_url }}" class="big-button">{% trans "Create Regular User" %}</a>
       </div>
       <div class="user-type-card">
+        <h3>{% trans "Staff" %}</h3>
+        <p>
+          {% trans "A Q&A moderator or session chair. Logs in with email login links (no password). Can moderate questions and chair sessions of their events. Not a superuser: has no admin permissions unless you grant them through groups." %}
+        </p>
+        <a href="{{ staffuser_url }}" class="big-button">{% trans "Create Staff User" %}</a>
+      </div>
+      <div class="user-type-card">
         <h3>{% trans "Superuser" %}</h3>
         <p>
-          {% trans "Create a superuser with password authentication. This user will have full administrative access and can log in with their password." %}
+          {% trans "An organizer with full control. Logs in with a password and has every permission on the admin site, for all events. Create these sparingly." %}
         </p>
         <a href="{{ superuser_url }}" class="big-button">{% trans "Create Superuser" %}</a>
       </div>

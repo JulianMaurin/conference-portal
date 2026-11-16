@@ -149,9 +149,18 @@ Superusers (admins) do have a password and use it to access the Django admin at
 `/<DJANGO_ADMIN_URL>` (default `/admin/`). Password hashing uses Argon2 (`PASSWORD_HASHERS`), and
 Django's standard password validators apply.
 
-In the user admin, the forms enforce the passwordless rule: regular users are created with no
-password fields and an unusable password, while superuser creation requires a password. The change
-form only shows the password hash field for superusers.
+The user admin offers three types of user to create. Each type sets its own role flags, so the form
+cannot mix them up:
+
+- A regular user is an attendee. The account has no password and no admin access.
+- A staff user is a Q&A moderator or session chair. The account has no password, `is_staff` is set,
+    and `is_superuser` is not. The form also asks for the user's events, because staff can only
+    chair sessions of their own events. Staff get no admin permissions unless you add them to a
+    group.
+- A superuser is an organizer with full access. The form requires a password and sets both
+    `is_superuser` and `is_staff`.
+
+The change form only shows the password hash field for superusers.
 
 ## Display names and privacy
 

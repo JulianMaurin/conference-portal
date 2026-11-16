@@ -11,7 +11,12 @@ from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
 from django.utils.translation import gettext_lazy as _
 
-from .forms import CustomUserChangeForm, RegularUserCreationForm, SuperUserCreationForm
+from .forms import (
+    CustomUserChangeForm,
+    RegularUserCreationForm,
+    StaffUserCreationForm,
+    SuperUserCreationForm,
+)
 from .models import CustomUser, EventAccessGrant, Ticket
 
 
@@ -242,9 +247,11 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                     "first_name",
                     "last_name",
                     "is_active",
-                    "is_staff",
                 ),
-                "description": _("Creating a superuser account with password authentication."),
+                "description": _(
+                    "Creating a superuser account with password authentication and full access "
+                    "to the admin site.",
+                ),
             },
         ),
     )
@@ -255,8 +262,23 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             None,
             {
                 "classes": ("wide",),
-                "fields": ("email", "first_name", "last_name", "is_active", "is_staff"),
+                "fields": ("email", "first_name", "last_name", "is_active"),
                 "description": _("Creating a regular user with passwordless authentication."),
+            },
+        ),
+    )
+
+    # Define add fieldsets for staff users (passwordless, never superusers)
+    staff_user_add_fieldsets = (
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": ("email", "first_name", "last_name", "is_active", "events"),
+                "description": _(
+                    "Creating a staff user (Q&A moderator or session chair) with passwordless "
+                    "authentication. Staff users are not superusers.",
+                ),
             },
         ),
     )
@@ -281,6 +303,11 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                 "add/regularuser/",
                 self.admin_site.admin_view(self.add_regular_user),
                 name="users_customuser_add_regularuser",
+            ),
+            path(
+                "add/staffuser/",
+                self.admin_site.admin_view(self.add_staff_user),
+                name="users_customuser_add_staffuser",
             ),
             path(
                 "add/superuser/",
@@ -322,11 +349,13 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         """Return the appropriate form class based on user type."""
         if obj is None:
             # Creating a new user: pick the form based on the query parameter
-            user_type = request.GET.get("user_type")
-            if user_type == "regular":
-                kwargs["form"] = RegularUserCreationForm
-            else:
-                kwargs["form"] = SuperUserCreationForm
+            match request.GET.get("user_type"):
+                case "regular":
+                    kwargs["form"] = RegularUserCreationForm
+                case "staff":
+                    kwargs["form"] = StaffUserCreationForm
+                case _:
+                    kwargs["form"] = SuperUserCreationForm
         return super().get_form(request, obj, change=change, **kwargs)
 
     def select_user_type(self, request: HttpRequest) -> HttpResponse:
@@ -335,6 +364,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         context["title"] = _("Select user type")
         context["superuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=super"
         context["regularuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=regular"
+        context["staffuser_url"] = f"{reverse('admin:users_customuser_add')}?user_type=staff"
 
         return render(request, "admin/users/customuser/add_selection.html", context)
 
@@ -342,6 +372,12 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         """Redirect to add view with regular user type."""
         return HttpResponseRedirect(
             f"{reverse('admin:users_customuser_add')}?user_type=regular",
+        )
+
+    def add_staff_user(self, _: HttpRequest) -> HttpResponseRedirect:
+        """Redirect to add view with staff user type."""
+        return HttpResponseRedirect(
+            f"{reverse('admin:users_customuser_add')}?user_type=staff",
         )
 
     def add_superuser(self, _: HttpRequest) -> HttpResponseRedirect:
@@ -416,10 +452,13 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         """Use different fieldsets for regular users vs superusers."""
         if not obj:
             # Creating a new user: pick the fieldsets based on the query parameter
-            user_type = request.GET.get("user_type")
-            if user_type == "regular":
-                return self.regular_user_add_fieldsets
-            return self.superuser_add_fieldsets
+            match request.GET.get("user_type"):
+                case "regular":
+                    return self.regular_user_add_fieldsets
+                case "staff":
+                    return self.staff_user_add_fieldsets
+                case _:
+                    return self.superuser_add_fieldsets
 
         # For existing users, use appropriate fieldset based on type
         if obj.is_superuser:
