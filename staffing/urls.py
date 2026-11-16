@@ -7,7 +7,7 @@ that the visitor is a volunteer, per event, so this file is not the only thing h
 
 from django.urls import path, register_converter
 
-from . import views, views_availability
+from . import views, views_allocation, views_availability
 
 
 class DutyKindConverter:
@@ -61,6 +61,11 @@ urlpatterns = [
         views.take_view,
         name="staffing_take",
     ),
+    path(
+        "assignments/<int:assignment_id>/lock/",
+        views_allocation.toggle_lock_view,
+        name="staffing_lock",
+    ),
     path("availability/", views_availability.availability_view, name="staffing_availability"),
     path("availability/day/", views_availability.day_view, name="staffing_availability_day"),
     path("availability/level/", views_availability.level_view, name="staffing_availability_level"),
@@ -68,5 +73,22 @@ urlpatterns = [
         "availability/profile/",
         views_availability.profile_view,
         name="staffing_availability_profile",
+    ),
+    path("allocation/", views_allocation.allocation_view, name="staffing_allocation"),
+    path("allocation/run/", views_allocation.start_run_view, name="staffing_allocation_run"),
+    path(
+        "allocation/runs/<int:run_id>/",
+        views_allocation.run_detail_view,
+        name="staffing_allocation_detail",
+    ),
+    path(
+        "allocation/runs/<int:run_id>/apply/",
+        views_allocation.apply_run_view,
+        name="staffing_allocation_apply",
+    ),
+    path(
+        "allocation/runs/<int:run_id>/discard/",
+        views_allocation.discard_run_view,
+        name="staffing_allocation_discard",
     ),
 ]

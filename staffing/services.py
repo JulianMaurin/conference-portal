@@ -30,6 +30,7 @@ from .models import (
     GivenUp,
     Level,
     ShiftRoleSlots,
+    StaffingSettings,
     StaffRole,
     TalkRoleSlots,
     VolunteerProfile,
@@ -106,23 +107,31 @@ class RoleSlots:
         return any(a is not None and a.user_id == user_id for a in (*self.slots, *self.extra))
 
 
-def transition_minutes(event: Event) -> int:  # noqa: ARG001
+def transition_minutes(event: Event) -> int:
     """
     Return how many minutes a volunteer needs to change places at *event*.
 
     Two duties in different places with at most this gap between them count as a tight change. The
     same value decides which back-to-back talks in one room form a block on the grid.
     """
-    return int(settings.CHAIR_ROOM_TRANSITION_MINUTES)
+    return StaffingSettings.for_event(event).transition_minutes
 
 
 def take_windows(event_ids: Iterable[int]) -> dict[int, int]:
     """
     Return, per event, how many minutes before a duty starts a volunteer may take an open spot.
 
-    The same site-wide value for every event, from ``STAFFING_TAKE_WINDOW_MINUTES``.
+    One query for any number of events, because the grid asks for every card it shows.
     """
-    return dict.fromkeys(event_ids, int(settings.STAFFING_TAKE_WINDOW_MINUTES))
+    ids = set(event_ids)
+    found = dict(
+        StaffingSettings.objects.filter(event_id__in=ids).values_list(
+            "event_id",
+            "take_window_minutes",
+        ),
+    )
+    default = int(settings.STAFFING_TAKE_WINDOW_MINUTES)
+    return {event_id: found.get(event_id, default) for event_id in ids}
 
 
 def take_window_minutes(event: Event) -> int:

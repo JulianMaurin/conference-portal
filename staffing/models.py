@@ -353,6 +353,14 @@ class Assignment(models.Model):
         blank=True,
         related_name="+",
     )
+    # The allocation run that made this assignment, for automatic ones.
+    run = models.ForeignKey(
+        "staffing.AllocationRun",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assignments",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -769,3 +777,141 @@ class Ask(models.Model):
         """Return who asked for which role where."""
         where = f"talk {self.talk_id}" if self.talk_id else f"shift {self.shift_id}"
         return f"{self.profile.user}: {self.role} in {where} (#{self.rank})"
+
+
+def _default_transition_minutes() -> int:
+    """Return the site-wide default for the room-change time of a new settings row."""
+    return int(settings.CHAIR_ROOM_TRANSITION_MINUTES)
+
+
+def _default_take_window_minutes() -> int:
+    """Return the site-wide default for when volunteers may take open spots themselves."""
+    return int(settings.STAFFING_TAKE_WINDOW_MINUTES)
+
+
+class StaffingSettings(models.Model):
+    """
+    How one event wants its staffing planned.
+
+    An event without a row uses the defaults.
+    """
+
+    class Fairness(models.IntegerChoices):
+        """How hard the automatic allocation tries to even out the load, as a percentage."""
+
+        RELAXED = 50, _("Relaxed: preferences count more than an even load")
+        NORMAL = 100, _("Normal")
+        STRICT = 300, _("Strict: an even load counts more than preferences")
+
+    event = models.OneToOneField(
+        _EVENT_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staffing_settings",
+    )
+    transition_minutes = models.PositiveSmallIntegerField(
+        default=_default_transition_minutes,
+        help_text=_(
+            "Minutes a volunteer needs to get from one place to another. Two duties in different "
+            "places (rooms or stations) with no more than this between them count as a tight "
+            "change of place.",
+        ),
+    )
+    take_window_minutes = models.PositiveSmallIntegerField(
+        default=_default_take_window_minutes,
+        help_text=_(
+            "Minutes before a talk or shift starts from which a volunteer may take an open spot "
+            "in it themselves, without an administrator. 0 turns this off.",
+        ),
+    )
+    forbid_tight_changes = models.BooleanField(
+        default=True,
+        help_text=_(
+            "Never plan a tight room change automatically, even if a slot stays empty. Turn this "
+            "off to allow one when there is no other way to fill a slot. It is then listed as a "
+            "warning.",
+        ),
+    )
+    fairness = models.PositiveSmallIntegerField(
+        choices=Fairness.choices,
+        default=Fairness.NORMAL,
+        help_text=_("How much an even load counts against the volunteers' preferences."),
+    )
+
+    class Meta:
+        """Metadata for the StaffingSettings model."""
+
+        verbose_name = _("Staffing settings")
+        verbose_name_plural = _("Staffing settings")
+
+    def __str__(self) -> str:
+        """Return the event these settings belong to."""
+        return f"Staffing settings for {self.event}"
+
+    @classmethod
+    def for_event(cls, event: Event) -> StaffingSettings:
+        """Return the settings of *event*, or unsaved defaults when it has none."""
+        return cls.objects.filter(event=event).first() or cls(event=event)
+
+
+class AllocationRun(models.Model):
+    """
+    One run of the automatic allocation: first a preview, then applied or discarded.
+
+    The proposal is stored with the run, so what an administrator applies is exactly what they
+    looked at. ``input_hash`` is a fingerprint of everything the plan was computed from. Applying is
+    refused when it no longer matches, because a plan for yesterday's schedule or preferences could
+    double-book someone today.
+    """
+
+    class Mode(models.TextChoices):
+        """How much of the existing staffing a run may change."""
+
+        FULL = "full", _("Plan again: replace earlier automatic assignments that are not locked")
+        FILL_GAPS = "fill_gaps", _("Only fill empty slots: keep every existing assignment")
+
+    class Status(models.TextChoices):
+        """Where a run is in its life."""
+
+        RUNNING = "running", _("Running")
+        PREVIEW = "preview", _("Preview")
+        APPLIED = "applied", _("Applied")
+        DISCARDED = "discarded", _("Discarded")
+        FAILED = "failed", _("Failed")
+
+    event = models.ForeignKey(
+        _EVENT_MODEL,
+        on_delete=models.CASCADE,
+        related_name="allocation_runs",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.FULL)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.RUNNING)
+    # Search budget per day, in the solver's deterministic work units.
+    effort = models.PositiveSmallIntegerField(default=30)
+    input_hash = models.CharField(max_length=64, blank=True)
+    # "optimal" when proven best, "feasible" when the budget ran out first.
+    solver_status = models.CharField(max_length=10, blank=True)
+    seconds = models.FloatField(default=0)
+    # The plan: new assignments, the automatic ones it keeps, and the ones it removes.
+    proposal = models.JSONField(default=dict, blank=True)
+    # Explanations: slots left short, requests not granted, tight changes, load per volunteer.
+    report = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        """Metadata for the AllocationRun model."""
+
+        verbose_name = _("Allocation run")
+        verbose_name_plural = _("Allocation runs")
+        ordering: ClassVar[list[str]] = ["-created_at"]
+
+    def __str__(self) -> str:
+        """Return the event, the time and the status of the run."""
+        return f"{self.event} {self.created_at:%Y-%m-%d %H:%M} ({self.status})"

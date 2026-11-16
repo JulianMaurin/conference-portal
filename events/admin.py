@@ -7,7 +7,7 @@ from django.contrib import admin
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.utils.translation import gettext_lazy as _
 
-from staffing.admin import StaffRoleInline, StationInline
+from staffing.admin import StaffingSettingsInline, StaffRoleInline, StationInline
 from users.models import CustomUser
 
 from .models import Event
@@ -143,12 +143,12 @@ class EventAdmin(admin.ModelAdmin[Event]):
         obj: Event | None,
     ) -> list[type[InlineModelAdmin[Any, Event]]]:
         """
-        Offer the staff roles and stations once the event exists.
+        Offer the staff roles, stations and staffing settings once the event exists.
 
         A new event gets its "Session Chair" role when it is first saved. Showing the inline on the
         add page would let someone type that same role there and collide with it.
         """
-        return [StaffRoleInline, StationInline] if obj else []
+        return [StaffRoleInline, StationInline, StaffingSettingsInline] if obj else []
 
     @admin.display(boolean=True, description=_("API configured"))
     def validation_api_url_set(self, obj: Event) -> bool:

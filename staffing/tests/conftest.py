@@ -19,6 +19,8 @@ from users.models import CustomUser
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pytest_django import Settings
+
     from staffing.models import VolunteerProfile
 
 
@@ -28,6 +30,16 @@ class Declare(Protocol):
     def __call__(self, user: CustomUser, *duties: Talk | Shift) -> VolunteerProfile:
         """Mark the user free for the time of each talk or shift and return their profile."""
         ...  # pragma: no cover
+
+
+@pytest.fixture(autouse=True)
+def _allocation_runs_inline(settings: Settings) -> None:
+    """
+    Compute allocation runs inside the request instead of in a background thread.
+
+    A test runs in a transaction that a second thread, with its own connection, cannot see.
+    """
+    settings.STAFFING_RUN_IN_BACKGROUND = False
 
 
 # Talks and rooms are event-scoped and access is gated on event membership, so every fixture shares

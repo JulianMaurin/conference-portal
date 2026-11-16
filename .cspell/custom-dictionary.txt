@@ -37,6 +37,7 @@ adduser
 ahmadalli
 allauth
 allkeys
+allocationrun
 anymail
 appendonly
 aquasecurity

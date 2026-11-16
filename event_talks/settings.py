@@ -909,12 +909,19 @@ TURNSTILE_FAIL_OPEN = env.bool("TURNSTILE_FAIL_OPEN", default=True)
 # --------------------------------------------------------------------------------------------------
 # SESSION CHAIRING
 # --------------------------------------------------------------------------------------------------
-# Minutes a volunteer needs to change places. Two duties in different places closer than this
-# count as a tight change.
+# Minutes a volunteer needs to change rooms. The default for an event that has not set its own
+# value in its staffing settings.
 CHAIR_ROOM_TRANSITION_MINUTES = env.int("CHAIR_ROOM_TRANSITION_MINUTES", default=5)
 # Minutes before a duty starts from which a volunteer may take an open spot in it themselves. At
-# short notice nobody can wait for an administrator.
+# short notice nobody can wait for an administrator. The default for an event that has not set its
+# own value.
 STAFFING_TAKE_WINDOW_MINUTES = env.int("STAFFING_TAKE_WINDOW_MINUTES", default=30)
+# Parallel workers of the automatic allocation's solver. The search is repeatable for a given
+# number, so changing it can change which of several equally good plans comes out.
+STAFFING_SOLVER_WORKERS = env.int("STAFFING_SOLVER_WORKERS", default=8)
+# Compute the allocation in a background thread, because it can outlast a web request. Tests turn
+# this off to get the result within the request.
+STAFFING_RUN_IN_BACKGROUND = True
 SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="production" if not DEBUG else "development")
 SENTRY_TRACES_SAMPLE_RATE = env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0)
 SENTRY_SEND_DEFAULT_PII = env.bool("SENTRY_SEND_DEFAULT_PII", default=False)

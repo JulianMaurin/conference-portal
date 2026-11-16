@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load staffing_tags %}
+{% block content %}
+  <div class="w-full mx-auto pb-2">
+    <h1 class="text-2xl font-bold text-heading mb-4">{% trans "Automatic allocation" %}</h1>
+    {% include "staffing/partials/tabs.html" with active="allocation" %}
+    {% if events|length > 1 %}
+      <form method="get" class="mb-4 card-compact inline-flex">
+        <label class="sr-only" for="event-filter">{% translate "Event" %}</label>
+        <select id="event-filter"
+                name="event"
+                class="form-select"
+                onchange="this.form.submit()">
+          {% for option in events %}
+            <option value="{{ option.id }}"
+                    {% if option.id == event.id %}selected{% endif %}>{{ option.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+    {# ── Start a run ───────────────────────────────────────── #}
+    <section class="card-compact mb-6" aria-labelledby="run-heading">
+      <h2 id="run-heading" class="text-lg font-semibold text-heading mb-2">{% trans "Plan the staffing" %}</h2>
+      <p class="text-sm text-muted mb-3">
+        {% trans "The plan uses what the volunteers declared. You see it as a preview first. Nothing is assigned until you apply it. Spots assigned by hand, locked spots, and spots a volunteer flagged are always kept." %}
+      </p>
+      <form method="post" action="{{ run_url }}" class="form-stack">
+        {% csrf_token %}
+        <fieldset>
+          <legend class="form-label">{% trans "What may the plan change?" %}</legend>
+          {% for value, label in modes %}
+            <label class="flex items-start gap-2 text-sm mt-1">
+              <input type="radio"
+                     name="mode"
+                     value="{{ value }}"
+                     {% if forloop.first %}checked{% endif %}>
+              <span>{{ label }}</span>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <div>
+          <label class="form-label" for="effort">{% trans "How long to search" %}</label>
+          <select id="effort" name="effort" class="form-select w-full md:w-auto">
+            <option value="quick">{% trans "Quick (a few seconds per day of the event)" %}</option>
+            <option value="normal" selected>{% trans "Normal (about ten seconds per day)" %}</option>
+            <option value="thorough">{% trans "Thorough (about thirty seconds per day)" %}</option>
+          </select>
+        </div>
+        <div>
+          <button type="submit" class="btn-primary min-h-11">{% trans "Compute a preview" %}</button>
+        </div>
+      </form>
+    </section>
+    {# ── Coverage ──────────────────────────────────────────── #}
+    <section class="mb-6" aria-labelledby="coverage-heading">
+      <h2 id="coverage-heading" class="text-lg font-semibold text-heading mb-2">{% trans "Staffing now" %}</h2>
+      {% if coverage %}
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-muted">
+              <th scope="col" class="py-1 pr-4">{% trans "Role" %}</th>
+              <th scope="col" class="py-1 pr-4">{% trans "Filled" %}</th>
+              <th scope="col" class="py-1">{% trans "Share" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in coverage %}
+              <tr class="border-t border-gray-200 dark:border-gray-700">
+                <th scope="row" class="py-1 pr-4 text-left font-medium text-heading">{{ item.role.name }}</th>
+                <td class="py-1 pr-4">
+                  {% blocktranslate with filled=item.filled total=item.total %}{{ filled }} of {{ total }}{% endblocktranslate %}
+                </td>
+                <td class="py-1">{{ item.percent }}%</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="text-sm text-subtle">{% trans "This event has no talks or shifts with staff roles yet." %}</p>
+      {% endif %}
+    </section>
+    {# ── Needs attention ───────────────────────────────────── #}
+    <section class="mb-6" aria-labelledby="attention-heading">
+      <h2 id="attention-heading"
+          class="text-lg font-semibold text-heading mb-2">{% trans "Needs your attention" %}</h2>
+      {% if attention %}
+        <p class="text-sm text-muted mb-2">
+          {% trans "Spots a volunteer gave up, and duties that no longer match what their volunteer told us. Change them on the grid." %}
+        </p>
+        <ul class="text-sm space-y-2">
+          {% for item in attention %}
+            <li class="border-l-4 border-red-400 pl-3">
+              <a href="{% url 'staffing_grid' %}?event={{ event.pk }}&amp;date={{ item.duty.start|date:'Y-m-d' }}"
+                 class="font-medium text-heading hover:underline">
+                {{ item.duty.start|date:"D H:i" }} · {{ item.duty.label }} · {{ item.role.name }}
+              </a>
+              <span class="block text-muted">{{ item.user.label }}: {{ item.reason }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-sm text-subtle">{% trans "Nothing. Every duty matches what its volunteer told us." %}</p>
+      {% endif %}
+    </section>
+    {# ── Volunteers ────────────────────────────────────────── #}
+    <section class="mb-6" aria-labelledby="volunteers-heading">
+      <h2 id="volunteers-heading"
+          class="text-lg font-semibold text-heading mb-2">{% trans "Volunteers" %}</h2>
+      <p class="text-sm text-muted mb-2">
+        {% blocktranslate with declared=declared_count total=volunteers|length %}{{ declared }} of {{ total }} volunteers declared their availability. Only they take part in the automatic plan.{% endblocktranslate %}
+      </p>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-muted">
+              <th scope="col" class="py-1 pr-4">{% trans "Volunteer" %}</th>
+              <th scope="col" class="py-1 pr-4">{% trans "Could do" %}</th>
+              <th scope="col" class="py-1 pr-4">{% trans "Wishes" %}</th>
+              <th scope="col" class="py-1 pr-4">{% trans "On duty" %}</th>
+              <th scope="col" class="py-1">{% trans "Note" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in volunteers %}
+              <tr class="border-t border-gray-200 dark:border-gray-700">
+                <th scope="row" class="py-1 pr-4 text-left font-medium text-heading">{{ row.user.label }}</th>
+                {% if row.profile %}
+                  <td class="py-1 pr-4">{{ row.free_for }}</td>
+                  <td class="py-1 pr-4">{{ row.wishes }}</td>
+                {% else %}
+                  <td class="py-1 pr-4 text-subtle italic" colspan="2">{% trans "nothing declared yet" %}</td>
+                {% endif %}
+                <td class="py-1 pr-4">{{ row.minutes|duration }}</td>
+                <td class="py-1 text-muted">{{ row.profile.note }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {# ── Earlier runs ──────────────────────────────────────── #}
+    {% if runs %}
+      <section aria-labelledby="runs-heading">
+        <h2 id="runs-heading" class="text-lg font-semibold text-heading mb-2">{% trans "Earlier runs" %}</h2>
+        <ul class="text-sm space-y-1">
+          {% for run in runs %}
+            <li>
+              <a href="{% url 'staffing_allocation_detail' run.pk %}"
+                 class="hover:underline text-brand-blue">{{ run.created_at|date:"SHORT_DATETIME_FORMAT" }}</a>
+              <span class="badge badge-gray">{{ run.get_status_display }}</span>
+              <span class="text-muted">{{ run.created_by.label }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </div>
+{% endblock content %}

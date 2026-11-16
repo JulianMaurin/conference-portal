@@ -85,6 +85,24 @@
       {% endif %}
     {% endif %}
   {% endif %}
+  {% if is_admin and slot and slot.source == "auto" %}
+    <button type="button"
+            hx-post="{% url 'staffing_lock' slot.pk %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+            hx-target="#staffing-grid-table"
+            hx-swap="outerHTML show:none"
+            class="{% if roomy %}btn-neutral min-h-11 text-sm{% else %}hover:text-brand-blue{% endif %} {% if slot.locked %}text-brand-blue{% else %}text-subtle{% endif %}"
+            title="{% if slot.locked %}{% translate 'The automatic allocation keeps this assignment.' %}{% else %}{% translate 'A new automatic run may change this assignment.' %}{% endif %}">
+      {% if slot.locked %}
+        {% svg 'lock-closed' "h-3 w-3 shrink-0" %}
+        <span class="{% if not roomy %}sr-only{% endif %}">{% translate "Unlock" %}</span>
+      {% else %}
+        {% svg 'lock-open' "h-3 w-3 shrink-0" %}
+        <span class="{% if not roomy %}sr-only{% endif %}">{% translate "Lock" %}</span>
+      {% endif %}
+    </button>
+  {% endif %}
   {% if is_admin %}
     <button type="button"
             hx-get="{% url 'staffing_slot_editor' duty.kind duty.pk row.role.pk slot_index %}"

@@ -1,0 +1,538 @@
+"""
+The automatic allocation, from the database's point of view.
+
+Reads an event's talks and shifts, roles, assignments, and declared preferences into a
+``solver.Problem``, runs the solver, stores the result as a preview, and later applies exactly that
+preview. The rules themselves live in ``staffing.solver``, which knows nothing about the database.
+
+The solver sees talks and shifts alike, as duties with an integer id and a place. A talk keeps its
+own id and a shift gets its id negated, so the two never collide; rooms and stations are told apart
+the same way.
+"""
+
+import hashlib
+import json
+import threading
+from collections import defaultdict
+from dataclasses import asdict
+from typing import TYPE_CHECKING, Any
+
+import structlog
+from django.conf import settings
+from django.db import connections, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from talks.models import Talk
+
+from . import preferences, services, solver
+from .access import volunteers_of
+from .duties import Duty, duty_of, sort_duties, with_duty
+from .models import (
+    AllocationRun,
+    Assignment,
+    GivenUp,
+    Level,
+    Shift,
+    StaffingSettings,
+    StaffRole,
+    VolunteerProfile,
+)
+
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from events.models import Event
+    from users.models import CustomUser
+
+
+logger = structlog.get_logger(__name__)
+
+# A run still marked as running after this long was lost, for example to a restart of the server.
+RUN_TIMEOUT_SECONDS = 600
+
+
+class RunNotApplicableError(Exception):
+    """Raised when a run cannot be applied: it is not a preview, or its inputs changed since."""
+
+
+# --------------------------------------------------------------------------------------------------
+# From the database to a problem
+# --------------------------------------------------------------------------------------------------
+def _now() -> datetime:
+    """Return the moment that separates the talks that are over from those still to plan."""
+    return timezone.now()
+
+
+def _minute(moment: datetime) -> int:
+    """Return a moment as whole minutes on one shared clock."""
+    return int(moment.timestamp() // 60)
+
+
+def _weights(config: StaffingSettings) -> solver.Weights:
+    """Return the solver weights for an event, with the fairness terms scaled by its setting."""
+    base = solver.Weights()
+    return solver.Weights(
+        over_share_per_minute=base.over_share_per_minute * config.fairness // 100,
+        peak_per_minute=base.peak_per_minute * config.fairness // 100,
+    )
+
+
+def solver_id(duty: Duty) -> int:
+    """Return the id the solver knows *duty* by: the talk's id, or the shift's id negated."""
+    return duty.pk if duty.kind == "talk" else -duty.pk
+
+
+def duty_ref(duty_id: int) -> tuple[str, int]:
+    """Return ("talk", id) or ("shift", id) for an id the solver used."""
+    return ("talk", duty_id) if duty_id > 0 else ("shift", -duty_id)
+
+
+def _place_id(duty: Duty) -> int:
+    """Return the id the solver knows the duty's place by: a room's id, or a station's negated."""
+    kind, pk = duty.place
+    return int(pk or 0) if kind == "room" else -int(pk or 0)
+
+
+def _event_duties(event: Event) -> list[Duty]:
+    """
+    Return the duties the allocation looks at: the event's shifts, and its talks in a room.
+
+    A hidden or unscheduled talk is left out. Volunteers cannot see it, so nobody is sent there.
+    """
+    talks = (
+        Talk.objects.filter(event=event, room__isnull=False, hide=False)
+        .scheduled()
+        .select_related("room", "event")
+    )
+    shifts = Shift.objects.filter(station__event=event).select_related("station__event")
+    return sort_duties([*(Duty(t) for t in talks), *(Duty(s) for s in shifts)])
+
+
+class _ProblemBuilder:
+    """
+    Reads one event into a ``solver.Problem``.
+
+    A class only to share what several steps need: the duties, which of them are over, and which
+    existing assignments this run has to leave alone.
+    """
+
+    def __init__(self, event: Event, mode: str, now: datetime) -> None:
+        """Load the duties and the current assignments of *event*."""
+        self.event = event
+        self.duties = _event_duties(event)
+        # Duties that already ended take part only as load: the past is not replanned.
+        self.over = {d.key for d in self.duties if d.end <= now}
+        self.coming = [d for d in self.duties if d.key not in self.over]
+        self.roles = list(StaffRole.objects.filter(event=event))
+        self.replaceable: list[Assignment] = []
+        self.kept: list[Assignment] = []
+        known = {d.key for d in self.duties}
+        for assignment in with_duty(
+            Assignment.objects.filter(Q(talk__event=event) | Q(shift__station__event=event)),
+        ):
+            key = duty_of(assignment).key
+            if key not in known:
+                continue
+            # Only automatic assignments that nobody locked or flagged, in "plan again" mode.
+            may_replace = (
+                mode == AllocationRun.Mode.FULL
+                and key not in self.over
+                and not assignment.is_kept_on_rerun
+                and not assignment.flag
+            )
+            (self.replaceable if may_replace else self.kept).append(assignment)
+        self.profiles = self._profiles()
+        self.user_of = {profile.pk: profile.user_id for profile in self.profiles}
+        self.known = preferences.declarations(self.profiles, self.coming)
+
+    def _profiles(self) -> list[VolunteerProfile]:
+        """
+        Return the volunteers who take part, in the order they first answered.
+
+        Only people who declared something, and who are still volunteers of the event: someone who
+        lost their staff role since is not planned any more.
+        """
+        still_volunteers = {user.pk for user in volunteers_of(self.event.pk)}
+        return list(
+            VolunteerProfile.objects.filter(
+                event=self.event,
+                submitted_at__isnull=False,
+                user_id__in=still_volunteers,
+            ).order_by("submitted_at", "pk"),
+        )
+
+    def _open_slots(self) -> list[solver.OpenSlots]:
+        """Return how many people each role of each coming duty still needs."""
+        kept_count: dict[tuple[tuple[str, int], int], int] = defaultdict(int)
+        for assignment in self.kept:
+            kept_count[duty_of(assignment).key, assignment.role_id] += 1
+        staffing = services.staffing_for(self.coming)
+        return [
+            solver.OpenSlots(
+                solver_id(duty),
+                row.role.pk,
+                len(row.slots) - kept_count[duty.key, row.role.pk],
+            )
+            for duty in self.coming
+            for row in staffing[duty.key]
+        ]
+
+    def _candidates(self) -> list[solver.CandidateIn]:
+        """Return every coming duty each volunteer may be placed in, from what they declared."""
+        active_roles = {role.pk for role in self.roles if role.is_active}
+        candidates = []
+        for profile in self.profiles:
+            for duty in self.coming:
+                fit = self.known.fit(profile.pk, duty)
+                if not fit.is_candidate:
+                    continue
+                free_here = fit.free and fit.level != Level.NEVER
+                # An ask for a role that was switched off since has nothing to fill.
+                asks = tuple((role_id, c) for role_id, c in fit.asks if role_id in active_roles)
+                listed = tuple((r, n) for r, n in fit.places if r in active_roles)
+                if not free_here and not asks:
+                    continue
+                candidates.append(
+                    solver.CandidateIn(
+                        volunteer_id=profile.user_id,
+                        talk_id=solver_id(duty),
+                        place_level=fit.level if free_here else None,
+                        asks=asks,
+                        listed=listed,
+                    ),
+                )
+        return sorted(candidates, key=lambda c: (c.volunteer_id, c.talk_id))
+
+    def _busy(self) -> list[solver.BusyIn]:
+        """Return the time each volunteer reserved to sit in the audience of a talk."""
+        busy = [
+            solver.BusyIn(self.user_of[profile_id], _minute(start), _minute(end))
+            for profile_id, times in self.known.attending.items()
+            for start, end in times
+        ]
+        return sorted(busy, key=lambda b: (b.volunteer_id, b.start, b.end))
+
+    def _volunteer(self, rank: int, profile: VolunteerProfile) -> solver.VolunteerIn:
+        """Return one volunteer as the solver sees them."""
+        levels = tuple(
+            sorted(
+                (role.pk, self.known.role_level(profile.pk, role.pk))
+                for role in self.roles
+                if self.known.role_level(profile.pk, role.pk) != Level.HAPPY
+            ),
+        )
+        return solver.VolunteerIn(
+            id=profile.user_id,
+            submit_rank=rank,
+            max_minutes_per_day=profile.max_minutes_per_day,
+            role_levels=levels,
+        )
+
+    def build(self) -> solver.Problem:
+        """Return the problem."""
+        config = StaffingSettings.for_event(self.event)
+        pool = set(self.user_of.values())
+        return solver.Problem(
+            talks=tuple(
+                solver.TalkIn(
+                    id=solver_id(duty),
+                    room_id=_place_id(duty),
+                    start=_minute(duty.start),
+                    end=_minute(duty.end),
+                    day=timezone.localtime(duty.start).toordinal(),
+                )
+                for duty in self.duties
+            ),
+            roles=tuple(
+                solver.RoleIn(role.pk, role.importance, role.combinable) for role in self.roles
+            ),
+            open_slots=tuple(self._open_slots()),
+            volunteers=tuple(
+                self._volunteer(rank, profile) for rank, profile in enumerate(self.profiles)
+            ),
+            candidates=tuple(self._candidates()),
+            fixed=tuple(
+                sorted(
+                    (
+                        solver.FixedIn(a.user_id, solver_id(duty_of(a)), a.role_id)
+                        for a in self.kept
+                        if a.user_id in pool
+                    ),
+                    key=lambda f: (f.volunteer_id, f.talk_id, f.role_id),
+                ),
+            ),
+            busy=tuple(self._busy()),
+            previous=frozenset(
+                (a.user_id, solver_id(duty_of(a)), a.role_id) for a in self.replaceable
+            ),
+            weights=_weights(config),
+            transition_minutes=config.transition_minutes,
+            forbid_tight_changes=config.forbid_tight_changes,
+        )
+
+
+def build_problem(event: Event, mode: str, *, now: datetime | None = None) -> solver.Problem:
+    """
+    Return the allocation problem for *event* as it stands in the database right now.
+
+    Duties that already ended take part only as load: their assignments count toward fairness, and
+    their slots are neither filled nor changed.
+    """
+    return _ProblemBuilder(event, mode, now or _now()).build()
+
+
+def fingerprint(problem: solver.Problem) -> str:
+    """
+    Return a hash of everything a plan is computed from.
+
+    Two problems with the same fingerprint give the same plan, so a preview may be applied as long
+    as the fingerprint of the current state still matches the one stored with it.
+    """
+
+    def plain(value: object) -> object:
+        # Sets have no order of their own, so they are written sorted.
+        return sorted(value) if isinstance(value, frozenset) else str(value)
+
+    text = json.dumps(asdict(problem), default=plain, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+# --------------------------------------------------------------------------------------------------
+# Running
+# --------------------------------------------------------------------------------------------------
+def _ref(duty_id: int) -> dict[str, Any]:
+    """Return how a stored plan names a duty: {"duty": "talk" or "shift", "id": ...}."""
+    kind, pk = duty_ref(duty_id)
+    return {"duty": kind, "id": pk}
+
+
+def _proposal(problem: solver.Problem, solution: solver.Solution, event: Event) -> dict[str, Any]:
+    """
+    Return the plan as changes to the current staffing: what to add, keep, and remove.
+
+    "Keep" and "remove" are about the earlier automatic assignments that this run was allowed to
+    replace. Everything else that exists stays as it is and is not listed.
+    """
+    replaceable = {
+        (a.user_id, solver_id(duty_of(a)), a.role_id): a.pk
+        for a in with_duty(
+            Assignment.objects.filter(Q(talk__event=event) | Q(shift__station__event=event)),
+        )
+        if (a.user_id, solver_id(duty_of(a)), a.role_id) in problem.previous
+    }
+    candidates = {(c.volunteer_id, c.talk_id): c for c in problem.candidates}
+    add, keep = [], []
+    for placement in solution.placements:
+        key = (placement.volunteer_id, placement.talk_id, placement.role_id)
+        candidate = candidates.get((placement.volunteer_id, placement.talk_id))
+        entry = {
+            "user": placement.volunteer_id,
+            **_ref(placement.talk_id),
+            "role": placement.role_id,
+            "score": [list(item) for item in placement.score],
+            # The ask's number in the volunteer's list, so the preview can say "#2 on their list".
+            "choice": candidate.number(placement.role_id) if candidate else None,
+        }
+        if key in replaceable:
+            keep.append({**entry, "assignment": replaceable.pop(key)})
+        else:
+            add.append(entry)
+    remove = [
+        {"user": user_id, **_ref(duty_id), "role": role_id, "assignment": pk}
+        for (user_id, duty_id, role_id), pk in sorted(replaceable.items())
+    ]
+    return {"add": add, "keep": keep, "remove": remove}
+
+
+def _report(problem: solver.Problem, solution: solver.Solution) -> dict[str, Any]:
+    """Return the explanations and numbers that the preview page shows."""
+    open_total = sum(max(slots.count, 0) for slots in problem.open_slots)
+    return {
+        "open_slots": open_total,
+        "filled": len(solution.placements),
+        "volunteers": len(problem.volunteers),
+        "objective": solution.objective,
+        "fair_share": solution.fair_share,
+        "loads": {str(user_id): minutes for user_id, minutes in sorted(solution.loads.items())},
+        "tight": [
+            {"user": user_id, "from": _ref(first), "to": _ref(second)}
+            for user_id, first, second in solution.tight_changes
+        ],
+        "unfilled": [
+            {
+                **_ref(slot.talk_id),
+                "role": slot.role_id,
+                "missing": slot.missing,
+                "eligible": slot.eligible,
+                "reasons": dict(slot.reasons),
+            }
+            for slot in solver.explain_unfilled(problem, solution)
+        ],
+        "lost": [
+            {
+                "user": lost.volunteer_id,
+                **_ref(lost.talk_id),
+                "role": lost.role_id,
+                "reason": lost.reason,
+                "blocking": _ref(lost.blocking_talk_id) if lost.blocking_talk_id else None,
+                "winners": list(lost.winners),
+                "choice": lost.number,
+            }
+            for lost in solver.explain_lost_requests(problem, solution)
+        ],
+    }
+
+
+def execute_run(run_id: int) -> None:
+    """
+    Compute the plan for a run and store it as a preview.
+
+    Nothing is assigned yet. A failure is recorded on the run instead of raised, because this
+    usually runs in a background thread where nobody would see the exception.
+    """
+    run = AllocationRun.objects.select_related("event").get(pk=run_id)
+    try:
+        problem = build_problem(run.event, run.mode)
+        solution = solver.solve(
+            problem,
+            effort=run.effort,
+            workers=settings.STAFFING_SOLVER_WORKERS,
+        )
+        run.input_hash = fingerprint(problem)
+        run.solver_status = solution.status
+        run.seconds = solution.seconds
+        run.proposal = _proposal(problem, solution, run.event)
+        run.report = _report(problem, solution)
+        run.status = AllocationRun.Status.PREVIEW
+    except Exception as error:
+        logger.exception("staffing_allocation_failed", run_id=run_id)
+        run.status = AllocationRun.Status.FAILED
+        run.report = {"error": f"{type(error).__name__}: {error}"}
+    run.save()
+
+
+def _execute_in_thread(run_id: int) -> None:
+    """Run ``execute_run`` in a background thread and give its database connection back."""
+    try:
+        execute_run(run_id)
+    finally:
+        connections.close_all()
+
+
+def running_run(event: Event) -> AllocationRun | None:
+    """Return the run of *event* that is being computed right now, if there is one."""
+    run = AllocationRun.objects.filter(event=event, status=AllocationRun.Status.RUNNING).first()
+    return run if run is not None and not has_timed_out(run) else None
+
+
+def start_run(event: Event, user: CustomUser, mode: str, effort: int) -> AllocationRun:
+    """
+    Create a run and compute its plan, in the background unless the setting says otherwise.
+
+    The search can take longer than a web request is allowed to. The thread starts only after the
+    request's transaction commits, because it uses its own connection and would not see the run
+    before that.
+    """
+    run = AllocationRun.objects.create(event=event, created_by=user, mode=mode, effort=effort)
+    if settings.STAFFING_RUN_IN_BACKGROUND:
+        thread = threading.Thread(target=_execute_in_thread, args=(run.pk,), daemon=True)
+        transaction.on_commit(thread.start)
+    else:
+        execute_run(run.pk)
+        run.refresh_from_db()
+    return run
+
+
+def has_timed_out(run: AllocationRun) -> bool:
+    """Return whether a run has been "running" for longer than any search can take."""
+    age = (timezone.now() - run.created_at).total_seconds()
+    return run.status == AllocationRun.Status.RUNNING and age > RUN_TIMEOUT_SECONDS
+
+
+def is_stale(run: AllocationRun) -> bool:
+    """Return whether the schedule, the staffing, or the preferences changed since the preview."""
+    return fingerprint(build_problem(run.event, run.mode)) != run.input_hash
+
+
+# --------------------------------------------------------------------------------------------------
+# Applying
+# --------------------------------------------------------------------------------------------------
+def _free_index(taken: set[int]) -> int:
+    """Return the lowest slot number that is not in *taken*, and mark it as taken."""
+    index = 0
+    while index in taken:
+        index += 1
+    taken.add(index)
+    return index
+
+
+def apply_run(run: AllocationRun, user: CustomUser | None) -> AllocationRun:
+    """
+    Turn a preview into assignments, exactly as previewed.
+
+    Refused when the run is not a preview or when anything it was computed from changed in the
+    meantime. Other previews of the event are discarded, since they describe a state that no longer
+    exists once this one is applied.
+    """
+    with transaction.atomic():
+        run = AllocationRun.objects.select_for_update().select_related("event").get(pk=run.pk)
+        # Taken before the check, so no other change can slip in between check and write.
+        services.lock_staffing(run.event_id)
+        if run.status != AllocationRun.Status.PREVIEW or is_stale(run):
+            raise RunNotApplicableError
+
+        proposal = run.proposal
+        removed = [item["assignment"] for item in proposal["remove"]]
+        kept = [item["assignment"] for item in proposal["keep"]]
+        Assignment.objects.filter(pk__in=removed).delete()
+        Assignment.objects.filter(pk__in=kept).update(run=run)
+        taken: dict[tuple[str, int, int], set[int]] = defaultdict(set)
+        for talk_id, shift_id, role_id, index in Assignment.objects.filter(
+            Q(talk_id__in=[i["id"] for i in proposal["add"] if i["duty"] == "talk"])
+            | Q(shift_id__in=[i["id"] for i in proposal["add"] if i["duty"] == "shift"]),
+        ).values_list("talk_id", "shift_id", "role_id", "slot_index"):
+            key = ("talk", talk_id) if talk_id else ("shift", shift_id)
+            taken[(*key, role_id)].add(index)  # type: ignore[arg-type]
+        created = Assignment.objects.bulk_create(
+            [
+                Assignment(
+                    **{f"{item['duty']}_id": item["id"]},
+                    role_id=item["role"],
+                    slot_index=_free_index(taken[item["duty"], item["id"], item["role"]]),
+                    user_id=item["user"],
+                    source=Assignment.Source.AUTO,
+                    created_by=user,
+                    run=run,
+                )
+                for item in proposal["add"]
+            ],
+        )
+        # A slot the plan fills is no longer a spot someone gave up.
+        for assignment in created:
+            GivenUp.objects.filter(
+                talk_id=assignment.talk_id,
+                shift_id=assignment.shift_id,
+                role_id=assignment.role_id,
+                slot_index=assignment.slot_index,
+            ).delete()
+        run.status = AllocationRun.Status.APPLIED
+        run.applied_at = timezone.now()
+        run.save(update_fields=["status", "applied_at"])
+        AllocationRun.objects.filter(
+            event=run.event,
+            status=AllocationRun.Status.PREVIEW,
+        ).update(status=AllocationRun.Status.DISCARDED)
+    return run
+
+
+def discard_run(run: AllocationRun) -> None:
+    """
+    Mark a preview as discarded.
+
+    An applied run stays applied.
+    """
+    AllocationRun.objects.filter(pk=run.pk, status=AllocationRun.Status.PREVIEW).update(
+        status=AllocationRun.Status.DISCARDED,
+    )

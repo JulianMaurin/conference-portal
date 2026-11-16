@@ -15,7 +15,7 @@ from model_bakery import baker
 
 from events.models import Event
 from staffing import urls as staffing_urls
-from staffing.models import Ask, Assignment, StaffRole, VolunteerProfile
+from staffing.models import AllocationRun, Ask, Assignment, StaffRole, VolunteerProfile
 from talks.models import Talk
 from users.models import CustomUser
 
@@ -36,6 +36,7 @@ def _kwargs_for(url_name: str, talk: Talk) -> dict[str, int | str]:
         "duty_id": talk.pk,
         "role_id": role.pk,
         "slot_index": 0,
+        "run_id": AllocationRun.objects.create(event=talk.event).pk,
         "ask_id": Ask.objects.create(
             profile=VolunteerProfile.objects.create(
                 user=baker.make(CustomUser, email="asker@example.com"),

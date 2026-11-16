@@ -22,6 +22,7 @@ from django.utils.translation import gettext_lazy as _
 from talks.models import Talk
 
 from .models import (
+    AllocationRun,
     Ask,
     Assignment,
     Availability,
@@ -30,6 +31,7 @@ from .models import (
     RolePreference,
     Shift,
     ShiftRoleSlots,
+    StaffingSettings,
     StaffRole,
     Station,
     TalkRoleSlots,
@@ -80,6 +82,17 @@ class StationInline(admin.TabularInline[Station, Any]):
     show_change_link = True
     verbose_name = _("Station")
     verbose_name_plural = _("Stations (places that are not talk rooms, such as the reception)")
+
+
+class StaffingSettingsInline(admin.StackedInline[StaffingSettings, Any]):
+    """Edit, on the event page, how the event wants its staffing planned."""
+
+    model = StaffingSettings
+    extra = 0
+    max_num = 1
+    can_delete = False
+    verbose_name = _("Staffing settings")
+    verbose_name_plural = _("Staffing settings (changes of place and fairness)")
 
 
 class TalkRoleSlotsInline(admin.TabularInline[TalkRoleSlots, Talk]):
@@ -424,3 +437,29 @@ class VolunteerProfileAdmin(admin.ModelAdmin[VolunteerProfile]):
         AskInline,
         WishInline,
     )
+
+
+@admin.register(AllocationRun)
+class AllocationRunAdmin(admin.ModelAdmin[AllocationRun]):
+    """
+    A read-only record of the automatic allocation runs.
+
+    Runs are started, applied and discarded on the allocation page. This list is for looking back at
+    what was applied when, and by whom.
+    """
+
+    list_display = ("created_at", "event", "mode", "status", "solver_status", "created_by")
+    list_filter = ("event", "status", "mode")
+    list_select_related = ("event", "created_by")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:  # noqa: ARG002
+        """Refuse: a run is started on the allocation page."""
+        return False
+
+    def has_change_permission(
+        self,
+        request: HttpRequest,  # noqa: ARG002
+        obj: AllocationRun | None = None,  # noqa: ARG002
+    ) -> bool:
+        """Refuse: a stored plan must stay what the administrator looked at."""
+        return False

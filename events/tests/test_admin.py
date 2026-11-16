@@ -170,6 +170,8 @@ class TestEventAdmin:
                 "staff_roles-INITIAL_FORMS": "0",
                 "staff_stations-TOTAL_FORMS": "0",
                 "staff_stations-INITIAL_FORMS": "0",
+                "staffing_settings-TOTAL_FORMS": "0",
+                "staffing_settings-INITIAL_FORMS": "0",
             },
         )
 
