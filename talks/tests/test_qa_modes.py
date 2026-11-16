@@ -354,9 +354,8 @@ class TestParticipationNeedsAccessToTheEvent:
     """
     Reading a Q&A is open to anyone who can see the talk.
 
-    Taking part is not.     Otherwise a ticket for last year's public archive was enough to post
-    into the Q&A of the     conference running right now, which is where moderator attention is
-    scarcest.
+    Taking part is not. Otherwise a ticket for last year's public archive was enough to post into
+    the Q&A of the conference running right now, which is where moderator attention is scarcest.
     """
 
     @staticmethod

@@ -295,10 +295,9 @@ def _read_po_entry(block: str) -> PoEntry:
     """
     Parse one .po entry.
 
-    A minimal reader, to avoid a dependency for two tests.     ``msgid_plural`` and the
-    ``msgstr[n]`` forms are noted but not collected: their runtime lookup     goes through
-    ``ngettext`` and the catalogue's plural rule, which is a different question from     the two
-    asked here.
+    A minimal reader, to avoid a dependency for two tests. ``msgid_plural`` and the ``msgstr[n]``
+    forms are noted but not collected: their runtime lookup goes through ``ngettext`` and the
+    catalogue's plural rule, which is a different question from the two asked here.
     """
     msgid_literals: list[str] = []
     msgstr_literals: list[str] = []
