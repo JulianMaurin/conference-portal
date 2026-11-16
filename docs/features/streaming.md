@@ -10,11 +10,11 @@ picks the right URL automatically based on the talk's room and time slot, so org
 to touch a talk by hand.
 
 Source: models `Streaming` and `Talk` in
-[`talks/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models.py),
+[`talks/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py),
 importers
-[`import_livestream_urls.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/import_livestream_urls.py)
+[`import_livestream_urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/import_livestream_urls.py)
 and
-[`update_video_links.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/update_video_links.py).
+[`update_video_links.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/update_video_links.py).
 
 ## The two sources of video
 
@@ -80,7 +80,7 @@ video keeps the `h` privacy hash it cannot load without.
 Anything else passes through untouched, including URLs that merely look close. A Vimeo channel,
 showcase, or live-event URL also holds a number, but not a video ID, so rewriting it would point the
 iframe at the wrong thing. The conversion lives in `embeddable_video_url()` in
-[`utils/url.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/utils/url.py).
+[`utils/url.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/url.py).
 
 A live stream is detected with `has_active_streaming()`: true when the matched streaming's window
 contains the current time. The detail page uses this to switch the start-of-talk control from a

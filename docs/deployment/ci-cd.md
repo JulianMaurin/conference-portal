@@ -112,7 +112,7 @@ whatever the client asks for. The git sha still arrives in `$SSH_ORIGINAL_COMMAN
 ### 3. Install the deploy script (once per server)
 
 Copy
-[`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/deploy/deploy-event.sh)
+[`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh)
 to the server. Review its config block (`REGISTRY`, `ALLOWED_TARGETS`); it derives
 `COMPOSE_DIR=~/<target>` and `STATIC_DIR=/var/cache/<target>/staticfiles` from the target name.
 
@@ -204,8 +204,8 @@ touches the site. To try it by hand first:
 
 ```bash
 gh attestation verify oci://ghcr.io/pioneershub/event-talks:<sha> \
-  --repo PioneersHub/pyconde-talks \
-  --signer-workflow PioneersHub/pyconde-talks/.github/workflows/deploy.yml \
+  --repo PioneersHub/conference-portal \
+  --signer-workflow PioneersHub/conference-portal/.github/workflows/deploy.yml \
   --bundle-from-oci
 ```
 
@@ -227,9 +227,9 @@ ______________________________________________________________________
 1. Run the one-time setup steps 1-6 above for the new domain, ending with the protected Environment
     (required reviewer + `SSH_*` secrets).
 2. Add the domain to `ALLOWED_TARGETS` in
-    [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/deploy/deploy-event.sh).
+    [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
 3. Add the domain to
-    [`.github/workflows/deploy.yml`](https://github.com/PioneersHub/pyconde-talks/blob/main/.github/workflows/deploy.yml)
+    [`.github/workflows/deploy.yml`](https://github.com/PioneersHub/conference-portal/blob/main/.github/workflows/deploy.yml)
     in three places: the `<domain>/*` tag pattern under `on.push.tags`, the `ALLOWED` env in the
     `setup` job, and the `workflow_dispatch` target choices.
 

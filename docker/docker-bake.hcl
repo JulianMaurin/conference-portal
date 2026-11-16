@@ -80,7 +80,7 @@ target "django" {
   # and which deploy tag produced the image, so a pulled image can be traced back without the
   # registry's own metadata. staticfiles-export inherits all three.
   labels = {
-    "org.opencontainers.image.source"   = "https://github.com/PioneersHub/pyconde-talks"
+    "org.opencontainers.image.source"   = "https://github.com/PioneersHub/conference-portal"
     "org.opencontainers.image.revision" = REVISION
     "org.opencontainers.image.version"  = VERSION
   }

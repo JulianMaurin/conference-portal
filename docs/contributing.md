@@ -22,7 +22,7 @@ fake data, Mailpit, and a running dev server.
     test), refactor before adding more to it. Extract helpers, split responsibilities.
 
 Tool configuration lives in
-[pyproject.toml](https://github.com/PioneersHub/pyconde-talks/blob/main/pyproject.toml): ruff
+[pyproject.toml](https://github.com/PioneersHub/conference-portal/blob/main/pyproject.toml): ruff
 (linting and formatting), zuban (strict type checking with django-stubs), djlint (Django templates),
 bandit (security), and coverage.
 
@@ -52,7 +52,7 @@ prek run -a                 # all pre-commit hooks
 ```
 
 The hooks configured in
-[.pre-commit-config.yaml](https://github.com/PioneersHub/pyconde-talks/blob/main/.pre-commit-config.yaml):
+[.pre-commit-config.yaml](https://github.com/PioneersHub/conference-portal/blob/main/.pre-commit-config.yaml):
 
 | Hook                         | What it does                                                              |
 | ---------------------------- | ------------------------------------------------------------------------- |
@@ -86,9 +86,9 @@ The hooks configured in
 ## Pull requests and CI
 
 Opening a pull request triggers the
-[`ci` workflow](https://github.com/PioneersHub/pyconde-talks/blob/main/.github/workflows/ci.yml),
+[`ci` workflow](https://github.com/PioneersHub/conference-portal/blob/main/.github/workflows/ci.yml),
 which calls the reusable
-[`checks` workflow](https://github.com/PioneersHub/pyconde-talks/blob/main/.github/workflows/checks.yml).
+[`checks` workflow](https://github.com/PioneersHub/conference-portal/blob/main/.github/workflows/checks.yml).
 Superseded runs on the same PR are cancelled automatically to save minutes.
 
 The quality gate runs, in order:

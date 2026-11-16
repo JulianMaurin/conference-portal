@@ -195,7 +195,7 @@ The same steps as above, for when you want to paste rather than read. Restoring 
 only optional part.
 
 ```bash
-cd /path/to/pyconde-talks
+cd /path/to/conference-portal
 mkdir -p .local/media .local/logs .local/staticfiles
 
 cd docker

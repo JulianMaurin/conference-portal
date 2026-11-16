@@ -5,7 +5,7 @@ icon: lucide/settings
 # Configuration
 
 Environment variables control all runtime settings. There is no separate `settings_local.py`.
-[`event_talks/settings.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/event_talks/settings.py)
+[`event_talks/settings.py`](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/settings.py)
 reads each value from the environment through [django-environ]. If a variable is unset, it uses a
 default.
 
@@ -15,8 +15,8 @@ The project follows the [12-factor](https://12factor.net/config) convention: ope
 environment variables always win. On top of that, the app can optionally read variables from a file.
 
 - `DJANGO_READ_VARS_FILE` (default `False`). When `True`, settings are also read from
-    [`django-vars.env`](https://github.com/PioneersHub/pyconde-talks/blob/main/django-vars.env) in
-    the project root. OS environment variables still take precedence over file values.
+    [`django-vars.env`](https://github.com/PioneersHub/conference-portal/blob/main/django-vars.env)
+    in the project root. OS environment variables still take precedence over file values.
 - `scripts/dev-setup.sh` sets this for you. If `django-vars.env` is present, it sets `True`, and if
     not, `False`. A normal local checkout therefore reads from the committed file.
 

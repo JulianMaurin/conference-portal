@@ -1,5 +1,5 @@
 # Build the Zensical documentation site (docs/ + zensical.toml) and publish it to GitHub Pages
-# at https://pioneershub.github.io/pyconde-talks/.
+# at https://pioneershub.github.io/conference-portal/.
 #
 # Runs on pushes to main that touch the docs sources, or manually from the Actions tab.
 name: docs

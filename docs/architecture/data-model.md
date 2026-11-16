@@ -60,7 +60,7 @@ erDiagram
 ## events app
 
 Source:
-[`events/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/events/models.py)
+[`events/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/events/models.py)
 
 ### Event
 
@@ -93,10 +93,11 @@ Relationships: reverse `talks`, `rooms`, `tickets`, `pending_pretalx_changes`, a
 
 ## talks app
 
-Source: [`talks/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models.py),
-[`models_rating.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models_rating.py),
-[`models_qa.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models_qa.py),
-[`models_pretalx.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models_pretalx.py)
+Source:
+[`talks/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py),
+[`models_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_rating.py),
+[`models_qa.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_qa.py),
+[`models_pretalx.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_pretalx.py)
 
 ### Room
 
@@ -281,7 +282,7 @@ Key fields:
 ## staffing app
 
 Source:
-[`staffing/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/staffing/models.py).
+[`staffing/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/staffing/models.py).
 The feature is described in [Staffing](../features/staffing.md). A talk or a shift is a duty.
 
 ### StaffRole
@@ -392,7 +393,8 @@ Key fields:
 
 ## users app
 
-Source: [`users/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/models.py)
+Source:
+[`users/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/models.py)
 
 ### CustomUser
 

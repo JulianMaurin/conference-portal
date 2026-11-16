@@ -6,7 +6,7 @@ icon: lucide/scale
 
 This project is released under the [MIT license](https://opensource.org/license/mit). The
 authoritative copy lives in the repository:
-[LICENSE](https://github.com/PioneersHub/pyconde-talks/blob/main/LICENSE).
+[LICENSE](https://github.com/PioneersHub/conference-portal/blob/main/LICENSE).
 
 ```text
 MIT License

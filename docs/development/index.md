@@ -12,7 +12,7 @@ way around the supporting services. It assumes you have already completed the fi
 
 `scripts/dev-setup.sh` is idempotent: re-run it whenever you want to refresh migrations, test users,
 fake data, or static assets. Environment flags control what it does. The defaults live at the top of
-[scripts/dev-setup.sh](https://github.com/PioneersHub/pyconde-talks/blob/main/scripts/dev-setup.sh).
+[scripts/dev-setup.sh](https://github.com/PioneersHub/conference-portal/blob/main/scripts/dev-setup.sh).
 
 ```bash
 RUN_SERVER=true PRETALX_SYNC=false IMPORT_STREAMS=false GEN_FAKE_DATA=true scripts/dev-setup.sh
@@ -50,7 +50,7 @@ RESTORE_BACKUP=path/to/postgres-backup.sql scripts/dev-setup.sh
 
 The script does these steps:
 
-1. It removes the container `pyconde-talks-dev-db` if it exists, and starts a new one on
+1. It removes the container `conference-portal-dev-db` if it exists, and starts a new one on
     `127.0.0.1:5433`.
 2. It restores the dump into the new container.
 3. It runs the migrations, so that the database matches your branch.

@@ -40,8 +40,8 @@ development database.
 
     Most flags default to a Django setting (for example `--api-token` defaults to `PRETALX_API_TOKEN`).
     Those settings are populated from environment variables, which in development live in
-    [`django-vars.env`](https://github.com/PioneersHub/pyconde-talks/blob/main/django-vars.env). Passing
-    a flag on the command line always overrides the setting.
+    [`django-vars.env`](https://github.com/PioneersHub/conference-portal/blob/main/django-vars.env).
+    Passing a flag on the command line always overrides the setting.
 
 ## `import_pretalx_talks`
 
@@ -471,7 +471,7 @@ database. Use `--clear-existing` to start from a clean slate, and `--seed` for r
 
 - [Pretalx sync](pretalx-sync.md) for the full importer operator manual.
 - The command sources live under
-    [`talks/management/commands/`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands).
+    [`talks/management/commands/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands).
 
 ## `allocate_staff`
 

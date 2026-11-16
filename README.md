@@ -1,9 +1,9 @@
-# Conference Talks Website
+# Conference Portal
 
 A Django application to publish talks, schedules, and live Q&A for conference events such as
 [PyCon DE](https://pycon.de/) and [PyData Berlin](https://berlin.pydata.org/).
 
-📖 **Full documentation:** <https://pioneershub.github.io/pyconde-talks/>
+📖 **Full documentation:** <https://pioneershub.github.io/conference-portal/>
 
 ## Features
 
@@ -44,7 +44,7 @@ A Django application to publish talks, schedules, and live Q&A for conference ev
 ## Project structure
 
 ```
-pyconde-talks/
+conference-portal/
 ├── event_talks/            # Django project: settings, URLs, ASGI/WSGI
 ├── events/                 # Event model and admin
 ├── talks/                  # Talks, speakers, rooms, ratings, Q&A, streaming

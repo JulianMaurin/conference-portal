@@ -32,7 +32,7 @@ event-scoping rules live next to the models they protect.
 
     Everything in `event_talks/settings.py` is read from environment variables through `django-environ`.
     The full reference list lives in
-    [`django-vars.env`](https://github.com/PioneersHub/pyconde-talks/blob/main/django-vars.env). In
+    [`django-vars.env`](https://github.com/PioneersHub/conference-portal/blob/main/django-vars.env). In
     local development the file is loaded when `DJANGO_READ_VARS_FILE=True`; in production the real
     values come from the process environment (see the Docker Compose `.env`).
 
@@ -41,8 +41,8 @@ event-scoping rules live next to the models they protect.
 This package is the Django project itself. It holds the settings module, the root URL configuration,
 the ASGI and WSGI applications, and the `branding` context processor that injects the current
 event's name, logo, and links into every template. The app runs under
-[Daphne](https://github.com/PioneersHub/pyconde-talks/blob/main/event_talks/settings.py) (ASGI) in
-production; the WSGI entry point remains available for tooling.
+[Daphne](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/settings.py) (ASGI)
+in production; the WSGI entry point remains available for tooling.
 
 ### `events/`
 
@@ -139,7 +139,7 @@ fully separated so importing or editing one event can never leak into another.
 ### The `Event` model
 
 `Event` (in
-[`events/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/events/models.py))
+[`events/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/events/models.py))
 carries a unique `name` and `slug`, an optional `year`, an `is_active` flag, and a block of branding
 fields: the main website, imprint, code-of-conduct, privacy-policy, venue, and transcription URLs,
 the SVG logo name, and the "made by" credit. It also stores the Pretalx base URL and exposes
@@ -157,8 +157,8 @@ Most domain rows are scoped to an event:
 
 Which event a request is "in" is resolved from the session, falling back to a configured default.
 The shared key and resolution order live in
-[`events/session.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/events/session.py) so
-views and the branding context processor never disagree:
+[`events/session.py`](https://github.com/PioneersHub/conference-portal/blob/main/events/session.py)
+so views and the branding context processor never disagree:
 
 1. The active event whose slug is stored in the session under `selected_event_slug` (set at login or
     when the user switches events).
@@ -170,7 +170,7 @@ views and the branding context processor never disagree:
 request object so several callers in one request share a single database hit.
 
 The
-[`branding` context processor](https://github.com/PioneersHub/pyconde-talks/blob/main/event_talks/context_processors.py)
+[`branding` context processor](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/context_processors.py)
 uses a user-scoped variant: for an authenticated user it resolves the event from that user's own
 memberships (session slug, then `DEFAULT_EVENT`, then the first event the user belongs to), so the
 logo, footer links, and page title always match an event the user can actually see. It exposes
@@ -188,7 +188,7 @@ linked active ones.
 ## URL routing
 
 The root URLconf
-([`event_talks/urls.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/event_talks/urls.py))
+([`event_talks/urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/urls.py))
 wires up four entry points plus the health check:
 
 | Prefix               | Include / view            | Notes                                                                        |
@@ -205,15 +205,15 @@ flow, the health check) opt out with `login_not_required`.
 
 ### `accounts/` (users)
 
-[`users/urls.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/urls.py) covers the
-passwordless login flow (`login/`, `login/code/`, `login/code/confirm/`), `logout/`, the user
+[`users/urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/urls.py) covers
+the passwordless login flow (`login/`, `login/code/`, `login/code/confirm/`), `logout/`, the user
 `profile/` and `profile/delete/`, email management for Discord-only accounts (`email/add/` and its
 confirm step), and the connected-accounts page at `social/`. It also appends allauth's Discord
 provider URLs so `accounts/discord/login/` works.
 
 ### `talks/`
 
-[`talks/urls.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/urls.py) is the
+[`talks/urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/urls.py) is the
 busiest module. Highlights:
 
 - \`\` (list), `schedule/`, and `<int:pk>/` (talk detail). `chairs/` redirects to the staffing grid.

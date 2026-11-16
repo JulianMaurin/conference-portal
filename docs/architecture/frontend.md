@@ -15,7 +15,7 @@ logged-out visitors (`static/js/saved-talks.js`).
 Styling uses [Tailwind CSS v4](https://tailwindcss.com/) through the standalone binary, so there is
 no Node toolchain to install. The dev setup script downloads the binary (or symlinks one already on
 `PATH`) into the virtualenv
-([`scripts/dev-setup.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/scripts/dev-setup.sh)),
+([`scripts/dev-setup.sh`](https://github.com/PioneersHub/conference-portal/blob/main/scripts/dev-setup.sh)),
 then compiles the stylesheet:
 
 ```bash
@@ -27,7 +27,7 @@ tailwindcss -i ./assets/css/input.css -o ./static/css/tailwind.min.css --minify
 ```
 
 The source stylesheet is
-[`assets/css/input.css`](https://github.com/PioneersHub/pyconde-talks/blob/main/assets/css/input.css).
+[`assets/css/input.css`](https://github.com/PioneersHub/conference-portal/blob/main/assets/css/input.css).
 It uses Tailwind v4's CSS-first configuration:
 
 - `@source` directives tell Tailwind to scan `templates/**.html` and `static/js/**.js` for the
@@ -46,13 +46,13 @@ The compiled output is served as a regular static file, linked from `base.html`.
 ## HTMX
 
 [HTMX](https://htmx.org/) drives every dynamic interaction. The script is vendored under
-[`static/js/htmx.min.js`](https://github.com/PioneersHub/pyconde-talks/blob/main/static/js/htmx.min.js)
+[`static/js/htmx.min.js`](https://github.com/PioneersHub/conference-portal/blob/main/static/js/htmx.min.js)
 and loaded in `base.html`, alongside `idiomorph-ext.min.js` for morph-style swaps. The `django_htmx`
 app and its middleware are installed so views can detect HTMX requests.
 
 The shared rule on the server side is simple: a request is from HTMX when it carries the
 `HX-Request: true` header. The helper `is_htmx_request()` in
-[`talks/utils.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/utils.py)
+[`talks/utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/utils.py)
 encapsulates that check, and views branch on it to return either a full page or just the fragment
 that changed.
 
@@ -95,7 +95,7 @@ first and grow into the desktop layout, with `md` (768px) as the line between "p
 "everything else".
 
 **Two navigation bars, one markup.** Below `md` the primary navigation is a fixed bottom tab bar
-([`partials/bottom_nav.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/partials/bottom_nav.html));
+([`partials/bottom_nav.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/partials/bottom_nav.html));
 from `md` up it is the header links. Both are always rendered and `.bottom-nav`/`md:hidden` decide
 which one shows, so there is no user-agent sniffing and no JavaScript involved. The tab list itself
 comes from `nav_tags.py`, since it depends on the visitor: Talks and Schedule are dropped for a
@@ -133,7 +133,7 @@ viewport meta sets `viewport-fit=cover` so `env(safe-area-inset-bottom)` reports
 ## Template layout
 
 Templates live under
-[`templates/`](https://github.com/PioneersHub/pyconde-talks/tree/main/templates), loaded with
+[`templates/`](https://github.com/PioneersHub/conference-portal/tree/main/templates), loaded with
 Django's cached loader. The structure:
 
 - `base.html` - the shell every page extends: the `<head>`, the top navigation, the content block,
@@ -151,9 +151,9 @@ small and self-contained so a view can render exactly one of them in response to
 
 Icons are inlined from `.svg` files rather than referenced with `<img src>`, which lets them inherit
 color and size from Tailwind classes. The files live in the top-level
-[`svg/`](https://github.com/PioneersHub/pyconde-talks/tree/main/svg) directory, and the `svg`
+[`svg/`](https://github.com/PioneersHub/conference-portal/tree/main/svg) directory, and the `svg`
 template tag in
-[`talks/templatetags/svg_tags.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/templatetags/svg_tags.py)
+[`talks/templatetags/svg_tags.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/templatetags/svg_tags.py)
 reads and injects them:
 
 ```django
@@ -170,7 +170,7 @@ same way, using the event's `logo_svg_name`.
 
 Dark mode is class-based: the `dark` class on `<html>` flips every `dark:` Tailwind variant. The
 toggle logic is inline in
-[`base.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/base.html):
+[`base.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/base.html):
 
 - A small script in `<head>` runs before first paint, reading the saved preference from
     `localStorage` (or the OS `prefers-color-scheme`) and adding the `dark` class immediately. This
@@ -186,7 +186,7 @@ inputs).
 ## Template tags
 
 The custom tags and filters live in
-[`talks/templatetags/`](https://github.com/PioneersHub/pyconde-talks/tree/main/talks/templatetags):
+[`talks/templatetags/`](https://github.com/PioneersHub/conference-portal/tree/main/talks/templatetags):
 
 | Module             | Provides                                                                                   |
 | ------------------ | ------------------------------------------------------------------------------------------ |

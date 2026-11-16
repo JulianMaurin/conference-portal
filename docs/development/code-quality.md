@@ -26,7 +26,7 @@ commands above are useful when you want to fix one category quickly without wait
 
 [Ruff](https://docs.astral.sh/ruff/) is both the linter and the formatter. Configuration is in
 `[tool.ruff]` in
-[pyproject.toml](https://github.com/PioneersHub/pyconde-talks/blob/main/pyproject.toml):
+[pyproject.toml](https://github.com/PioneersHub/conference-portal/blob/main/pyproject.toml):
 
 - 100-column line length, 4-space indent, target Python 3.14.
 - The lint rule set is `select = ["ALL"]`: every Ruff rule is on, with a short, documented ignore
@@ -68,7 +68,7 @@ rather than reaching for `# type: ignore`.
 ## Other hooks
 
 The full set lives in
-[.pre-commit-config.yaml](https://github.com/PioneersHub/pyconde-talks/blob/main/.pre-commit-config.yaml).
+[.pre-commit-config.yaml](https://github.com/PioneersHub/conference-portal/blob/main/.pre-commit-config.yaml).
 Beyond Ruff and Zuban it runs:
 
 - **djLint** - lints and reformats Django templates. Profile `django`, 100-column width, 2-space
@@ -101,7 +101,7 @@ Beyond Ruff and Zuban it runs:
 
 Code quality is also tracked on [SonarCloud](https://sonarcloud.io/). The scanner configuration is
 in
-[sonar-project.properties](https://github.com/PioneersHub/pyconde-talks/blob/main/sonar-project.properties):
+[sonar-project.properties](https://github.com/PioneersHub/conference-portal/blob/main/sonar-project.properties):
 the organization, project key, host URL, and token come from environment variables, and the file
 declares which paths are sources versus tests, what to exclude, and where to read the coverage,
 Ruff, and bandit reports from (`reports/coverage.xml`, `reports/ruff_report.json`,

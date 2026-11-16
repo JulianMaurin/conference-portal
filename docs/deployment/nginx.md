@@ -7,7 +7,7 @@ icon: lucide/globe
 Nginx sits in front of the Daphne container. It terminates TLS, serves the static and media files
 straight from disk, blocks obvious scanner traffic before it ever reaches Django, and proxies
 everything else to Daphne. The example virtual host lives at
-[`nginx/talks.example.com`](https://github.com/PioneersHub/pyconde-talks/blob/main/nginx/talks.example.com).
+[`nginx/talks.example.com`](https://github.com/PioneersHub/conference-portal/blob/main/nginx/talks.example.com).
 Copy it per site and substitute the domain.
 
 ## What the config does

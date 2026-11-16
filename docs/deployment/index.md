@@ -5,24 +5,24 @@ icon: lucide/server
 # Production deployment
 
 Everything needed to run the site in production lives in the
-[`docker/`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker) directory: a multi-stage
-Dockerfile, a Buildx Bake definition, a Compose file for the app and its PostgreSQL database, and
-the supporting shell scripts. Nginx terminates TLS in front of the container and serves static and
-media files directly from disk.
+[`docker/`](https://github.com/PioneersHub/conference-portal/blob/main/docker) directory: a
+multi-stage Dockerfile, a Buildx Bake definition, a Compose file for the app and its PostgreSQL
+database, and the supporting shell scripts. Nginx terminates TLS in front of the container and
+serves static and media files directly from disk.
 
 ## The docker/ directory
 
-| File                                                                                                             | Purpose                                                                         |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`Dockerfile`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/Dockerfile)                         | Multi-stage build: builder, static-files export, hardened runtime               |
-| [`docker-bake.hcl`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/docker-bake.hcl)               | Buildx Bake definition for the `django` and `staticfiles-export` targets        |
-| [`compose.yaml`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/compose.yaml)                     | Production Compose file: PostgreSQL 18 + the Django app                         |
-| [`compose.local.yaml`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/compose.local.yaml)         | Local override: serve static files from Django, mount `.local/` dirs            |
-| [`docker-entrypoint.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/docker-entrypoint.sh)     | Container entrypoint: run migrations (with retry), then start Daphne            |
-| [`ensure_permissions.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/ensure_permissions.sh)   | Host-side script that sets ownership of the media, log, and static dirs         |
-| [`backup_db.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/backup_db.sh)                     | Timestamped `pg_dump` of the running database (see [Operations](operations.md)) |
-| [`deploy/deploy-event.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/deploy/deploy-event.sh) | Server-side forced-command deploy script (see [CI/CD](ci-cd.md))                |
-| `.env`                                                                                                           | Compose environment file (runtime configuration, see below)                     |
+| File                                                                                                                 | Purpose                                                                         |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [`Dockerfile`](https://github.com/PioneersHub/conference-portal/blob/main/docker/Dockerfile)                         | Multi-stage build: builder, static-files export, hardened runtime               |
+| [`docker-bake.hcl`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-bake.hcl)               | Buildx Bake definition for the `django` and `staticfiles-export` targets        |
+| [`compose.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.yaml)                     | Production Compose file: PostgreSQL 18 + the Django app                         |
+| [`compose.local.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.local.yaml)         | Local override: serve static files from Django, mount `.local/` dirs            |
+| [`docker-entrypoint.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-entrypoint.sh)     | Container entrypoint: run migrations (with retry), then start Daphne            |
+| [`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)   | Host-side script that sets ownership of the media, log, and static dirs         |
+| [`backup_db.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/backup_db.sh)                     | Timestamped `pg_dump` of the running database (see [Operations](operations.md)) |
+| [`deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh) | Server-side forced-command deploy script (see [CI/CD](ci-cd.md))                |
+| `.env`                                                                                                               | Compose environment file (runtime configuration, see below)                     |
 
 ## Build targets
 
@@ -108,7 +108,7 @@ docker compose up -d
 ## ensure_permissions.sh
 
 The app container and nginx need different access to the same host directories.
-[`ensure_permissions.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/ensure_permissions.sh)
+[`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)
 (run as root on the host) sets that up in one shot:
 
 | Directory    | Default path                            | Owner                       | Access                                                 |
@@ -138,8 +138,8 @@ with `ManifestStaticFilesStorage`, every page would 500 with "Missing staticfile
 
     `django-vars.env` (local development) and `docker/.env` (Docker Compose) document the same
     variables. When you add, rename, or remove a variable in one, update the other in the same commit.
-    See [django-vars.env](https://github.com/PioneersHub/pyconde-talks/blob/main/django-vars.env) for
-    the full annotated reference.
+    See [django-vars.env](https://github.com/PioneersHub/conference-portal/blob/main/django-vars.env)
+    for the full annotated reference.
 
 Each deployment target keeps its own `.env` on its own server; the image itself is event-agnostic.
 Nothing site-specific is baked in at build time.

@@ -1,7 +1,7 @@
 [project]
-name = "pyconde-talks"
+name = "conference-portal"
 version = "0.1.0"
-description = "Website for conference talks"
+description = "Conference portal for talks, schedules, Q&A, and volunteer staffing"
 readme = "README.md"
 requires-python = ">=3.14,<4"
 authors = [{ name = "Julio Batista Silva", email = "python@juliobs.com" }]
@@ -96,11 +96,11 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/PioneersHub/pyconde-talks"
-Documentation = "https://pioneershub.github.io/pyconde-talks/"
-Repository = "https://github.com/PioneersHub/pyconde-talks"
-CI = "https://github.com/PioneersHub/pyconde-talks/actions"
-Issues = "https://github.com/PioneersHub/pyconde-talks/issues"
+Homepage = "https://github.com/PioneersHub/conference-portal"
+Documentation = "https://pioneershub.github.io/conference-portal/"
+Repository = "https://github.com/PioneersHub/conference-portal"
+CI = "https://github.com/PioneersHub/conference-portal/actions"
+Issues = "https://github.com/PioneersHub/conference-portal/issues"
 
 [tool.uv]
 exclude-newer = "1 day"

@@ -39,7 +39,7 @@ ALLOWED_TARGETS=("talks.pycon.de" "videos.pydata-berlin.org")
 # on the server, so it stays off until that is set up; turn it on here, per server. See
 # docs/deployment/ci-cd.md. The environment variable is a convenience for a manual run.
 VERIFY_ATTESTATION="${VERIFY_ATTESTATION:-false}"
-ATTESTATION_REPO="PioneersHub/pyconde-talks"
+ATTESTATION_REPO="PioneersHub/conference-portal"
 ATTESTATION_WORKFLOW="${ATTESTATION_REPO}/.github/workflows/deploy.yml"
 # ---------------------------------------------------------------------------------------
 

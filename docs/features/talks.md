@@ -20,7 +20,7 @@ every talk; everyone else sees only talks whose event they belong to
 could slip past the filter.
 
 See
-[`TalkQuerySet.accessible_to`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models.py).
+[`TalkQuerySet.accessible_to`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py).
 
 ## Talk list and dashboard
 
@@ -28,9 +28,10 @@ The talk list (`TalkListView`, served at `/`) is the default landing page after 
 single, scrollable column of talk cards sorted by start time. Each card shows the title, speakers, a
 timing badge, date and room, presentation type and track, and a row of action buttons.
 
-Source: [`talks/views.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views.py),
+Source:
+[`talks/views.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views.py),
 template
-[`templates/talks/talk_list.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/talks/talk_list.html).
+[`templates/talks/talk_list.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/talk_list.html).
 
 ### Timing badges
 
@@ -142,7 +143,7 @@ events, with Today/Tomorrow badges. It is cached for 30 seconds and varies on th
 ## Talk detail page
 
 The detail page (`TalkDetailView`, at `/<id>/`) shows everything about one talk. The template is
-[`templates/talks/talk_detail.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/talks/talk_detail.html).
+[`templates/talks/talk_detail.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/talk_detail.html).
 
 It includes:
 
@@ -182,9 +183,9 @@ Any attendee can bookmark a talk. Saved talks are stored in the `SavedTalk` mode
 between a user and a talk with a unique `(user, talk)` constraint so a talk can only be saved once.
 
 Source:
-[`talks/views_saved.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views_saved.py),
+[`talks/views_saved.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_saved.py),
 model
-[`talks/models_rating.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models_rating.py).
+[`talks/models_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_rating.py).
 
 The `toggle_save_talk` endpoint flips the bookmark: if the talk is already saved it is removed,
 otherwise it is created. It accepts only POST. The bookmark icon appears on the detail page, every

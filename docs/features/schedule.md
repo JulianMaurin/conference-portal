@@ -10,11 +10,11 @@ sit side by side, so an attendee can see at a glance what is on at any moment an
 one click.
 
 Source:
-[`talks/views_schedule.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views_schedule.py),
+[`talks/views_schedule.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_schedule.py),
 grid helpers
-[`talks/grid_utils.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/grid_utils.py),
+[`talks/grid_utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/grid_utils.py),
 template
-[`templates/talks/schedule.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/talks/schedule.html).
+[`templates/talks/schedule.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/schedule.html).
 The view is served at `/schedule/` and, like the talk list, requires login and scopes everything to
 the user's accessible events.
 

@@ -1,10 +1,10 @@
-# German translation for pyconde-talks.
+# German translation for conference-portal.
 # Copyright (C) 2025-2026 Julio Batista Silva
-# This file is distributed under the same license as the pyconde-talks package.
+# This file is distributed under the same license as the conference-portal package.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: pyconde-talks\n"
+"Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-16 03:02+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"

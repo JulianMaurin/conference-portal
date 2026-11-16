@@ -4,9 +4,9 @@ icon: lucide/history
 
 # The story
 
-The Conference Talks Website grew out of a real problem at [PyCon DE 2025](https://pycon.de/): how
-to give remote attendees a good way to watch the talks. This is the story of how it came to be,
-written by its main author and maintainer, Julio Batista Silva.
+The Conference Portal grew out of a real problem at [PyCon DE 2025](https://pycon.de/): how to give
+remote attendees a good way to watch the talks. This is the story of how it came to be, written by
+its main author and maintainer, Julio Batista Silva.
 
 ## Timeline at a glance
 
@@ -16,6 +16,7 @@ written by its main author and maintainer, Julio Batista Silva.
 | April 2025     | First launch at PyCon DE 2025: streaming with access control                    |
 | September 2025 | PyData Berlin 2025: live [Q&A](features/questions.md) added                     |
 | 2026           | PyCon DE 2026: heavy refactor, visuals, and talk [ratings](features/ratings.md) |
+| November 2026  | Renamed from `pyconde-talks` to `conference-portal`, as more events use it      |
 | Ongoing        | Documentation, security, CI/CD, backups, and a growing group of contributors    |
 
 ## The problem: streaming for remote attendees
@@ -140,7 +141,7 @@ organizers, it does not require creating yet another account somewhere else, and
 recurring cost. That is money better spent elsewhere, for example on the Financial Aid program.
 
 The project stands on the work of
-[everyone who has contributed](https://github.com/PioneersHub/pyconde-talks/graphs/contributors).
+[everyone who has contributed](https://github.com/PioneersHub/conference-portal/graphs/contributors).
 
 ## Get involved
 
@@ -153,4 +154,4 @@ The app was built from the start to serve [more than one event](architecture/ind
 installation, which is how it already runs both PyCon DE and PyData Berlin. If you organize a
 conference and think it could help your attendees, I am happy to help you adapt it for your event.
 Just get in touch: the easiest way is to open an issue on the
-[project repository](https://github.com/PioneersHub/pyconde-talks/issues).
+[project repository](https://github.com/PioneersHub/conference-portal/issues).

@@ -131,8 +131,8 @@ search output.
 ## Further reading
 
 The `docs/` tree is a [Zensical](https://zensical.org/) site, published to GitHub Pages at
-<https://pioneershub.github.io/pyconde-talks/> by `.github/workflows/docs.yml`. Load these sources
-only when relevant; they are not auto-imported.
+<https://pioneershub.github.io/conference-portal/> by `.github/workflows/docs.yml`. Load these
+sources only when relevant; they are not auto-imported.
 
 - Day-to-day commands, setup, CI: [docs/development/index.md](docs/development/index.md)
 - CI/CD pipeline, GHCR images, server deploy: [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md)

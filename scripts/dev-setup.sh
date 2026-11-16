@@ -21,7 +21,7 @@ SKIP_STEPS="${SKIP_STEPS:-}"
 # restoring again.
 RESTORE_BACKUP="${RESTORE_BACKUP:-}"
 DEV_POSTGRES="${DEV_POSTGRES:-false}"
-DEV_DB_CONTAINER="${DEV_DB_CONTAINER:-pyconde-talks-dev-db}"
+DEV_DB_CONTAINER="${DEV_DB_CONTAINER:-conference-portal-dev-db}"
 # Not 5432, so a Postgres already running on the laptop does not get in the way.
 DEV_DB_PORT="${DEV_DB_PORT:-5433}"
 # Same major version as production. The dump starts with \restrict, which only psql 18 knows.

@@ -2,7 +2,7 @@
 icon: lucide/home
 ---
 
-# Conference Talks Website
+# Conference Portal
 
 A [Django](https://www.djangoproject.com/) 6 application that publishes talks, schedules, and live
 Q&A for conference events such as [PyCon DE](https://pycon.de/) and

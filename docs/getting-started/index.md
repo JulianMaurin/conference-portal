@@ -35,7 +35,7 @@ SQLite and runs everything on the host.
 ## Path 1: Dev Container (VS Code or Codespaces)
 
 The repository ships a [Dev Container](https://containers.dev/) definition in
-[`.devcontainer/devcontainer.json`](https://github.com/PioneersHub/pyconde-talks/blob/main/.devcontainer/devcontainer.json).
+[`.devcontainer/devcontainer.json`](https://github.com/PioneersHub/conference-portal/blob/main/.devcontainer/devcontainer.json).
 It is based on the `mcr.microsoft.com/devcontainers/python:3.14-bookworm` image and runs the setup
 script automatically once the container is created:
 
@@ -82,7 +82,7 @@ without any API tokens.
 
 ### What the script does
 
-[`scripts/dev-setup.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/scripts/dev-setup.sh)
+[`scripts/dev-setup.sh`](https://github.com/PioneersHub/conference-portal/blob/main/scripts/dev-setup.sh)
 runs these stages in order:
 
 1. **Dependencies.** Install `uv` if missing, create the `.venv`, run

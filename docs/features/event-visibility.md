@@ -13,8 +13,8 @@ started.
 no code change.
 
 Source:
-[`events/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/events/models.py),
-[`talks/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models.py).
+[`events/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/events/models.py),
+[`talks/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py).
 
 ## The three visibility states
 
@@ -144,7 +144,7 @@ hold a question for review rather than rejecting it, so a false positive costs t
 rather than their question.
 
 - **Link heuristics**
-    ([`talks/spam.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/spam.py)).
+    ([`talks/spam.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/spam.py)).
     Deliberately conservative: a single link never flags, because "how does this compare to
     `https://scikit-learn.org`?" is an ordinary question and a rule that fires on it would fill the
     queue with noise until moderators stopped reading it. Two or more links, a shortener, a
@@ -165,7 +165,7 @@ rather than their question.
     English blog comments when half the input here is German.
 
 - **Rate limiting**
-    ([`utils/ratelimit.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/utils/ratelimit.py)).
+    ([`utils/ratelimit.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/ratelimit.py)).
     Five questions per talk per ten minutes and twenty per hour overall, per account and never per
     IP. Moderators are exempt. The allowance is claimed with an atomic increment before the content
     is validated, so a burst of concurrent posts cannot all pass a check none of them had counted
@@ -173,7 +173,7 @@ rather than their question.
     cost the author part of their quota.
 
 - **Turnstile**
-    ([`utils/turnstile.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/utils/turnstile.py)).
+    ([`utils/turnstile.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/turnstile.py)).
     Optional. With either key unset it is skipped entirely, so dev and CI need no configuration.
     It fails open when Cloudflare is unreachable: losing the captcha for a few minutes beats
     attendees being unable to ask anything during someone else's outage.

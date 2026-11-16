@@ -29,8 +29,8 @@ uv run pytest talks/tests/test_models.py::test_talk_str   # one test
 ## Configured defaults
 
 These options come from `[tool.pytest.ini_options]` in
-[pyproject.toml](https://github.com/PioneersHub/pyconde-talks/blob/main/pyproject.toml) and apply to
-every run:
+[pyproject.toml](https://github.com/PioneersHub/conference-portal/blob/main/pyproject.toml) and
+apply to every run:
 
 | Option                                  | Why it is set                                                       |
 | --------------------------------------- | ------------------------------------------------------------------- |
@@ -92,8 +92,8 @@ described above.
 ## Test dependencies
 
 The `test` dependency group in
-[pyproject.toml](https://github.com/PioneersHub/pyconde-talks/blob/main/pyproject.toml) pulls in the
-plugins the suite relies on:
+[pyproject.toml](https://github.com/PioneersHub/conference-portal/blob/main/pyproject.toml) pulls in
+the plugins the suite relies on:
 
 - `pytest-django` - Django fixtures (`db`, `client`, `settings`) and test-database management
 - `pytest-cov` - coverage integration

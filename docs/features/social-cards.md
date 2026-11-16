@@ -10,9 +10,9 @@ as the talk's image on the list, schedule, and detail pages, and as the preview 
 shared.
 
 Source:
-[`talks/management/commands/_pretalx/images.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/_pretalx/images.py)
+[`talks/management/commands/_pretalx/images.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx/images.py)
 (rendering) and
-[`talks/management/commands/_pretalx/avatars.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/_pretalx/avatars.py)
+[`talks/management/commands/_pretalx/avatars.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx/avatars.py)
 (avatar download and cache). Cards are produced as part of the Pretalx sync; see
 [Pretalx sync](../reference/pretalx-sync.md).
 
@@ -68,7 +68,7 @@ font or set `TALK_CARD_FONT`.
 
 For local development the setup script downloads Noto Sans automatically. When `DOWNLOAD_FONT` is
 `true` (the default),
-[`scripts/dev-setup.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/scripts/dev-setup.sh)
+[`scripts/dev-setup.sh`](https://github.com/PioneersHub/conference-portal/blob/main/scripts/dev-setup.sh)
 fetches the variable Noto Sans TTF into `assets/fonts/NotoSans.ttf`. Noto Sans is chosen for its
 broad script and emoji coverage, so speaker names and titles in many languages render without
 missing glyphs.

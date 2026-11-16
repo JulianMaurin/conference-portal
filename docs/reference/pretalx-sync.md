@@ -6,7 +6,7 @@ icon: lucide/refresh-cw
 
 How the project imports talks from Pretalx, when it touches the live data, and how admins review
 changes before they go live. The implementation lives under
-[`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/_pretalx);
+[`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx);
 this page is the operator's manual. For the bare flag reference of the command itself, see
 [Management commands](management-commands.md#import_pretalx_talks).
 
@@ -212,7 +212,7 @@ holds a long-running connection open.
     Sample crontab entry (every 10 minutes):
 
     ```cron
-    */10 * * * * cd /srv/pyconde-talks && /srv/pyconde-talks/.venv/bin/python manage.py \
+    */10 * * * * cd /srv/conference-portal && /srv/conference-portal/.venv/bin/python manage.py \
         import_pretalx_talks --detect-only --event-slug=pyconde-pydata-2026 >> logs/detect.log 2>&1
     ```
 
@@ -235,7 +235,7 @@ detect job populates the audit table; the apply job is the source of truth for t
 ## Configuration reference
 
 Settings the sync feature reads (also in
-[`django-vars.env`](https://github.com/PioneersHub/pyconde-talks/blob/main/django-vars.env)):
+[`django-vars.env`](https://github.com/PioneersHub/conference-portal/blob/main/django-vars.env)):
 
 - `PRETALX_API_TOKEN` - API token for the Pretalx instance. Required.
 - `DEFAULT_EVENT` - event slug used by the admin "Check Pretalx now" button and as the fallback when
@@ -250,7 +250,7 @@ Settings the sync feature reads (also in
 ## Architecture pointers
 
 The importer is split into small modules under
-[`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/_pretalx):
+[`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx):
 
 | Module              | Responsibility                                                   |
 | ------------------- | ---------------------------------------------------------------- |
@@ -271,6 +271,6 @@ The importer is split into small modules under
 | `validation.py`     | Input validation helpers for fetched submission data             |
 
 The admin glue is in
-[`talks/admin_pretalx.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/admin_pretalx.py)
+[`talks/admin_pretalx.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/admin_pretalx.py)
 (bulk actions, "Check Pretalx now" view) and the change-list template at
-[`templates/admin/talks/pendingpretalxchange/change_list.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/admin/talks/pendingpretalxchange/change_list.html).
+[`templates/admin/talks/pendingpretalxchange/change_list.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/admin/talks/pendingpretalxchange/change_list.html).

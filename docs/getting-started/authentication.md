@@ -11,10 +11,10 @@ The app has three ways to sign in, built on [django-allauth] and a custom user m
 - **A password** for superusers (admins), used for the Django admin site.
 
 The custom user model
-([`users/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/models.py)) uses
-the email address as the username. Regular and staff accounts are created with an unusable password,
-so the only way they can authenticate is the email-code flow (or Discord). Only superusers have a
-usable password, enforced in `CustomUser.save()`.
+([`users/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/models.py))
+uses the email address as the username. Regular and staff accounts are created with an unusable
+password, so the only way they can authenticate is the email-code flow (or Discord). Only superusers
+have a usable password, enforced in `CustomUser.save()`.
 
 ## Passwordless email login
 
@@ -51,9 +51,9 @@ sequenceDiagram
 ### Authorization before a code is sent
 
 A code is only sent to an authorized email. The custom login view
-([`CustomRequestLoginCodeView`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/views.py))
+([`CustomRequestLoginCodeView`](https://github.com/PioneersHub/conference-portal/blob/main/users/views.py))
 and the account adapter
-([`AccountAdapter.is_email_authorized`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/adapters.py))
+([`AccountAdapter.is_email_authorized`](https://github.com/PioneersHub/conference-portal/blob/main/users/adapters.py))
 apply this order:
 
 1. **Whitelist or superuser.** Emails in `AUTHORIZED_EMAILS_WHITELIST`, and any existing superuser,
@@ -94,7 +94,7 @@ The rate limits keep both a per-IP and a per-account bucket, which is why
 
 Discord is an optional second way to log in, intended for attendees and volunteers who are members
 of the conference Discord server. It is handled by the social adapter
-([`users/adapters_social.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/adapters_social.py))
+([`users/adapters_social.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/adapters_social.py))
 and requires the `DISCORD_*` settings.
 
 ### Guild membership and role mapping
@@ -136,12 +136,12 @@ Failed Discord logins redirect back to the login page with an error query parame
 ### Disconnecting Discord safely
 
 Because regular accounts are passwordless, a custom disconnect form
-([`PasswordlessDisconnectForm`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/forms.py))
+([`PasswordlessDisconnectForm`](https://github.com/PioneersHub/conference-portal/blob/main/users/forms.py))
 guards against locking a user out. Removing the last Discord connection is only allowed when the
 user has a verified email that is also recognized by the validation API (that is, tied to a real
 ticket). A Discord-only user can add and verify a ticket email first, through the connections page
 and the add-email flow in
-[`users/views_connections.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/views_connections.py).
+[`users/views_connections.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/views_connections.py).
 
 ## Admin login with a password
 
@@ -188,7 +188,7 @@ covers every event.
 ## Display names and privacy
 
 Each user has an optional `display_name` shown publicly when asking questions. It is validated
-([`users/validators.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/users/validators.py))
+([`users/validators.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/validators.py))
 to require at least two visible characters, reject invisible Unicode (zero-width spaces and
 similar), and require at least one letter or digit. When the display name is blank, the app falls
 back to the full name, then to a masked email, then to "Anonymous".
@@ -199,7 +199,7 @@ Attendee emails are personal data, so the project avoids writing them in the cle
 
 - **Hashed in logs.** When `LOG_EMAIL_HASH=True` (the default), authentication and account events
     log a SHA-256 hash of the email via `hash_email()` in
-    [`utils/email_utils.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/utils/email_utils.py),
+    [`utils/email_utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/email_utils.py),
     not the address itself. Auth events go to a dedicated rotating `auth.log`.
 - **Masked in public output.** Where an email might be shown to other users (for example a Q&A
     author line falling back to the email), `obfuscate_email()` masks it, turning

@@ -9,11 +9,11 @@ written comment. Stars give organizers a quick signal of how a talk landed; comm
 feedback that only organizers ever read.
 
 Source:
-[`talks/views_rating.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views_rating.py),
+[`talks/views_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_rating.py),
 model
-[`talks/models_rating.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models_rating.py),
+[`talks/models_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_rating.py),
 admin
-[`talks/admin_rating.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/admin_rating.py).
+[`talks/admin_rating.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/admin_rating.py).
 
 ## The rating model
 
@@ -31,7 +31,7 @@ marks it as visible only to admins, and the application enforces that boundary (
 ## Rating a talk
 
 The star widget lives on the talk detail page
-([`templates/talks/partials/rating_widget.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/talks/partials/rating_widget.html)).
+([`templates/talks/partials/rating_widget.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/partials/rating_widget.html)).
 The flow:
 
 1. The attendee clicks a star. The widget posts the score to `rate_talk`.

@@ -14,9 +14,9 @@ Volunteers say when they are free and where and what they would like. On the gri
 spots and rank single talks and shifts. Administrators decide who goes where, helped by an automatic
 allocation that turns those answers into a plan.
 
-Source: the [`staffing/`](https://github.com/PioneersHub/pyconde-talks/tree/main/staffing) app, with
-templates in
-[`templates/staffing/`](https://github.com/PioneersHub/pyconde-talks/tree/main/templates/staffing).
+Source: the [`staffing/`](https://github.com/PioneersHub/conference-portal/tree/main/staffing) app,
+with templates in
+[`templates/staffing/`](https://github.com/PioneersHub/conference-portal/tree/main/templates/staffing).
 
 ## Who can do what
 
@@ -358,10 +358,10 @@ window from `STAFFING_TAKE_WINDOW_MINUTES`.
 ## How the allocation works
 
 The rules live in
-[`staffing/solver.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/staffing/solver.py).
+[`staffing/solver.py`](https://github.com/PioneersHub/conference-portal/blob/main/staffing/solver.py).
 That module takes plain values and returns plain values. It does not use the database, so each rule
 has a test on a problem built by hand.
-[`staffing/allocation.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/staffing/allocation.py)
+[`staffing/allocation.py`](https://github.com/PioneersHub/conference-portal/blob/main/staffing/allocation.py)
 reads an event into such a problem, stores the result, and applies it.
 
 The solver is CP-SAT from [OR-Tools](https://developers.google.com/optimization), a solver for

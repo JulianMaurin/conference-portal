@@ -10,7 +10,7 @@ cron, and rollback. For the build and the one-time server setup, see
 
 ## Database backups
 
-[`docker/backup_db.sh`](https://github.com/PioneersHub/pyconde-talks/blob/main/docker/backup_db.sh)
+[`docker/backup_db.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/backup_db.sh)
 dumps the PostgreSQL database to a timestamped `.sql` file. It runs `pg_dump` inside the running
 Postgres container and writes one plain-SQL dump per run:
 
@@ -103,7 +103,7 @@ touching live data. Running it on a schedule keeps the admin's "pending changes"
 typical crontab entry runs every 10 minutes:
 
 ```cron
-*/10 * * * * cd /srv/pyconde-talks && /srv/pyconde-talks/.venv/bin/python manage.py \
+*/10 * * * * cd /srv/conference-portal && /srv/conference-portal/.venv/bin/python manage.py \
     import_pretalx_talks --detect-only --event-slug=pyconde-pydata-2026 >> logs/detect.log 2>&1
 ```
 

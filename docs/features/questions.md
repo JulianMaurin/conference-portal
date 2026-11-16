@@ -10,12 +10,12 @@ built to survive a busy room: voting is a safe toggle, the list auto-refreshes, 
 bounded so a single attendee cannot flood it.
 
 Source:
-[`talks/views_qa.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views_qa.py),
+[`talks/views_qa.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_qa.py),
 models
-[`talks/models_qa.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/models_qa.py),
+[`talks/models_qa.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_qa.py),
 admin
-[`talks/admin_qa.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/admin_qa.py). The
-page is at `/<talk-id>/questions/` and is also reachable by Pretalx code via a redirect view.
+[`talks/admin_qa.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/admin_qa.py).
+The page is at `/<talk-id>/questions/` and is also reachable by Pretalx code via a redirect view.
 
 ## The data model
 

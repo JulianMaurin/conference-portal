@@ -16,7 +16,7 @@ the fields the importer actually uses are modeled and there is no heavyweight de
 sync.
 
 The client lives at
-[`talks/management/commands/_pretalx/client.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/_pretalx/client.py)
+[`talks/management/commands/_pretalx/client.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx/client.py)
 and is built on `httpx2` and `pydantic`:
 
 - `PretalxClient` implements only the two calls the importer needs: `submissions()` (paginated,
@@ -72,7 +72,7 @@ both environments.
 Talks carry a `video_link`. Two providers are supported, identified by URL.
 
 **Vimeo** recordings are imported by the `update_video_links` command
-([source](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/update_video_links.py)).
+([source](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/update_video_links.py)).
 It calls the Vimeo API (`https://api.vimeo.com/me/projects/{project_id}/videos`) with a bearer
 token, paginates through each configured project folder, and reads each video's `name` and
 `player_embed_url`. The command expects the video name to start with the Pretalx code, in the form
@@ -86,7 +86,7 @@ Pass `--dry-run` to preview without writing.
 The `video_provider` property normalizes both `youtube.com` and `youtu.be` links to the single name
 "Youtube" for templates. There is no YouTube API client: links are set in bulk by the
 `update_youtube_links` command
-([source](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/update_youtube_links.py)),
+([source](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/update_youtube_links.py)),
 which reads a local JSON file mapping Pretalx codes to video IDs and builds the URL itself.
 
 **Either provider** may be stored in whatever URL form it arrived in. `get_video_link()` converts to
@@ -98,7 +98,7 @@ both providers refuse to have their watch pages framed. See
 
 Per-room live stream embed URLs are maintained in a Google Sheet and imported by the
 `import_livestream_urls` command
-([source](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands/import_livestream_urls.py)).
+([source](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/import_livestream_urls.py)).
 It downloads the sheet as XLSX
 (`https://docs.google.com/spreadsheet/ccc?key={sheet_id}&output=xlsx`), reads it with `pandas`,
 keeps only Vimeo rows that have an embed link and a valid start/end time, and replaces the existing
@@ -127,7 +127,7 @@ Discord-only users add an email address.
 The unauthenticated endpoint `/ht/` reports liveness, backed by
 [django-health-check](https://github.com/revsys/django-health-check) (`health_check` in
 `INSTALLED_APPS`). It is wired up in
-[`event_talks/urls.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/event_talks/urls.py)
+[`event_talks/urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/urls.py)
 and every Docker and deploy liveness probe hits it, so it stays cheap and self-contained. The
 configured checks are cache, database, storage, and (via `psutil`) disk and memory.
 

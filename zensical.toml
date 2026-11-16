@@ -4,17 +4,17 @@
 # .github/workflows/docs.yml builds and publishes the site to GitHub Pages on pushes to main.
 
 [project]
-site_name = "Conference Talks Website"
+site_name = "Conference Portal"
 site_description = """
 Django application to publish talks, schedules, and live Q&A for conference events \
 such as PyCon DE and PyData Berlin.\
 """
 site_author = "Julio Batista Silva"
-site_url = "https://pioneershub.github.io/pyconde-talks/"
+site_url = "https://pioneershub.github.io/conference-portal/"
 
 # Adds the repository link in the page header and powers the edit/view page buttons.
-repo_url = "https://github.com/PioneersHub/pyconde-talks"
-repo_name = "PioneersHub/pyconde-talks"
+repo_url = "https://github.com/PioneersHub/conference-portal"
+repo_name = "PioneersHub/conference-portal"
 edit_uri = "edit/main/docs/"
 
 copyright = """
@@ -122,7 +122,7 @@ toggle.name = "Switch to light mode"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
-link = "https://github.com/PioneersHub/pyconde-talks"
+link = "https://github.com/PioneersHub/conference-portal"
 
 # Markdown extensions (the Zensical defaults: admonitions, footnotes, content tabs,
 # syntax highlighting, task lists, Mermaid diagrams via superfences, ...).
