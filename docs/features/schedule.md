@@ -36,7 +36,7 @@ active day is highlighted.
 ## How the grid is built
 
 The grid is plain CSS Grid driven by named row lines. The layout work happens in `grid_utils.py` and
-is shared with the [session chair grid](#session-chair-grid).
+is shared with the [staffing grid](#staffing-grid).
 
 ### Rows from time boundaries
 
@@ -107,32 +107,8 @@ content they have filtered out.
 The event dropdown is always visible and reloads the page with a new `event` scope; an empty
 selection falls back to the default event.
 
-## Session chair grid
+## Staffing grid
 
-Moderators have a parallel grid at `/chairs/` that reuses the exact same CSS Grid layout but adds
-session-chair assignment. This view is moderator-only; see
-[Questions and answers](questions.md#moderation) for who counts as a moderator. A user who is staff
-for particular events sees only the talks of those events on this grid, and can chair only those.
-
-Source:
-[`talks/views_chair.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views_chair.py),
-template
-[`templates/talks/chair_grid.html`](https://github.com/PioneersHub/pyconde-talks/blob/main/templates/talks/chair_grid.html).
-
-What it adds on top of the schedule grid:
-
-- **Volunteer or step down**: a moderator can claim an unassigned talk as session chair, or release
-    one they already chair. A superuser (admin) can assign any moderator of the talk's event to the
-    talk, or clear it.
-- **Block highlighting**: adjacent talks in the same room with only a short gap between them are
-    tagged with a shared block id. Hovering any talk in a block highlights the whole stretch, and
-    the blocks you chair stay highlighted, so back-to-back sessions read as one assignment.
-- **Conflict checks**: the same person cannot chair two overlapping sessions. An attempt that would
-    overlap is rejected with a message naming the conflicting talks.
-- **Tight-transition warnings**: claiming a talk that starts soon after another you chair in a
-    different room succeeds, but warns that there will be under `CHAIR_ROOM_TRANSITION_MINUTES`
-    minutes to change rooms.
-
-Assignment posts to `toggle_session_chair` and, for HTMX requests, swaps the grid table in place
-with any error or warning attached. The assigned chair's name is only ever shown to moderators, both
-here and on the talk detail page.
+Volunteers have a parallel grid at `/staffing/` that reuses the same CSS Grid layout. It shows who
+fills each staff role of each talk, and of each shift at a station such as the reception. The page,
+its rules, and the automatic allocation are described in [Staffing](staffing.md).

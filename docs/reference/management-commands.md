@@ -4,10 +4,10 @@ icon: lucide/terminal
 
 # Management commands
 
-This project ships five custom Django management commands. They cover the full content pipeline:
-pulling talks and speakers from Pretalx, attaching livestream URLs from a Google Sheet, backfilling
+This project ships six custom Django management commands. Five cover the content pipeline: pulling
+talks and speakers from Pretalx, attaching livestream URLs from a Google Sheet, backfilling
 recorded-video links from Vimeo or from a YouTube ID map, and seeding a development database with
-realistic fake data.
+realistic fake data. The sixth plans the staffing of an event.
 
 Run any command through `uv` in development:
 
@@ -34,6 +34,7 @@ development database.
 | [`update_video_links`](#update_video_links)         | Vimeo API                  | Talk video links                   |
 | [`update_youtube_links`](#update_youtube_links)     | Local JSON map             | Talk video links                   |
 | [`generate_fake_talks`](#generate_fake_talks)       | Faker (local generator)    | Talks, Speakers, Rooms, Streamings |
+| [`allocate_staff`](#allocate_staff)                 | Volunteer preferences      | Allocation runs, staff assignments |
 
 !!! info "Where the env defaults come from"
 
@@ -387,6 +388,12 @@ the dashboard's time-based states are easy to see.
 - Generate a pool of speakers and assign 1-3 of them to each talk.
 - Create talks at conflict-free time slots with plausible titles, tracks, durations, and optional
     Slido/video links.
+- Create volunteers (`volunteer1@example.com` and so on) who are staff for the event. Add the
+    "Timekeeper" and "A/V" talk roles, and three stations with three-hour shifts: "Reception"
+    ("Questions"), "Badge control" ("Badge check"), and "T-shirt desk" ("T-shirts"). Let most
+    volunteers give free time and levels for places and roles, rank a few single duties, and now and
+    then ask for a few spots at the same time, in order, or plan to sit in an audience. The event is
+    then ready for the staffing grid and the automatic allocation.
 
 ### Usage
 
@@ -399,22 +406,23 @@ synthetic `fake-event` when that setting is empty).
 
 ### Flags
 
-| Flag                 | Default                                               | What it does                                                                       |
-| -------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `--count`            | `100`                                                 | Number of talks to generate.                                                       |
-| `--date`             | yesterday (`YYYY-MM-DD`)                              | Base conference date. The first day starts at 09:00 local time.                    |
-| `--seed`             | `None`                                                | Optional integer seed for deterministic data generation.                           |
-| `--clear-existing`   | off                                                   | Delete all existing rooms, talks, speakers, and streamings before generating.      |
-| `--talk-video-prob`  | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `video_link` when its room has streaming. |
-| `--slido-prob`       | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `slido_link`.                             |
-| `--video-start-prob` | `0.1`                                                 | Probability `[0-1]` a talk gets a custom `video_start_time` offset in seconds.     |
-| `--days`             | `3`                                                   | Number of conference days to generate.                                             |
-| `--tracks`           | built-in track list                                   | Comma-separated list of tracks.                                                    |
-| `--rooms-plenary`    | `Spectrum`                                            | Comma-separated list of plenary (keynote) rooms.                                   |
-| `--rooms-talks`      | `Titanium,Helium,Platinum,Europium,Hassium,Palladium` | Comma-separated list of talk rooms.                                                |
-| `--rooms-tutorials`  | `Ferrum,Dynamicum`                                    | Comma-separated list of tutorial rooms.                                            |
-| `--event-slug`       | `DEFAULT_EVENT` setting                               | Event slug to associate generated data with. Falls back to `fake-event`.           |
-| `--event-name`       | `""`                                                  | Human-readable name used when creating a new `Event`.                              |
+| Flag                 | Default                                               | What it does                                                                                        |
+| -------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `--count`            | `100`                                                 | Number of talks to generate.                                                                        |
+| `--date`             | yesterday (`YYYY-MM-DD`)                              | Base conference date. The first day starts at 09:00 local time.                                     |
+| `--seed`             | `None`                                                | Optional integer seed for deterministic data generation.                                            |
+| `--clear-existing`   | off                                                   | Delete all existing rooms, talks, speakers, and streamings before generating.                       |
+| `--talk-video-prob`  | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `video_link` when its room has streaming.                  |
+| `--slido-prob`       | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `slido_link`.                                              |
+| `--video-start-prob` | `0.1`                                                 | Probability `[0-1]` a talk gets a custom `video_start_time` offset in seconds.                      |
+| `--days`             | `3`                                                   | Number of conference days to generate.                                                              |
+| `--tracks`           | built-in track list                                   | Comma-separated list of tracks.                                                                     |
+| `--rooms-plenary`    | `Spectrum`                                            | Comma-separated list of plenary (keynote) rooms.                                                    |
+| `--rooms-talks`      | `Titanium,Helium,Platinum,Europium,Hassium,Palladium` | Comma-separated list of talk rooms.                                                                 |
+| `--rooms-tutorials`  | `Ferrum,Dynamicum`                                    | Comma-separated list of tutorial rooms.                                                             |
+| `--volunteers`       | `20`                                                  | Number of volunteers to create for the [staffing](../features/staffing.md) pages. `0` creates none. |
+| `--event-slug`       | `DEFAULT_EVENT` setting                               | Event slug to associate generated data with. Falls back to `fake-event`.                            |
+| `--event-name`       | `""`                                                  | Human-readable name used when creating a new `Event`.                                               |
 
 The built-in default track list is: MLOps & DevOps, Security, Django & Web, Natural Language
 Processing, Machine Learning, Data Handling & Engineering, Computer Vision, and Programming &
@@ -464,3 +472,54 @@ database. Use `--clear-existing` to start from a clean slate, and `--seed` for r
 - [Pretalx sync](pretalx-sync.md) for the full importer operator manual.
 - The command sources live under
     [`talks/management/commands/`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/management/commands).
+
+## `allocate_staff`
+
+Plans the staffing of one event from what its volunteers declared. It does the same as the
+[allocation page](../features/staffing.md#the-automatic-allocation).
+
+### Purpose
+
+- Compute a plan for the open staff slots of an event.
+- Store the plan as a preview that a superuser can open and apply on the allocation page.
+- With `--apply`, assign the plan at once.
+
+### Usage
+
+```bash
+uv run python manage.py allocate_staff --event <slug>
+```
+
+The command prints how many open spots the plan fills, what it adds and removes, and how many roles
+stay short.
+
+### Flags
+
+| Flag       | Default  | What it does                                                                        |
+| ---------- | -------- | ----------------------------------------------------------------------------------- |
+| `--event`  | required | Slug of the event to plan.                                                          |
+| `--mode`   | `full`   | `full` replaces unlocked automatic assignments. `fill_gaps` keeps every assignment. |
+| `--effort` | `normal` | `quick`, `normal`, or `thorough`: how long to search for a better plan.             |
+| `--apply`  | off      | Assign the plan at once. Without it, the plan is stored as a preview.               |
+
+### Required configuration
+
+None. `STAFFING_SOLVER_WORKERS` sets the number of parallel workers of the solver.
+
+### Dry-run support
+
+The default is the dry run. Without `--apply`, the command assigns nothing.
+
+### Example invocations
+
+=== "Preview"
+
+    ```bash
+    uv run python manage.py allocate_staff --event pyconde-2026
+    ```
+
+=== "Fill the gaps and apply"
+
+    ```bash
+    uv run python manage.py allocate_staff --event pyconde-2026 --mode fill_gaps --apply
+    ```

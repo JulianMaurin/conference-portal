@@ -29,7 +29,22 @@ erDiagram
     Talk ||--o{ Rating : "rated by"
     Talk ||--o{ SavedTalk : "bookmarked as"
     Talk ||--o{ Question : "asked about"
-    CustomUser ||--o{ Talk : "chairs"
+    Event ||--o{ StaffRole : "defines"
+    StaffRole ||--o{ Assignment : "filled by"
+    Talk ||--o{ Assignment : "staffed by"
+    CustomUser ||--o{ Assignment : "holds"
+    Event ||--o{ VolunteerProfile : "has"
+    CustomUser ||--o{ VolunteerProfile : "declares"
+    VolunteerProfile ||--o{ Availability : "marks"
+    VolunteerProfile ||--o{ PlacePreference : "ranks places"
+    VolunteerProfile ||--o{ RolePreference : "ranks roles"
+    VolunteerProfile ||--o{ Wish : "wishes"
+    VolunteerProfile ||--o{ Ask : "asks"
+    CustomUser ||--o{ GivenUp : "gave up"
+    Event ||--o{ Station : "has"
+    Station ||--o{ Shift : "has"
+    Shift ||--o{ Assignment : "staffed by"
+    Event ||--o{ AllocationRun : "plans"
 
     Question ||--o{ QuestionVote : "voted on"
     Question ||--o{ Answer : "answered by"
@@ -145,8 +160,8 @@ Key fields:
 - `slido_link`, `video_link` (validated, YouTube links get `enablejsapi=1` appended),
     `transcription_url`, `video_start_time`.
 - `event` - required (`on_delete=CASCADE`).
-- `session_chair` - optional foreign key to `CustomUser` (`on_delete=SET_NULL`); the volunteer
-    moderating the session.
+- `session_chair` - deprecated and unused. Staff roles live in the [staffing app](#staffing-app)
+    now, and a migration copied every chair there. The column stays for one release as a way back.
 - `hide` - hides the talk from everyone except administrators, whatever the event's visibility and
     even for ticket holders. For an embargoed or cancelled session. Enforced in `accessible_to`.
 - `created_at`, `updated_at`.
@@ -262,6 +277,118 @@ Key fields:
 
     A row is "pending" while `is_pending` is true (both timestamps null). `mark_applied()` and
     `mark_dismissed()` stamp the matching timestamp and author.
+
+## staffing app
+
+Source:
+[`staffing/models.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/staffing/models.py).
+The feature is described in [Staffing](../features/staffing.md). A talk or a shift is a duty.
+
+### StaffRole
+
+A kind of volunteer job that an event wants covered. A new event gets one talk role, "Session
+Chair", from a `post_save` signal.
+
+Key fields: `event` (`on_delete=CASCADE`), `name` (unique per event), `description`, `scope`
+(`talks` or `shifts`), `default_slots` (people needed per talk, for talk roles), `importance` (50,
+100, or 200 percent), `combinable`, `order`, `is_active`.
+
+### TalkRoleSlots
+
+Overrides, for one talk, how many people a talk role needs. A count of 0 removes the role from the
+talk.
+
+Key fields: `talk`, `role` (both `on_delete=CASCADE`, unique together), `slots`.
+
+### Station, Shift, ShiftRoleSlots
+
+A station is a place that is not a talk room, such as the reception: `event`, `name` (unique per
+event), `description`, `order`. A shift is a stretch of time at a station: `station`, `start`, `end`
+(the end after the start). `ShiftRoleSlots` says how many people one shift needs in one shift role:
+`shift`, `role`, `slots`.
+
+### Assignment
+
+One person filling one slot of one role in one duty.
+
+Key fields:
+
+- `talk` or `shift` - exactly one of them is set, which a check constraint enforces.
+- `role`, `user` - `on_delete=CASCADE`.
+- `slot_index` - the number of the slot. Unique per duty and role, so the database refuses a second
+    person in the same slot.
+- `source` - `manual` (a superuser assigned it), `auto` (the automatic allocation), `taken` (the
+    volunteer took the open spot shortly before the start), or `claimed` (a session chair copied
+    from before roles existed).
+- `locked` - keeps an automatic assignment when the allocation runs again.
+- `flag`, `flagged_at` - set when the volunteer no longer has free time for the duty
+    (`availability`).
+- `run` - the `AllocationRun` that made an automatic assignment.
+
+One person cannot fill two slots of the same role in a duty, but can hold two different roles.
+
+### GivenUp
+
+A spot a volunteer gave up because they cannot make it. Giving up deletes the assignment, so the
+slot is free at once; this row is what the superusers see of it while the slot stays open. Key
+fields: `user`, `talk` or `shift`, `role`, `slot_index`, `reason`, `created_at`.
+
+### VolunteerProfile
+
+What one volunteer declared for one event. Unique per `event` and `user`. Key fields:
+`max_minutes_per_day`, `note`, and `submitted_at`, the time of the first declaration, which the
+allocation uses to break ties.
+
+### Availability
+
+A stretch of time during which a volunteer is free, wherever it is: `profile`, `start`, `end`.
+
+### PlacePreference and RolePreference
+
+How much a volunteer likes a room or a station (`PlacePreference`: `profile`, `room` or `station`,
+`level`), or a role (`RolePreference`: `profile`, `role`, `level`). The levels are 1 favorite, 2
+happy to, 3 if needed, and 4 never. A missing row means "happy to".
+
+### Wish
+
+A volunteer's answer for one talk or shift they did not ask for, in one row, so a duty never carries
+two answers that disagree. Unique per profile and duty.
+
+Key fields: `talk` or `shift`; `kind` (`attend` to sit in a talk's audience, `declined` after being
+removed from a duty they could not do, or empty); and `level` (the same four levels as above, for
+this duty only, or empty to let the level of its place count). A row with an empty `kind` holds only
+a level. An `attend` row has no level.
+
+### Ask
+
+A volunteer's ask to fill one role in one talk or shift. Unique per profile, duty, and role, so one
+talk can be asked for in several roles.
+
+Key fields: `talk` or `shift`, `role`, and `rank`. `rank` orders the volunteer's asks of one day: 1
+is the one they want most. The order only decides between asks that overlap, because only one of
+those can be granted. The ranks are renumbered after every change, so a day always reads 1, 2, 3.
+
+### StaffingSettings
+
+How one event wants its staffing planned. One optional row per event.
+
+Key fields: `transition_minutes`, `forbid_tight_changes`, `fairness` (50, 100, or 300 percent), and
+`take_window_minutes` (how long before a duty starts a volunteer may take an open spot in it; 0
+turns that off).
+
+### AllocationRun
+
+One run of the automatic allocation.
+
+Key fields:
+
+- `event`, `created_by`, `created_at`, `applied_at`.
+- `mode` - `full` replaces unlocked automatic assignments, `fill_gaps` keeps everything.
+- `status` - `running`, `preview`, `applied`, `discarded`, or `failed`.
+- `input_hash` - a fingerprint of everything the plan was computed from. Applying is refused if it
+    no longer matches the current state.
+- `proposal` - the plan as JSON: what to add, keep, and remove, each naming its duty.
+- `report` - the explanations as JSON: open spots, wishes not granted, and loads.
 
 ## users app
 

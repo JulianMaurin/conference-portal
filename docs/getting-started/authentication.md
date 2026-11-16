@@ -153,10 +153,10 @@ The user admin offers three types of user to create. Each type sets its own role
 cannot mix them up:
 
 - A regular user is an attendee. The account has no password and no admin access.
-- A staff user is a Q&A moderator or session chair. The account has no password, `is_staff` is set,
-    and `is_superuser` is not. The form also asks for the user's events, because staff can only
-    chair sessions of their own events. Staff get no admin permissions unless you add them to a
-    group.
+- A staff user is a Q&A moderator and volunteer. The account has no password, `is_staff` is set, and
+    `is_superuser` is not. The form also asks for the user's events, because staff can only take
+    staff roles in sessions of their own events. Staff get no admin permissions unless you add them
+    to a group.
 - A superuser is an organizer with full access. The form requires a password and sets both
     `is_superuser` and `is_staff`.
 
@@ -165,17 +165,19 @@ The change form only shows the password hash field for superusers.
 ### Staff for one event
 
 Staff status (`is_staff`) applies to every event. A user with staff status moderates the Q&A of
-every event that the user can open. To make a user staff for one event and a regular attendee at the
-others, use the user's `staff_events` field:
+every event that the user can open. [Staffing](../features/staffing.md) is narrower: there, staff
+status counts only in the events that the user is a member of. To make a user staff for one event
+and a regular attendee at the others, use the user's `staff_events` field:
 
 1. Open the user in the admin.
 2. In the **Events** section, add the event to **Staff for events**.
 3. Leave **Staff status** unchecked in the **Permissions** section.
 4. Save the user.
 
-The user now moderates the Q&A of that event, sees its hidden rating summaries, and can chair its
-sessions. At every other event, the user stays a regular attendee. The admin also adds the event to
-the user's events, because staff must be able to open the event that they moderate.
+The user now moderates the Q&A of that event, sees its hidden rating summaries, and can take
+[staff roles](../features/staffing.md) in its sessions. At every other event, the user stays a
+regular attendee. The admin also adds the event to the user's events, because staff must be able to
+open the event that they moderate.
 
 A user who already has staff status keeps the role for every event, whatever **Staff for events**
 contains. Remove staff status first if you want to limit that user to particular events.

@@ -195,7 +195,8 @@ wires up four entry points plus the health check:
 | -------------------- | ------------------------- | ---------------------------------------------------------------------------- |
 | `settings.ADMIN_URL` | `admin.site.urls`         | Defaults to `admin/`; relocatable via `DJANGO_ADMIN_URL`.                    |
 | `accounts/`          | `users.urls`              | Login, logout, profile, account deletion, connected accounts, Discord OAuth. |
-| `talks/`             | `talks.urls`              | Talks, schedule, chair grid, ratings, saved talks, Q&A.                      |
+| `talks/`             | `talks.urls`              | Talks, schedule, ratings, saved talks, Q&A.                                  |
+| `staffing/`          | `staffing.urls`           | Staff roles per talk, volunteer availability, automatic allocation.          |
 | \`\` (root)          | `home.html` template view | The dashboard landing page.                                                  |
 | `ht/`                | `HealthCheckView`         | Unauthenticated liveness probe (see below).                                  |
 
@@ -215,11 +216,10 @@ provider URLs so `accounts/discord/login/` works.
 [`talks/urls.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/urls.py) is the
 busiest module. Highlights:
 
-- \`\` (list), `schedule/`, `chairs/`, and `<int:pk>/` (talk detail).
+- \`\` (list), `schedule/`, and `<int:pk>/` (talk detail). `chairs/` redirects to the staffing grid.
 - `dashboard-stats/` and `upcoming-talks/` are HTMX partials the home page polls.
 - Rating endpoints: `<int:talk_id>/rate/`, `.../rate/delete/`, `.../rating-stats/`.
 - Save/bookmark: `<int:talk_id>/save/`.
-- Session chairing: `<int:talk_id>/chair/`.
 - Q&A: `<int:talk_id>/questions/`, `.../questions/new/`, and the per-question vote, edit, delete,
     reject, approve, and mark-answered actions.
 

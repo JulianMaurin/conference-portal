@@ -146,8 +146,8 @@ The detail page (`TalkDetailView`, at `/<id>/`) shows everything about one talk.
 
 It includes:
 
-- **Header**: title, speaker names, and a bookmark button. The session chair line appears only for
-    moderators, and only when a chair is assigned.
+- **Header**: title, speaker names, and a bookmark button. For moderators, one line per
+    [staff role](staffing.md) names who holds it. A role that nobody holds has no line.
 - **Metadata box**: date, start and end time, room, presentation type badge, and track badge.
 - **Video embed**: when `get_video_link()` returns a URL, the talk is shown in a responsive 16:9
     iframe. See [Live streaming](streaming.md) for where that link comes from.
