@@ -195,6 +195,7 @@ RUN MPLCONFIGDIR=/tmp/build-cache python -c "\
     import ssl; ssl.create_default_context(); \
     import django, numpy, pandas, matplotlib; matplotlib.use('Agg'); \
     import matplotlib.pyplot, PIL.Image, argon2, psycopg; \
+    from ortools.sat.python import cp_model; cp_model.CpSolver(); \
     print('native import + TLS smoke test: OK')" \
     && rm -rf /tmp/build-cache
 
