@@ -3,16 +3,35 @@
 # ruff: noqa: PLR2004
 
 import random
+import re
 from datetime import datetime, time, timedelta
 from io import StringIO
+from typing import TYPE_CHECKING
 
 import pytest
+from allauth.account.models import EmailAddress
 from django.core.management import call_command
+from django.db.models import Count
+from django.urls import reverse
 from django.utils import timezone
 from faker import Faker
 from model_bakery import baker
 
 from events.models import Event
+from staffing import allocation
+from staffing.models import (
+    AllocationRun,
+    Ask,
+    Availability,
+    Level,
+    PlacePreference,
+    RolePreference,
+    Shift,
+    ShiftRoleSlots,
+    StaffRole,
+    VolunteerProfile,
+    Wish,
+)
 from talks.management.commands._fake_talks.availability import RoomAvailability
 from talks.management.commands._fake_talks.constants import (
     _ROOM_CLI_KEYS,
@@ -25,6 +44,12 @@ from talks.management.commands._fake_talks.constants import (
 )
 from talks.management.commands.generate_fake_talks import Command
 from talks.models import Room, Speaker, Streaming, Talk
+from users.models import CustomUser
+
+
+if TYPE_CHECKING:
+    from django.core.mail import EmailMessage
+    from django.test import Client
 
 
 @pytest.fixture
@@ -958,3 +983,123 @@ class TestHandleCommand:
                     f"'{a.title}' ends at {a_end} but "
                     f"'{b.title}' starts at {b.start_time}"
                 )
+
+
+@pytest.mark.django_db
+class TestFakeVolunteers:
+    """The command also seeds what the staffing pages need."""
+
+    ARGS = (
+        "--count=12",
+        "--seed=7",
+        "--days=2",
+        "--rooms-plenary=Plenary",
+        "--rooms-talks=Talk1,Talk2",
+        "--rooms-tutorials=Tut1",
+        "--event-slug=fake-staffing",
+    )
+
+    def test_creates_volunteers_roles_and_declarations(self) -> None:
+        """Volunteers are staff for the event, and most of them declared something usable."""
+        stdout = StringIO()
+
+        call_command("generate_fake_talks", *self.ARGS, "--volunteers=15", stdout=stdout)
+
+        event = Event.objects.get(slug="fake-staffing")
+        volunteers = CustomUser.objects.filter(staff_events=event)
+        assert volunteers.count() == 15
+        assert all(volunteer.events.filter(pk=event.pk).exists() for volunteer in volunteers)
+        roles = dict(StaffRole.objects.filter(event=event).values_list("name", "scope"))
+        assert roles == {
+            "Session Chair": "talks",
+            "Timekeeper": "talks",
+            "A/V": "talks",
+            "Badge check": "shifts",
+            "Questions": "shifts",
+            "T-shirts": "shifts",
+        }
+        assert StaffRole.objects.get(event=event, name="A/V").combinable is False
+        # Stations with three-hour shifts over their opening hours on both days, one role each.
+        shifts = Shift.objects.filter(station__event=event)
+        per_station = dict(
+            shifts.values("station__name")
+            .annotate(n=Count("pk"))
+            .values_list("station__name", "n"),
+        )
+        assert per_station == {"Reception": 8, "Badge control": 8, "T-shirt desk": 4}
+        assert ShiftRoleSlots.objects.filter(shift__in=shifts).count() == 20
+        profiles = VolunteerProfile.objects.filter(event=event)
+        assert 5 < profiles.count() <= 15
+        assert Availability.objects.filter(profile__event=event).exists()
+        assert RolePreference.objects.filter(profile__event=event, level=Level.FAVORITE).exists()
+        assert PlacePreference.objects.filter(profile__event=event, station__isnull=False).exists()
+        # Some rank single duties, and some ask for spots, now and then several at once.
+        assert Wish.objects.filter(profile__event=event, level__isnull=False).exists()
+        assert Ask.objects.filter(profile__event=event).exists()
+        assert "Created 15 volunteers and 6 staff roles" in stdout.getvalue()
+
+    def test_declarations_are_enough_for_the_allocation(self) -> None:
+        """The seeded event can be planned at once: the allocation fills spots from it."""
+        call_command("generate_fake_talks", *self.ARGS, "--volunteers=15", stdout=StringIO())
+        event = Event.objects.get(slug="fake-staffing")
+        long_ago = timezone.now() - timedelta(days=30)
+
+        problem = allocation.build_problem(event, AllocationRun.Mode.FULL, now=long_ago)
+
+        assert len(problem.volunteers) > 5
+        assert len(problem.candidates) > 10
+
+    def test_volunteers_can_log_in(self, client: Client, mailoutbox: list[EmailMessage]) -> None:
+        """
+        Every volunteer has a verified address, including one left without it by an older run.
+
+        Without it the login-by-code flow tries to send a verification link, which this site has no
+        page for, and the login ends in an error page.
+        """
+        broken = CustomUser.objects.create(email="volunteer1@example.com")
+        assert not EmailAddress.objects.filter(user=broken).exists()
+
+        call_command("generate_fake_talks", *self.ARGS, "--volunteers=3", stdout=StringIO())
+
+        volunteers = CustomUser.objects.filter(email__startswith="volunteer")
+        assert volunteers.count() == 3
+        for volunteer in volunteers:
+            assert EmailAddress.objects.filter(user=volunteer, verified=True, primary=True).exists()
+        # The real login path: ask for a code, read it from the email, and confirm it.
+        requested = client.post(
+            reverse("account_request_login_code"),
+            {"email": "volunteer2@example.com", "event": "fake-staffing"},
+        )
+        assert requested.status_code == 302
+        code = re.search(r"code is: ([A-Z0-9-]+)", str(mailoutbox[-1].body))
+        assert code is not None
+        confirmed = client.post(reverse("account_confirm_login_code"), {"code": code.group(1)})
+        assert confirmed.status_code == 302
+        assert client.get(reverse("staffing_grid")).status_code == 200
+
+    def test_second_run_reuses_the_accounts(self) -> None:
+        """Running the command again does not pile up new volunteer accounts."""
+        # A different seed each time, as two real runs have: the same seed would repeat the
+        # speakers' Pretalx ids, which must be unique.
+        for seed in (1, 2):
+            args = [arg for arg in self.ARGS if not arg.startswith("--seed")]
+            call_command(
+                "generate_fake_talks",
+                *args,
+                f"--seed={seed}",
+                "--volunteers=4",
+                stdout=StringIO(),
+            )
+
+        assert CustomUser.objects.filter(email__startswith="volunteer").count() == 4
+
+    def test_zero_volunteers_leaves_staffing_alone(self) -> None:
+        """With --volunteers=0 the event keeps only its default role and gets no accounts."""
+        stdout = StringIO()
+
+        call_command("generate_fake_talks", *self.ARGS, "--volunteers=0", stdout=stdout)
+
+        event = Event.objects.get(slug="fake-staffing")
+        assert not CustomUser.objects.exists()
+        assert StaffRole.objects.filter(event=event).count() == 1
+        assert "volunteers" not in stdout.getvalue()

@@ -31,6 +31,7 @@ from ._fake_talks.constants import (
     TUTORIAL_ROOM_STREAMING_PROBABILITY,
 )
 from ._fake_talks.context import TalkGenerationContext
+from ._fake_talks.volunteers import create_fake_roles, create_fake_volunteers
 
 
 class Command(BaseCommand):
@@ -116,6 +117,12 @@ class Command(BaseCommand):
             type=str,
             default="Ferrum,Dynamicum",
             help="Comma-separated list of tutorial rooms",
+        )
+        parser.add_argument(
+            "--volunteers",
+            type=int,
+            default=20,
+            help="Number of volunteers to create for the staffing pages (default: 20, 0 for none)",
         )
         parser.add_argument(
             "--event-slug",
@@ -738,6 +745,15 @@ class Command(BaseCommand):
                 total=talk_count,
                 ctx=ctx,
                 special_slot=special_slot,
+            )
+
+        volunteer_count = int(options["volunteers"])
+        if volunteer_count > 0:
+            roles = create_fake_roles(event_obj)
+            volunteers = create_fake_volunteers(event_obj, fake, volunteer_count)
+            self.stdout.write(
+                f"Created {len(volunteers)} volunteers and {len(roles)} staff roles "
+                f"for {event_obj.name}",
             )
 
     @staticmethod
