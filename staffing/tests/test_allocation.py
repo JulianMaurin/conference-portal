@@ -625,11 +625,12 @@ class TestRerun:
         event: Event,
         admin_user: CustomUser,
         moderator: CustomUser,
-        talk: Talk,
-        chair_role: StaffRole,
+        make_talk: TalkFactory,
         declare: Declare,
     ) -> None:
         """Someone who gave the spot up is left out of that talk next time."""
+        # Tomorrow: nobody can give up a duty that is over, and the 10:00 talk ends at 10:30.
+        talk = make_talk("Tomorrow", offset=24 * 60)
         declare(moderator, talk)
         allocation.apply_run(_run(event, admin_user), admin_user)
         assignment = Assignment.objects.get()

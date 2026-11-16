@@ -1477,11 +1477,13 @@ def test_assign_without_htmx_flashes_the_outcome(
 def test_admin_is_told_when_someone_could_not_do_a_duty_before(
     admin_user: CustomUser,
     moderator: CustomUser,
-    talk: Talk,
+    make_talk: TalkFactory,
     chair_role: StaffRole,
     put: Callable[..., Assignment],
 ) -> None:
     """Putting back someone who gave the spot up works, with a warning."""
+    # Tomorrow: nobody can give up a duty that is over, and the 10:00 talk ends at 10:30.
+    talk = make_talk("Tomorrow", offset=24 * 60)
     services.give_up(moderator, put(moderator, talk), "")
 
     outcome = services.assign(admin_user, Duty(talk), chair_role, 0, moderator)
