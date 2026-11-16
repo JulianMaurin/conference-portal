@@ -319,10 +319,11 @@ def _read_po_entry(block: str) -> PoEntry:
             target = msgstr_literals
             target.append(line.removeprefix("msgstr ").strip())
         elif line.startswith("msgstr["):
-            # A plural form. Enough to know it is translated; the text is not compared.
-            target = None
-            if line.split("]", 1)[-1].strip() not in ('""', ""):
-                msgstr_literals.append(line.split("]", 1)[-1].strip())
+            # A plural form. Enough to know it is translated; the text is not compared. Its
+            # continuation lines are collected too: gettext wraps a long form as an empty
+            # literal followed by the text, which would otherwise read as untranslated.
+            target = msgstr_literals
+            target.append(line.split("]", 1)[-1].strip())
         elif line.startswith('"') and target is not None:
             target.append(line.strip())
         elif not line.startswith(("#", '"')):
