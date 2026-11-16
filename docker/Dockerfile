@@ -10,6 +10,43 @@
 # gives both reproducibility and patching.
 ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest@sha256:ae9575b121f5776e2f04e192064bc2c5665af9d1c425d620dc773aca31698712
 
+# Tailwind CLI release. Pinned, not "latest": the same commit must build the same CSS, and a
+# "latest" URL also lets BuildKit reuse a cached download of an older binary without saying so.
+# Renovate bumps it through the comment below (customManagers:dockerfileVersions in renovate.json5).
+# renovate: datasource=github-releases depName=tailwindlabs/tailwindcss
+ARG TAILWIND_VERSION=v4.3.5
+
+# Stage 0: Tailwind CSS, built on the BUILD machine's own platform, not the target's.
+#
+# The CSS is plain text, the same whatever CPU it was built on, so there is no reason to run the
+# Tailwind CLI under emulation. And under emulation it crashes: the CLI is a Bun executable that
+# segfaults on an x86-64 CPU without AVX, which is what QEMU presents when an Apple-silicon Mac
+# builds the linux/amd64 image. --platform=$BUILDPLATFORM runs it natively there and changes
+# nothing on an amd64 CI runner.
+#
+# ADD cannot pick a URL by architecture, so each architecture gets a stage and "tailwind" picks one
+# through BUILDARCH. BuildKit only builds the stage that is actually used. Tailwind names its
+# x86-64 build "x64", where Docker says "amd64".
+FROM --platform=$BUILDPLATFORM ${WOLFI_BASE} AS tailwind-amd64
+ARG TAILWIND_VERSION
+ADD --chmod=0555 \
+    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-x64" \
+    /usr/local/bin/tailwindcss
+
+FROM --platform=$BUILDPLATFORM ${WOLFI_BASE} AS tailwind-arm64
+ARG TAILWIND_VERSION
+ADD --chmod=0555 \
+    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-arm64" \
+    /usr/local/bin/tailwindcss
+
+FROM tailwind-${BUILDARCH} AS tailwind
+WORKDIR /app
+# The whole context, not just the @source globs in input.css: Tailwind also detects sources
+# automatically from the working directory, and some classes exist only in Python code (the search
+# highlight's mark element is built in talks/templatetags/highlight.py).
+COPY . /app/
+RUN /usr/local/bin/tailwindcss -i /app/assets/css/input.css -o /app/tailwind.min.css --minify
+
 # Stage 1: Builder
 FROM ${WOLFI_BASE} AS builder
 
@@ -50,19 +87,11 @@ COPY uv.lock pyproject.toml /app/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-build --no-install-project --no-default-groups --group prod
 
-# Install TailwindCSS (ADD fetches over HTTPS and applies --chmod in one layer).
-# Pinned to a release, not "latest": the same commit must build the same CSS, and a "latest" URL
-# also lets BuildKit reuse a cached download of an older binary without saying so. Renovate bumps
-# the version through the comment below (customManagers:dockerfileVersions in renovate.json5).
-# renovate: datasource=github-releases depName=tailwindlabs/tailwindcss
-ARG TAILWIND_VERSION=v4.3.5
-ARG PLATFORM=linux-x64
-ADD --chmod=0555 \
-    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-${PLATFORM}" \
-    /usr/local/bin/tailwindcss
-
 # Copy project
 COPY . /app/
+
+# The CSS from the tailwind stage, into the SOURCE static dir so collectstatic picks it up below.
+COPY --from=tailwind /app/tailwind.min.css /app/static/css/tailwind.min.css
 
 # Install project and collect static files into STATIC_ROOT.
 #
@@ -72,16 +101,14 @@ COPY . /app/
 # the plain storage instead, the running app would 500 with "Missing staticfiles manifest
 # entry". The default here mirrors prod; override via the build arg for a manifest-less build.
 #
-# Tailwind must build into the SOURCE static dir BEFORE collectstatic so the generated CSS
-# is itself collected, hashed, and recorded in the manifest (base.html loads it via
+# The Tailwind CSS copied in above sits in the SOURCE static dir before collectstatic, so it is
+# itself collected, hashed, and recorded in the manifest (base.html loads it via
 # {% static 'css/tailwind.min.css' %}).
 ENV DJANGO_STATIC_ROOT=/staticfiles
 ARG DJANGO_STATICFILES_STORAGE=django.contrib.staticfiles.storage.ManifestStaticFilesStorage
 ENV DJANGO_STATICFILES_STORAGE=${DJANGO_STATICFILES_STORAGE}
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-build --no-default-groups --group prod && \
-    mkdir -p /app/static/css && \
-    /usr/local/bin/tailwindcss -i /app/assets/css/input.css -o /app/static/css/tailwind.min.css --minify && \
     python manage.py collectstatic --noinput
 
 # Stage 2: extract static files
