@@ -351,9 +351,9 @@ def user_can_join_qa(
     holding a ticket for last year's public archive was enough to post into the Q&A of the
     conference running right now, which is the one place moderator attention is scarcest.
 
-    Staff and superusers always may, because they are the ones moderating.
+    The event's moderators always may, because they are the ones moderating.
     """
-    if is_qa_moderator(user):
+    if is_qa_moderator(user, event):
         return True
     if event is None or not event.is_active:
         return False
@@ -367,9 +367,20 @@ def user_can_join_qa(
     return member_events is not None and member_events.filter(pk=event.pk).exists()
 
 
-def is_qa_moderator(user: AbstractBaseUser | AnonymousUser | None) -> bool:
+def is_qa_moderator(
+    user: AbstractBaseUser | AnonymousUser | None,
+    event: Event | None,
+) -> bool:
     """
-    Return whether *user* moderates the Q&A (staff or superuser).
+    Return whether *user* moderates *event*: its Q&A, and who chairs its sessions.
+
+    Superusers and users with staff status moderate every event. Anyone else moderates only the
+    events listed in their ``staff_events``, so a person can be staff at one conference and a plain
+    attendee at another.
+
+    *event* is required so that no caller can forget to scope the check. Pass ``None`` only where
+    there truly is no event in play: the answer is then about site-wide moderators alone, and
+    per-event staff get ``False``.
 
     Lives here rather than in ``talks.views_qa`` so the access predicates above can use it without
     importing from the view layer. ``views_qa.is_moderator`` is the same check and stays as the name
@@ -377,7 +388,13 @@ def is_qa_moderator(user: AbstractBaseUser | AnonymousUser | None) -> bool:
     """
     if not getattr(user, "is_authenticated", False):
         return False
-    return bool(getattr(user, "is_staff", False) or getattr(user, "is_superuser", False))
+    if getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
+        return True
+    if event is None:
+        return False
+    # ``staff_event_ids`` only exists on CustomUser. Anything else (an alternative auth backend, a
+    # test double) is simply not event staff.
+    return event.pk in getattr(user, "staff_event_ids", ())
 
 
 def unlock_video_access(
@@ -670,6 +687,10 @@ class Talk(models.Model):
     # so the gate fails closed: a view that forgets to set it renders no player, which is an
     # obvious bug, rather than leaking a recording, which is a silent one.
     videos_unlocked: bool = False
+
+    # Whether the current viewer may see this talk's rating summary. Set per request by views
+    # that list talks of several events at once. Defaults to False for the same reason as above.
+    show_rating_summary: bool = False
 
     objects: ClassVar[TalkQuerySet] = TalkQuerySet.as_manager()  # type: ignore[assignment]
 

@@ -153,6 +153,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     list_filter = (
         EmailVerificationListFilter,
         "is_staff",
+        ("staff_events", admin.RelatedOnlyFieldListFilter),
         "is_superuser",
         "is_active",
         "groups",
@@ -173,8 +174,12 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         (
             _("Events"),
             {
-                "fields": ("events",),
-                "description": _("Events this user has access to."),
+                "fields": ("events", "staff_events"),
+                "description": _(
+                    "Events this user has access to, and the ones where they are staff. To make "
+                    'someone staff for one event only, add it to "Staff for events" and leave '
+                    '"Staff status" unchecked.',
+                ),
             },
         ),
         (
@@ -284,7 +289,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     )
 
     readonly_fields = ("date_joined", "last_login")
-    filter_horizontal = ("events",)
+    filter_horizontal = ("events", "staff_events")
     inlines = (EmailAddressInline, TicketInline, EventAccessGrantInline)
     list_per_page = 25
 
@@ -512,6 +517,31 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             )
         else:
             messages.info(request, _("All selected users were already inactive."))
+
+    def save_related(
+        self,
+        request: HttpRequest,
+        form: Any,
+        formsets: Any,
+        change: bool,  # noqa: FBT001
+    ) -> None:
+        """
+        Make every staff event one of the user's events too.
+
+        Being staff for an event only helps if the user can open it. A hidden event lists its talks
+        to members only, so staff without membership would moderate a Q&A they cannot reach. Adding
+        the membership here means the admin picks the event once, not in two widgets.
+        """
+        super().save_related(request, form, formsets, change)
+        user: CustomUser = form.instance
+        missing = user.staff_events.exclude(pk__in=user.events.values("pk"))
+        if missing:
+            user.events.add(*missing)
+            messages.info(
+                request,
+                _("Added to the user's events, because staff need access: %(events)s.")
+                % {"events": ", ".join(sorted(event.name for event in missing))},
+            )
 
     def save_model(self, request: HttpRequest, obj: CustomUser, form: Any, change: bool) -> None:  # noqa: FBT001
         """Save user and handle email verification and password logic."""

@@ -63,7 +63,8 @@ and the current user's rating. It respects the same visibility rules as the rend
 
 The average and count are not always shown. Visibility is decided by `_can_see_rating_summary`:
 
-- Moderators (staff or superusers) always see the summary.
+- Moderators of the talk's event always see the summary. See
+    [Questions and answers](questions.md#moderation) for who counts as a moderator.
 - Other users see it only when the talk's event has `show_rating_summary` enabled.
 - In the cross-event ("all events") scope there is no single event to read the flag from, so the
     summary defaults to hidden rather than bypassing a per-event opt-out.

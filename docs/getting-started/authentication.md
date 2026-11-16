@@ -162,6 +162,27 @@ cannot mix them up:
 
 The change form only shows the password hash field for superusers.
 
+### Staff for one event
+
+Staff status (`is_staff`) applies to every event. A user with staff status moderates the Q&A of
+every event that the user can open. To make a user staff for one event and a regular attendee at the
+others, use the user's `staff_events` field:
+
+1. Open the user in the admin.
+2. In the **Events** section, add the event to **Staff for events**.
+3. Leave **Staff status** unchecked in the **Permissions** section.
+4. Save the user.
+
+The user now moderates the Q&A of that event, sees its hidden rating summaries, and can chair its
+sessions. At every other event, the user stays a regular attendee. The admin also adds the event to
+the user's events, because staff must be able to open the event that they moderate.
+
+A user who already has staff status keeps the role for every event, whatever **Staff for events**
+contains. Remove staff status first if you want to limit that user to particular events.
+
+Discord roles do not set `staff_events`. `DISCORD_STAFF_ROLES` still grants staff status, which
+covers every event.
+
 ## Display names and privacy
 
 Each user has an optional `display_name` shown publicly when asking questions. It is validated

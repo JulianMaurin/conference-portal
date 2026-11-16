@@ -701,6 +701,7 @@ class TestTryMergeAccounts:
         orphan = user_model.objects.create_user(email="orphan@test.com")
         event = Event.objects.create(slug="evt", name="E", year=2026)
         orphan.events.add(event)
+        orphan.staff_events.add(event)
         sa = SocialAccount.objects.create(
             user=orphan,
             provider="discord",
@@ -723,6 +724,8 @@ class TestTryMergeAccounts:
             adapter._try_merge_accounts(request, sl)
 
         assert current_user.events.filter(pk=event.pk).exists()
+        # The per-event staff role moves with the membership, or the merge would demote them.
+        assert current_user.staff_events.filter(pk=event.pk).exists()
 
     @patch("users.adapters_social.get_account_adapter")
     def test_no_merge_when_no_verified_email(

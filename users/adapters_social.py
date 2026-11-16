@@ -214,6 +214,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # misreport a ticket holder as an open registration or the other way round.
         for event in orphan_user.events.all():
             grant_event_access(current_user, event, EventAccessGrant.Source.TRANSFER)
+        # Per-event staff roles move too, or merging would silently demote a moderator.
+        current_user.staff_events.add(*orphan_user.staff_events.all())
 
         # Move the SocialAccount to the current user.
         sociallogin.account.user = current_user

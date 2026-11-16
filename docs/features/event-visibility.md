@@ -102,7 +102,7 @@ Asking and voting need more than an account: they need a relationship with the e
 ticket for it, or an event that is public and therefore open to anyone anyway. Reading the thread
 only needs the talk to be listed. Without that split, a ticket for last year's public archive was
 enough to post into the Q&A of the conference running right now, which is where moderator attention
-is scarcest. Staff and superusers are exempt, because they are the ones moderating.
+is scarcest. The event's moderators are exempt, because they are the ones moderating.
 
 Those views declare the requirement themselves rather than relying on the URL configuration, and
 `talks/tests/test_access_policy.py` pins the split: every closed endpoint is checked against a

@@ -59,7 +59,7 @@
             <a href="{% url 'talk_detail' talk.pk %}"
                class="link-title text-base sm:text-lg after:absolute after:inset-0 after:content-['']">{{ talk.title }}</a>
             <p class="text-muted text-sm">{{ talk.speaker_names }}</p>
-            {% if show_rating_summary %}
+            {% if talk.show_rating_summary %}
               <div class="mt-1">{% star_rating talk.average_rating talk.rating_count %}</div>
             {% endif %}
             <div class="mt-2 flex flex-wrap gap-2">

@@ -123,7 +123,7 @@
               <a href="{% url 'schedule' %}" class="hover:underline">{% trans "Schedule" %}</a>
             {% endif %}
             {% if user.is_authenticated %}
-              {% if user.is_staff or user.is_superuser %}
+              {% if user.moderates_any_event %}
                 <a href="{% url 'chair_grid' %}" class="hover:underline">{% trans "Chairs" %}</a>
               {% endif %}
               <span>

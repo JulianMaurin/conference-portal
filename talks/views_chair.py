@@ -25,14 +25,16 @@ from django.views.decorators.http import require_POST, require_safe
 from events.session import resolve_default_event
 
 from .grid_utils import build_grid_slices, build_time_labels, grid_line_name
-from .models import Room, Talk
+from .models import Room, Talk, TalkQuerySet
 from .utils import is_htmx_request, parse_iso_date
-from .views_qa import is_moderator
+from .views_qa import is_moderator, moderates_any_event
 
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from django.http import HttpRequest, HttpResponse
 
+    from events.models import Event
     from users.models import CustomUser
 
 
@@ -41,9 +43,36 @@ BLOCK_GAP_TOLERANCE = timedelta(minutes=settings.CHAIR_ROOM_TRANSITION_MINUTES)
 
 
 def _require_moderator(user: CustomUser) -> None:
-    """Raise PermissionDenied unless the user is a moderator."""
-    if not is_moderator(user):
+    """
+    Raise PermissionDenied unless the user moderates at least one event.
+
+    This only opens the door to the chair pages. Which talks the user then sees and may chair is
+    decided per event, by ``_moderated_talks``.
+    """
+    if not moderates_any_event(user):
         raise PermissionDenied
+
+
+def _moderated_talks(user: CustomUser) -> TalkQuerySet:
+    """
+    Return the talks whose chair grid *user* may see and act on.
+
+    Site-wide moderators (superusers and users with staff status) get every talk they can see.
+    Someone who is staff for particular events gets the talks of those events only, so being staff
+    at one conference shows nothing of the chair roster of another.
+    """
+    talks = Talk.objects.accessible_to(user)
+    if user.is_site_moderator:
+        return talks
+    return talks.filter(event_id__in=user.staff_event_ids)
+
+
+def _chair_events(user: CustomUser) -> QuerySet[Event]:
+    """Return the events offered in the chair grid's event picker, scoped like the talks."""
+    events = user.visible_events()
+    if user.is_site_moderator:
+        return events
+    return events.filter(pk__in=user.staff_event_ids)
 
 
 def is_admin(user: CustomUser) -> bool:
@@ -69,13 +98,17 @@ def _find_chair_conflicts(target_user: CustomUser, block: list[Talk]) -> list[Ta
 
     Any overlap (even partial) is a conflict. Talks already in the block are excluded, since they
     will be reassigned and therefore cannot conflict with themselves.
+
+    Only talks the user may still chair count. A chair role left behind on an event they no longer
+    moderate would otherwise block them with a message naming a talk they cannot open or release.
     """
     dates = {t.start_time.date() for t in block if t.start_time}
     if not dates:
         return []
     block_pks = {t.pk for t in block}
     existing = list(
-        Talk.objects.filter(session_chair=target_user, start_time__date__in=dates)
+        _moderated_talks(target_user)
+        .filter(session_chair=target_user, start_time__date__in=dates)
         .exclude(pk__in=block_pks)
         .scheduled()
         .select_related("room")
@@ -94,17 +127,18 @@ def _get_available_chairs(user: CustomUser, event_id: int | None) -> list[Custom
     """
     Return users eligible to chair sessions for the given event scope.
 
-    Superusers are always included (they have implicit access to all events). Regular staff must be
-    members of the specific event, or, when no event is selected, members of any event visible to
-    the requesting admin.
+    Superusers are always included (they have implicit access to all events). Users with staff
+    status must be members of the specific event, and users who are staff for particular events must
+    be staff for that one. When no event is selected, "the specific event" becomes any event visible
+    to the requesting admin.
     """
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-    qs = UserModel.objects.filter(Q(is_staff=True) | Q(is_superuser=True))
     if event_id:
-        qs = qs.filter(Q(is_superuser=True) | Q(events__id=event_id))
+        in_scope = Q(is_staff=True, events__id=event_id) | Q(staff_events__id=event_id)
     else:
-        accessible = user.visible_events()  # type: ignore[attr-defined]
-        qs = qs.filter(Q(is_superuser=True) | Q(events__in=accessible))
+        accessible = user.visible_events()
+        in_scope = Q(is_staff=True, events__in=accessible) | Q(staff_events__in=accessible)
+    qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope)
     return list(qs.order_by("display_name", "email").distinct())
 
 
@@ -140,7 +174,8 @@ def _find_tight_transitions(
     talk_start = talk.start_time
     talk_end = talk_start + talk.duration
     nearby = list(
-        Talk.objects.filter(session_chair=target_user, start_time__date=talk_start.date())
+        _moderated_talks(target_user)
+        .filter(session_chair=target_user, start_time__date=talk_start.date())
         .exclude(pk=talk.pk)
         .exclude(room=talk.room)
         .scheduled()
@@ -194,8 +229,14 @@ def _admin_assign(talk: Talk, raw_id: str) -> tuple[str | None, str | None]:
         return None, None
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
     target = get_object_or_404(UserModel, pk=int(raw_id))
-    if not is_moderator(target):
-        raise PermissionDenied
+    if not is_moderator(target, talk.event):
+        if not moderates_any_event(target):
+            raise PermissionDenied
+        # Staff for a different event. The cross-event grid offers them for every talk, so this
+        # is an honest click, not a forged request, and it gets an explanation.
+        return _("%(label)s is not staff for this talk's event.") % {
+            "label": _user_label(target),
+        }, None
     conflicts = _find_chair_conflicts(target, [talk])
     if conflicts:
         return _conflict_message(_user_label(target), conflicts), None
@@ -261,7 +302,8 @@ def toggle_session_chair(request: HttpRequest, talk_id: int) -> HttpResponse:
     user = cast("CustomUser", request.user)
     _require_moderator(user)
 
-    talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
+    # A talk of an event the user does not moderate is a 404, like a talk they cannot see at all.
+    talk = get_object_or_404(_moderated_talks(user).select_related("event"), pk=talk_id)
 
     if "chair_user_id" in request.POST:
         if not is_admin(user):
@@ -284,7 +326,7 @@ def toggle_session_chair(request: HttpRequest, talk_id: int) -> HttpResponse:
 
 def _chair_dates(user: CustomUser, event_id: int | None) -> list[date]:
     """Return the available schedule dates for the chair grid, scoped to the user's access."""
-    talks_qs = Talk.objects.scheduled().accessible_to(user)
+    talks_qs = _moderated_talks(user).scheduled()
     if event_id:
         talks_qs = talks_qs.filter(event_id=event_id)
     date_qs = (
@@ -297,12 +339,20 @@ def _chair_dates(user: CustomUser, event_id: int | None) -> list[date]:
 
 
 def _resolve_event_id(request: HttpRequest) -> int | None:
-    """Return the event id to scope the grid by, or None for a cross-event view."""
+    """
+    Return the event id to scope the grid by, or None for a cross-event view.
+
+    The default event is only used when the user moderates it. Someone who is staff for a different
+    event would otherwise land on an empty grid; they get the cross-event view instead, which shows
+    exactly the events they are staff for.
+    """
     event_param = request.GET.get("event", "")
     if event_param:
         return int(event_param) if event_param.isdigit() else None
     default_event = resolve_default_event(request)
-    return default_event.pk if default_event else None
+    if default_event is None or not is_moderator(request.user, default_event):
+        return None
+    return cast("int", default_event.pk)
 
 
 def _resolve_selected_date(request: HttpRequest, available_dates: list[date]) -> date | None:
@@ -352,9 +402,9 @@ def _build_chair_grid(
     talk, its CSS ``grid_area``, and the block id used for hover highlighting.
     """
     talks_qs = (
-        Talk.objects.filter(start_time__date=selected_date)
+        _moderated_talks(user)
+        .filter(start_time__date=selected_date)
         .scheduled()
-        .accessible_to(user)
         .select_related("room", "session_chair")
         .order_by("start_time", "room__name")
     )
@@ -434,7 +484,7 @@ def _grid_context(
         "grid_template_rows": grid_template_rows,
         "time_labels": time_labels,
         "has_grid": bool(chair_items),
-        "events": user.visible_events(),
+        "events": _chair_events(user),
         "selected_event": str(selected_event_id) if selected_event_id else "",
         "current_user_id": user.pk,
         "is_admin": admin,

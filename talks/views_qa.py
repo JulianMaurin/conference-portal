@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
     from django.utils.functional import _StrPromise as StrOrPromise
 
+    from events.models import Event
     from users.models import CustomUser
 
 
@@ -122,7 +123,7 @@ def _question_is_visible_to(question: Question, user: AbstractBaseUser | Anonymo
     """
     if question.status in _PUBLIC_STATUSES:
         return True
-    return question.user_id == user.pk or is_moderator(user)
+    return question.user_id == user.pk or is_moderator(user, question.talk.event)
 
 
 def _get_accessible_question(
@@ -223,7 +224,7 @@ class QuestionListView(LoginRequiredMixin, ListView[Question]):
                 q.user_voted = q.pk in user_voted_questions
 
         context["talk"] = self.talk
-        context["user_can_moderate"] = is_moderator(self.request.user)
+        context["user_can_moderate"] = is_moderator(self.request.user, self.talk.event)
         # Reading the thread is open to anyone who can see the talk; taking part is not. Without
         # this the form would be offered to a visitor whose submission is then refused.
         context["user_can_join_qa"] = user_can_join_qa(self.request.user, self.talk.event)
@@ -308,7 +309,7 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
         Moderators are exempt: they are the people expected to post repeatedly, and they are the
         ones who would have to unpick a limit that caught them.
         """
-        if is_moderator(request.user):
+        if is_moderator(request.user, self.talk.event):
             return None
 
         for scope, identity, rule in self._allowances():
@@ -381,7 +382,7 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
 
         # If this is an HTMX request, return to the question list
         if is_htmx_request(self.request):
-            user_can_moderate = is_moderator(self.request.user)
+            user_can_moderate = is_moderator(self.request.user, self.talk.event)
             status_filter = _get_status_filter(self.request)
             return render(
                 self.request,
@@ -410,7 +411,7 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
         validated for the limit to be atomic, but nothing was posted, so nothing should be charged
         for.
         """
-        if not is_moderator(self.request.user):
+        if not is_moderator(self.request.user, self.talk.event):
             for scope, identity, rule in self._allowances():
                 refund(scope, identity, rule)
 
@@ -472,7 +473,7 @@ def get_filtered_questions(
     if status_filter in ("approved", "answered"):
         return queryset.filter(_STATUS_Q[status_filter]).sorted_by_votes()
 
-    if is_moderator(request.user):
+    if is_moderator(request.user, talk.event):
         return _moderator_questions(queryset, status_filter)
     return _regular_user_questions(queryset, request.user, status_filter)
 
@@ -526,7 +527,7 @@ def build_question_list_context(
     return {
         "questions": questions,
         "talk": talk,
-        "user_can_moderate": is_moderator(request.user),
+        "user_can_moderate": is_moderator(request.user, talk.event),
         "status_filter": status_filter,
     }
 
@@ -600,7 +601,7 @@ def vote_question(request: HttpRequest, question_id: int) -> HttpResponse:
 def delete_question(request: HttpRequest, question_id: int) -> HttpResponse:
     """Allow a user to delete their own question."""
     question = _get_accessible_question(request.user, question_id)
-    if question.user != request.user and not is_moderator(request.user):
+    if question.user != request.user and not is_moderator(request.user, question.talk.event):
         raise PermissionDenied
     talk = question.talk
     question.delete()
@@ -742,24 +743,24 @@ class QuestionUpdateView(
 
 
 # Moderator views
-def is_moderator(user: AbstractBaseUser | AnonymousUser) -> bool:
+def is_moderator(user: AbstractBaseUser | AnonymousUser, event: Event | None) -> bool:
     """
-    Check if the user is a moderator (staff or superuser).
+    Check if the user moderates *event* (superuser, staff status, or staff for that event).
 
     Delegates to ``talks.models.is_qa_moderator``, which is the same rule spelled where the access
     predicates can reach it without importing the view layer.
     """
-    return is_qa_moderator(user)
+    return is_qa_moderator(user, event)
 
 
-class ModeratorRequiredMixin(UserPassesTestMixin):  # pragma: no cover
-    """Mixin to require moderator permissions."""
+def moderates_any_event(user: AbstractBaseUser | AnonymousUser) -> bool:
+    """
+    Check if the user moderates at least one event.
 
-    request: HttpRequest
-
-    def test_func(self) -> bool:
-        """Check if the user is a moderator."""
-        return is_moderator(self.request.user)
+    For the places that have no event to ask about yet, like opening the chair grid. Anything that
+    acts on a talk or a question must ask ``is_moderator`` about that event instead.
+    """
+    return bool(getattr(user, "moderates_any_event", False))
 
 
 def _moderate_question(
@@ -769,9 +770,15 @@ def _moderate_question(
     success_message: StrOrPromise,
 ) -> HttpResponse:
     """Apply a moderator-only state change to a question and respond."""
-    if not is_moderator(request.user):
+    # Refused before the lookup, so someone who moderates nothing gets the same 403 whether or not
+    # a question exists at this id.
+    if not moderates_any_event(request.user):
         raise PermissionDenied
     question = _get_accessible_question(request.user, question_id)
+    if not is_moderator(request.user, question.talk.event):
+        # Staff for another event. A 404, the same answer as for an id that does not exist:
+        # a 403 here would confirm a held question to someone who is not shown it.
+        raise Http404
     getattr(question, action)()
     messages.success(request, success_message)
 

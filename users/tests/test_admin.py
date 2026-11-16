@@ -3,7 +3,7 @@
 # ruff: noqa: PLC0415, PLR2004
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -516,6 +516,69 @@ class TestCustomUserAdminViews:
         assert user.is_superuser is False
         assert not user.has_usable_password()
         assert list(user.events.all()) == [event]
+
+    @staticmethod
+    def _change_form_data(user: CustomUser, **overrides: Any) -> dict[str, Any]:
+        """Return the POST body the change view needs to save *user* with nothing else edited."""
+        return {
+            "email": user.email,
+            "is_active": "on",
+            # Inline management forms the change view expects
+            "emailaddress_set-TOTAL_FORMS": "0",
+            "emailaddress_set-INITIAL_FORMS": "0",
+            "tickets-TOTAL_FORMS": "0",
+            "tickets-INITIAL_FORMS": "0",
+            "event_access_grants-TOTAL_FORMS": "0",
+            "event_access_grants-INITIAL_FORMS": "0",
+            **overrides,
+        }
+
+    def test_change_view_makes_event_staff_a_member(
+        self,
+        client: Client,
+        superuser: CustomUser,
+    ) -> None:
+        """
+        Picking a staff event also grants access to it, and the admin is told so.
+
+        Staff for a hidden event who is not a member could not open the Q&A they moderate.
+        """
+        event = baker.make(Event, name="PyCon")
+        user = baker.make(CustomUser, email="eventstaff@example.com")
+        client.force_login(superuser)
+        url = reverse("admin:users_customuser_change", args=[user.pk])
+
+        response = client.post(
+            url,
+            self._change_form_data(user, staff_events=[event.pk]),
+            follow=True,
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert list(user.staff_events.all()) == [event]
+        assert list(user.events.all()) == [event]
+        assert user.is_staff is False
+        assert any("PyCon" in str(message) for message in response.context["messages"])
+
+    def test_change_view_is_quiet_when_staff_are_already_members(
+        self,
+        client: Client,
+        superuser: CustomUser,
+    ) -> None:
+        """No membership is added, and no message shown, when there is nothing to fix."""
+        event = baker.make(Event, name="PyCon")
+        user = baker.make(CustomUser, email="eventstaff@example.com")
+        client.force_login(superuser)
+        url = reverse("admin:users_customuser_change", args=[user.pk])
+
+        response = client.post(
+            url,
+            self._change_form_data(user, events=[event.pk], staff_events=[event.pk]),
+            follow=True,
+        )
+
+        assert list(user.events.all()) == [event]
+        assert not any("PyCon" in str(message) for message in response.context["messages"])
 
     def test_add_view_post_super_user(
         self,

@@ -110,8 +110,9 @@ selection falls back to the default event.
 ## Session chair grid
 
 Moderators have a parallel grid at `/chairs/` that reuses the exact same CSS Grid layout but adds
-session-chair assignment. This view is moderator-only (staff or superuser); see
-[Questions and answers](questions.md#moderation) for who counts as a moderator.
+session-chair assignment. This view is moderator-only; see
+[Questions and answers](questions.md#moderation) for who counts as a moderator. A user who is staff
+for particular events sees only the talks of those events on this grid, and can chair only those.
 
 Source:
 [`talks/views_chair.py`](https://github.com/PioneersHub/pyconde-talks/blob/main/talks/views_chair.py),
@@ -121,7 +122,8 @@ template
 What it adds on top of the schedule grid:
 
 - **Volunteer or step down**: a moderator can claim an unassigned talk as session chair, or release
-    one they already chair. A superuser (admin) can assign any moderator to any talk, or clear it.
+    one they already chair. A superuser (admin) can assign any moderator of the talk's event to the
+    talk, or clear it.
 - **Block highlighting**: adjacent talks in the same room with only a short gap between them are
     tagged with a shared block id. Hovering any talk in a block highlights the whole stretch, and
     the blocks you chair stay highlighted, so back-to-back sessions read as one assignment.

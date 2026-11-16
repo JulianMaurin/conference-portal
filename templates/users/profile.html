@@ -56,7 +56,7 @@
       and it is not one of the five tabs. Session chairs work from their phones during the event,
       so it needs a home that a phone can reach: this page, one tap away on the Profile tab.
     {% endcomment %}
-    {% if user.is_staff or user.is_superuser %}
+    {% if user.moderates_any_event %}
       <div class="section-gap mt-8 pt-6 border-strong">
         <h2 class="text-lg font-semibold mb-2">{% trans "Session chairs" %}</h2>
         <p class="text-sm text-subtle mb-2">{% trans "See who is chairing each session, and volunteer or step down." %}</p>

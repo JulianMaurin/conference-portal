@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 def _can_see_rating_summary(user: Any, event: Event | None) -> bool:
     """Return True if the user may see aggregate rating stats for this event."""
-    if is_moderator(user):
+    if is_moderator(user, event):
         return True
     if event is None:
         # No event context (e.g. "all events" filter): default to hidden so per-event
@@ -111,7 +111,7 @@ class TalkDetailView(DetailView[Talk]):
         context["show_rating_summary"] = show_summary
 
         # Only moderators see the assigned session chair on the detail page.
-        context["user_can_moderate"] = is_moderator(self.request.user)
+        context["user_can_moderate"] = is_moderator(self.request.user, talk.event)
 
         # Get user's existing rating if authenticated
         if self.request.user.is_authenticated:
@@ -498,6 +498,11 @@ def upcoming_talks(request: HttpRequest) -> HttpResponse:
             request.user,
         )
     )
+    # Decided per talk, because the rows can come from several events. One answer for the whole
+    # list (taken from the default event) showed the hidden ratings of every other event to
+    # anyone whose default event shows them, or who is staff for it.
+    for talk in talks:
+        talk.show_rating_summary = _can_see_rating_summary(request.user, talk.event)
     saved_talk_ids: set[int] = set()
     if request.user.is_authenticated:
         saved_talk_ids = SavedTalk.talk_ids_for(cast("CustomUser", request.user))
@@ -509,10 +514,6 @@ def upcoming_talks(request: HttpRequest) -> HttpResponse:
         "saved_talk_ids": saved_talk_ids,
         "today": today.isoformat(),
         "tomorrow": (today + timedelta(days=1)).isoformat(),
-        "show_rating_summary": _can_see_rating_summary(
-            request.user,
-            resolve_default_event(request),
-        ),
     }
     return render(request, "talks/partials/upcoming_talks.html", context)
 

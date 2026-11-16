@@ -348,4 +348,4 @@ class TestIsModeratorFunction:
 
     def test_unauthenticated_user(self) -> None:
         """Return False for unauthenticated (anonymous) users."""
-        assert is_moderator(AnonymousUser()) is False
+        assert is_moderator(AnonymousUser(), None) is False

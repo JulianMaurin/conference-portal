@@ -7,6 +7,7 @@ This module provides:
 - InvalidEmailError: Exception for email validation errors
 """
 
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, ClassVar, TypedDict, Unpack
 
 from allauth.account.models import EmailAddress
@@ -177,6 +178,20 @@ class CustomUser(AbstractUser):
         help_text=_("Events the user has access to"),
     )
 
+    # A separate relation, not a role on a ``through`` model for ``events``, for the reasons spelled
+    # out on ``EventAccessGrant``: ``through`` forbids the admin's ``filter_horizontal`` widget and
+    # means migrating the live membership table.
+    staff_events: models.ManyToManyField[Event, Event] = models.ManyToManyField(
+        _EVENT_MODEL,
+        related_name="staff_users",
+        blank=True,
+        verbose_name=_("staff for events"),
+        help_text=_(
+            "Events where this user moderates the Q&A and can chair sessions, while staying a "
+            "regular attendee everywhere else. Users with staff status do not need this.",
+        ),
+    )
+
     preferred_language = models.CharField(
         _("preferred language"),
         max_length=10,
@@ -226,6 +241,33 @@ class CustomUser(AbstractUser):
         """
         email = obfuscate_email(self.email) if obfuscate else self.email
         return self.display_name.strip() or self.get_full_name().strip() or email
+
+    @cached_property
+    def staff_event_ids(self) -> frozenset[int]:
+        """
+        Return the ids of the events this user is staff for, fetched once per instance.
+
+        Cached because one request asks several times (the header link, the Q&A queue, each
+        moderation check), and a query per question would add up on a page polled every ten seconds.
+        The cache lives as long as the instance, which for ``request.user`` is one request. Code
+        that changes ``staff_events`` and then checks again on the same instance has to reload it.
+        """
+        return frozenset(self.staff_events.values_list("pk", flat=True))
+
+    @property
+    def is_site_moderator(self) -> bool:
+        """Return whether this user moderates every event (staff status or superuser)."""
+        return bool(self.is_staff or self.is_superuser)
+
+    @property
+    def moderates_any_event(self) -> bool:
+        """
+        Return whether this user moderates at least one event.
+
+        Decides whether the moderator-only pages (the chair grid) are offered at all. Which events
+        those pages then show is a separate, per-event question.
+        """
+        return self.is_site_moderator or bool(self.staff_event_ids)
 
     def visible_events(self) -> models.QuerySet[Event]:
         """

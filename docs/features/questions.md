@@ -81,8 +81,19 @@ adds Rejected for moderators.
 
 ## Moderation
 
-A moderator is any authenticated user who is staff or a superuser (`is_moderator`). Moderators see a
-banner explaining their elevated view and get inline action buttons on each question:
+The moderator role is decided per event (`is_moderator(user, event)`). A user moderates an event in
+one of three ways:
+
+- The user is a superuser. A superuser moderates every event.
+- The user has staff status (`is_staff`). Staff status also covers every event.
+- The event is in the user's `staff_events`. This user moderates only the listed events, and is a
+    regular attendee at every other event.
+
+See [Staff for one event](../getting-started/authentication.md#staff-for-one-event) for how to set
+the third option in the admin.
+
+Moderators see a banner explaining their elevated view and get inline action buttons on each
+question:
 
 - **Approved** questions can be **rejected** (hidden from the public) or **marked answered**.
 - **Answered** questions can be **rejected**.
@@ -90,8 +101,9 @@ banner explaining their elevated view and get inline action buttons on each ques
 
 Each action posts to its endpoint (`reject_question`, `mark_question_answered`, `approve_question`),
 which checks moderator permission, resolves the question through `accessible_to`, applies the state
-change, and re-renders the list fragment. A non-moderator hitting these endpoints gets a permission
-error.
+change, and re-renders the list fragment. A user who moderates no event gets a permission error. A
+user who is staff for a different event gets a 404, the same response as for a question that does
+not exist. A permission error there would confirm that a held question exists.
 
 ### Django admin
 

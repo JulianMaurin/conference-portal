@@ -66,8 +66,8 @@ Key fields:
     (the default), `moderated`, `frozen`, or `disabled`.
 - `validation_api_url` - external API that confirms a user bought a ticket for this event; blank
     disables API validation. Skipped entirely for a `public` event, which accepts any email.
-- `show_rating_summary` - whether regular users see the average rating and count. Staff and
-    superusers always see summaries.
+- `show_rating_summary` - whether regular users see the average rating and count. The event's
+    moderators always see summaries.
 - Branding URLs: `main_website_url`, `imprint_url`, `code_of_conduct_url`, `privacy_policy_url`,
     `venue_url`, `transcriptions_url`, plus `logo_svg_name`, `made_by_name`, `made_by_url`.
 - `pretalx_url` - the Pretalx event base URL. The properties `pretalx_schedule_url` and
@@ -202,10 +202,11 @@ Key fields: `talk` (`on_delete=CASCADE`), `content` (max 2000 characters), `user
 `answered()`, and `not_rejected()`. The `display_name` property obfuscates the author's email for
 the public author line.
 
-The `status` is driven by **moderators** (staff or superusers; session chairs are staff via
-`DISCORD_STAFF_ROLES`). On the Q&A page they approve, reject, or mark a question answered, which
-calls `approve()`, `reject()`, or `mark_as_answered()` to flip `status`. This is how a question
-becomes "answered" in normal use, not the [`Answer`](#answer) model below.
+The `status` is driven by **moderators**: superusers, users with staff status (for example through
+`DISCORD_STAFF_ROLES`), and users who have the event in their `staff_events`. On the Q&A page they
+approve, reject, or mark a question answered, which calls `approve()`, `reject()`, or
+`mark_as_answered()` to flip `status`. This is how a question becomes "answered" in normal use, not
+the [`Answer`](#answer) model below.
 
 A `pending` question is waiting for a moderator, either because the event runs its Q&A in
 `moderated` mode or because the spam heuristics caught it. It is visible to its author and to
@@ -276,6 +277,10 @@ Key fields:
 - `email` - unique, normalized to lowercase, used as `USERNAME_FIELD`.
 - `display_name` - optional public name shown when asking questions; validated.
 - `events` - many-to-many with `Event`, listing the events the user may access.
+- `staff_events` - many-to-many with `Event`, listing the events where the user is a moderator
+    without staff status. `is_staff` covers every event, and this field covers only the listed ones.
+    It is a separate relation, not a role on a `through` model for `events`, because a `through`
+    model disables the admin's `filter_horizontal` widget.
 
 `save()` enforces the password rule (superusers must have one, regular users must not).
 `label(obfuscate=...)` returns the best human-readable name (display name, then full name, then
