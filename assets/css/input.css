@@ -3,11 +3,20 @@
 @source "../../templates/**.html";
 @source "../../static/js/**.js";
 
-@plugin "@tailwindcss/forms";
+/* Base styles only. The plugin's own .form-input and .form-select classes would come after the ones
+   below and paint every field white in dark mode, over the light text color set for it. */
+@plugin "@tailwindcss/forms" {
+  strategy: "base";
+}
 @plugin "@tailwindcss/typography";
 
 /* Class-based dark mode: toggled via .dark on <html> */
 @variant dark (&:where(.dark, .dark *));
+
+/* Native controls (pickers, scrollbars, the time field's icon) follow the page's dark mode. */
+.dark {
+  color-scheme: dark;
+}
 
 @theme {
   /* Brand Colors */
