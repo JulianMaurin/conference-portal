@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: pyconde-talks\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-14 00:33+0100\n"
+"POT-Creation-Date: 2026-11-16 03:02+0100\n"
 "PO-Revision-Date: 2026-06-17 21:02+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: event_talks/context_processors.py:86 event_talks/context_processors.py:110
-#: talks/models.py:702 talks/templatetags/nav_tags.py:87
+#: staffing/models.py:54 talks/models.py:705 talks/templatetags/nav_tags.py:87
 #: templates/base.html:126 templates/talks/partials/dashboard_stats.html:31
 #: templates/talks/partials/dashboard_stats.html:63
 #: templates/talks/talk_list.html:10 users/adapters.py:473
@@ -44,15 +44,15 @@ msgstr "Alemão"
 msgid "Spanish"
 msgstr "Espanhol"
 
-#: events/admin.py:25 users/models.py:218
+#: events/admin.py:29 users/models.py:218
 msgid "users"
 msgstr "usuários"
 
-#: events/admin.py:26 events/admin.py:105
+#: events/admin.py:30 events/admin.py:109
 msgid "Users with access"
 msgstr "Usuários com acesso"
 
-#: events/admin.py:28
+#: events/admin.py:32
 msgid ""
 "Move users to the right to grant access, to the left to revoke it. Use the "
 "filter box to search."
@@ -60,7 +60,7 @@ msgstr ""
 "Mova os usuários para a direita para conceder acesso e para a esquerda para "
 "revogá-lo. Use a caixa de filtro para pesquisar."
 
-#: events/admin.py:109
+#: events/admin.py:113
 msgid ""
 "Grant or revoke access for multiple users at once. Changes are saved when "
 "the event is saved."
@@ -68,15 +68,15 @@ msgstr ""
 "Conceda ou revogue o acesso de vários usuários de uma vez. As alterações são "
 "salvas quando o evento é salvo."
 
-#: events/admin.py:115
+#: events/admin.py:119
 msgid "Branding"
 msgstr "Identidade visual"
 
-#: events/admin.py:131 talks/admin.py:102
+#: events/admin.py:135 talks/admin.py:104
 msgid "Pretalx"
 msgstr "Pretalx"
 
-#: events/admin.py:136
+#: events/admin.py:153
 msgid "API configured"
 msgstr "API configurada"
 
@@ -212,8 +212,10 @@ msgstr "URL para a página do organizador ou da comunidade"
 msgid "Pretalx event base URL (e.g., 'https://pretalx.com/my-event')"
 msgstr "URL base do evento no Pretalx (ex.: 'https://pretalx.com/my-event')"
 
-#: events/models.py:196 talks/admin.py:169
+#: events/models.py:196 talks/admin.py:171
 #: templates/partials/event_selector.html:4
+#: templates/staffing/allocation.html:10
+#: templates/staffing/availability.html:15
 #: templates/talks/partials/dashboard_stats.html:62
 msgid "Event"
 msgstr "Evento"
@@ -222,123 +224,982 @@ msgstr "Evento"
 msgid "Events"
 msgstr "Eventos"
 
-#: talks/admin.py:36 templates/talks/talk_detail.html:155
+#: staffing/admin.py:72 staffing/models.py:128
+msgid "Staff role"
+msgstr "Função de voluntariado"
+
+#: staffing/admin.py:73
+msgid "Staff roles (in talks, or in shifts at a station)"
+msgstr "Funções de voluntariado (em palestras ou em turnos de um posto)"
+
+#: staffing/admin.py:83 staffing/models.py:203
+msgid "Station"
+msgstr "Posto"
+
+#: staffing/admin.py:84
+msgid "Stations (places that are not talk rooms, such as the reception)"
+msgstr "Postos (lugares que não são salas de palestras, como a recepção)"
+
+#: staffing/admin.py:94 staffing/models.py:843 staffing/models.py:844
+msgid "Staffing settings"
+msgstr "Configurações da escala"
+
+#: staffing/admin.py:95
+msgid "Staffing settings (changes of place and fairness)"
+msgstr "Configurações da escala (trocas de lugar e equilíbrio)"
+
+#: staffing/admin.py:103
+msgid "Staff slots override"
+msgstr "Exceção de vagas"
+
+#: staffing/admin.py:105
+msgid ""
+"Staff slots (only for roles where this talk differs from the event's default)"
+msgstr ""
+"Vagas (somente para as funções em que esta palestra difere do padrão do "
+"evento)"
+
+#: staffing/admin.py:162
+msgid "Day"
+msgstr "Dia"
+
+#: staffing/admin.py:163 templates/staffing/partials/availability_when.html:56
+msgid "From"
+msgstr "De"
+
+#: staffing/admin.py:164
+msgid "To"
+msgstr "Até"
+
+#: staffing/admin.py:166
+msgid "Length of each shift, in minutes"
+msgstr "Duração de cada turno, em minutos"
+
+#: staffing/admin.py:170
+msgid "The last shift ends at the end time and may be shorter."
+msgstr "O último turno termina no horário final e pode ser mais curto."
+
+#: staffing/admin.py:179
+#, python-format
+msgid "People as %(role)s"
+msgstr "Pessoas como %(role)s"
+
+#: staffing/admin.py:189
+msgid "The end must be after the start."
+msgstr "O fim deve ser depois do início."
+
+#: staffing/admin.py:191
+msgid "Each shift needs at least one person in some role."
+msgstr "Cada turno precisa de pelo menos uma pessoa em alguma função."
+
+#: staffing/admin.py:218 staffing/models.py:226
+msgid "Shifts"
+msgstr "Turnos"
+
+#: staffing/admin.py:222
+msgid "Save the station first, then create its shifts."
+msgstr "Salve primeiro o posto e depois crie os turnos."
+
+#: staffing/admin.py:224
+msgid "Generate a day of shifts"
+msgstr "Criar os turnos de um dia"
+
+#: staffing/admin.py:263
+#, python-format
+msgid "%(count)s shifts created."
+msgstr "%(count)s turnos criados."
+
+#: staffing/admin.py:269
+#, python-format
+msgid "Generate shifts at %(station)s"
+msgstr "Criar turnos em %(station)s"
+
+#: staffing/forms.py:28
+msgid "Most hours on duty per day"
+msgstr "Máximo de horas na escala por dia"
+
+#: staffing/forms.py:29
+msgid "Leave empty for no limit."
+msgstr "Deixe em branco para não ter limite."
+
+#: staffing/forms.py:38
+msgid "Note for the organizers"
+msgstr "Observação para a organização"
+
+#: staffing/models.py:55
+msgid "Shifts at a station"
+msgstr "Turnos em um posto"
+
+#: staffing/models.py:60
+msgid "Nice to have"
+msgstr "Desejável"
+
+#: staffing/models.py:61 staffing/models.py:803
+msgid "Normal"
+msgstr "Normal"
+
+#: staffing/models.py:62
+msgid "Essential"
+msgstr "Essencial"
+
+#: staffing/models.py:68
+msgid "Event this role belongs to"
+msgstr "Evento ao qual esta função pertence"
+
+#: staffing/models.py:72
+msgid "Short name shown on the staffing grid, for example 'Session Chair'"
+msgstr "Nome curto exibido na grade da escala, por exemplo “Session Chair”"
+
+#: staffing/models.py:76
+msgid "What the volunteer does in this role. Shown to volunteers."
+msgstr "O que a pessoa faz nesta função. É exibido aos voluntários."
+
+#: staffing/models.py:83
+msgid ""
+"Talks: needed in the talks, such as a session chair. Shifts: needed at a "
+"station, such as the reception, during the shifts you create there."
+msgstr ""
+"Palestras: necessária nas palestras, como a moderação de sessão. Turnos: "
+"necessária em um posto, como a recepção, durante os turnos que você criar "
+"ali."
+
+#: staffing/models.py:90
+msgid ""
+"For a talk role: how many people each talk needs in this role. Use 0 for a "
+"role that only some talks need, and set the number on those talks. A shift "
+"role ignores this: each shift states its own numbers."
+msgstr ""
+"Para uma função de palestras: quantas pessoas cada palestra precisa nesta "
+"função. Use 0 para uma função que só algumas palestras precisam e defina o "
+"número nessas palestras. Uma função de turnos ignora isto: cada turno "
+"informa seus próprios números."
+
+#: staffing/models.py:99
+msgid ""
+"When there are not enough volunteers, the automatic allocation fills the "
+"more important roles first."
+msgstr ""
+"Quando não há voluntários suficientes, a alocação automática preenche "
+"primeiro as funções mais importantes."
+
+#: staffing/models.py:106
+msgid ""
+"Allow one person to hold this role together with another role in the same "
+"talk or shift. The automatic allocation only doubles up when nobody else is "
+"free. Turn this off for a role that needs someone's full attention, such as "
+"A/V."
+msgstr ""
+"Permite que uma pessoa tenha esta função junto com outra na mesma palestra "
+"ou turno. A alocação automática só acumula funções quando não há mais "
+"ninguém livre. Desative para uma função que exige atenção total, como áudio "
+"e vídeo."
+
+#: staffing/models.py:113
+msgid "Position on the staffing grid. Lower numbers come first."
+msgstr "Posição na grade da escala. Números menores vêm primeiro."
+
+#: staffing/models.py:118
+msgid ""
+"Inactive roles are hidden from the grid and ignored by the allocation. "
+"Existing assignments are kept."
+msgstr ""
+"Funções inativas ficam ocultas na grade e são ignoradas pela alocação. As "
+"alocações existentes são mantidas."
+
+#: staffing/models.py:129
+msgid "Staff roles"
+msgstr "Funções de voluntariado"
+
+#: staffing/models.py:154
+msgid "People needed in this role for this talk. Use 0 for none."
+msgstr ""
+"Pessoas necessárias nesta função para esta palestra. Use 0 para nenhuma."
+
+#: staffing/models.py:160
+msgid "Staff slots for a talk"
+msgstr "Vagas de uma palestra"
+
+#: staffing/models.py:161
+msgid "Staff slots for talks"
+msgstr "Vagas das palestras"
+
+#: staffing/models.py:174
+msgid "The role belongs to a different event than this talk."
+msgstr "A função pertence a um evento diferente do desta palestra."
+
+#: staffing/models.py:190
+msgid "For example 'Reception'"
+msgstr "Por exemplo “Recepção”"
+
+#: staffing/models.py:193
+msgid "Where it is and what happens there. Shown to volunteers."
+msgstr "Onde fica e o que acontece ali. É exibido aos voluntários."
+
+#: staffing/models.py:197
+msgid ""
+"Position on the staffing grid, after the rooms. Lower numbers come first."
+msgstr ""
+"Posição na grade da escala, depois das salas. Números menores vêm primeiro."
+
+#: staffing/models.py:204
+msgid "Stations"
+msgstr "Postos"
+
+#: staffing/models.py:225 templates/staffing/partials/grid_table.html:50
+#: templates/staffing/partials/grid_table.html:124
+#: templates/staffing/partials/my_ask.html:22
+msgid "Shift"
+msgstr "Turno"
+
+#: staffing/models.py:247
+msgid "People needed in this role during this shift."
+msgstr "Pessoas necessárias nesta função durante este turno."
+
+#: staffing/models.py:253
+msgid "Staff slots for a shift"
+msgstr "Vagas de um turno"
+
+#: staffing/models.py:254
+msgid "Staff slots for shifts"
+msgstr "Vagas dos turnos"
+
+#: staffing/models.py:269
+msgid "The role belongs to a different event than this shift."
+msgstr "A função pertence a um evento diferente do deste turno."
+
+#: staffing/models.py:271
+msgid "Only shift roles can be needed in a shift."
+msgstr "Em um turno só podem ser necessárias funções de turnos."
+
+#: staffing/models.py:292
+msgid "Session chair from before roles existed"
+msgstr "Moderação de sessão de antes das funções existirem"
+
+#: staffing/models.py:293
+msgid "Assigned by an administrator"
+msgstr "Atribuída pela administração"
+
+#: staffing/models.py:294 templates/staffing/allocation.html:6
+#: templates/staffing/allocation_run.html:7
+#: templates/staffing/partials/tabs.html:15
+msgid "Automatic allocation"
+msgstr "Alocação automática"
+
+#: staffing/models.py:295
+msgid "Taken by the volunteer shortly before the start"
+msgstr "Assumido pela própria pessoa pouco antes do início"
+
+#: staffing/models.py:300
+msgid "The volunteer is no longer available at this time"
+msgstr "A pessoa não está mais disponível nesse horário"
+
+#: staffing/models.py:335
+msgid ""
+"Keep this assignment when the automatic allocation runs again. Manual "
+"assignments are always kept."
+msgstr ""
+"Manter esta alocação quando a alocação automática for executada de novo. As "
+"alocações manuais são sempre mantidas."
+
+#: staffing/models.py:344
+msgid ""
+"Set when the volunteer's free time no longer covers this duty. An "
+"administrator decides."
+msgstr ""
+"Marcado quando o tempo livre da pessoa já não cobre esta tarefa. A "
+"organização decide."
+
+#: staffing/models.py:369
+msgid "Staff assignment"
+msgstr "Alocação"
+
+#: staffing/models.py:370
+msgid "Staff assignments"
+msgstr "Alocações"
+
+#: staffing/models.py:449
+msgid "Given-up spot"
+msgstr "Vaga cedida"
+
+#: staffing/models.py:450
+msgid "Given-up spots"
+msgstr "Vagas cedidas"
+
+#: staffing/models.py:473
+msgid "Favorite"
+msgstr "Favorito"
+
+#: staffing/models.py:474
+msgid "Happy to"
+msgstr "Com prazer"
+
+#: staffing/models.py:475
+msgid "If needed"
+msgstr "Se precisar"
+
+#: staffing/models.py:476 users/admin.py:450
+msgid "Never"
+msgstr "Nunca"
+
+#: staffing/models.py:495
+msgid "Most minutes on duty per day. Empty means no limit."
+msgstr "Máximo de minutos na escala por dia. Vazio significa sem limite."
+
+#: staffing/models.py:500
+msgid "Anything the organizers should know."
+msgstr "Qualquer coisa que a organização precise saber."
+
+#: staffing/models.py:509
+msgid "Volunteer profile"
+msgstr "Perfil de voluntário"
+
+#: staffing/models.py:510
+msgid "Volunteer profiles"
+msgstr "Perfis de voluntários"
+
+#: staffing/models.py:544
+msgid "Availability"
+msgstr "Disponibilidade"
+
+#: staffing/models.py:545
+msgid "Availabilities"
+msgstr "Disponibilidades"
+
+#: staffing/models.py:591
+msgid "Place preference"
+msgstr "Preferência de lugar"
+
+#: staffing/models.py:592
+msgid "Place preferences"
+msgstr "Preferências de lugar"
+
+#: staffing/models.py:634
+msgid "Role preference"
+msgstr "Preferência de função"
+
+#: staffing/models.py:635
+msgid "Role preferences"
+msgstr "Preferências de função"
+
+#: staffing/models.py:662
+msgid "Wants to sit in the audience"
+msgstr "Quer assistir da plateia"
+
+#: staffing/models.py:663
+msgid "Could not do this duty"
+msgstr "Não pôde fazer esta tarefa"
+
+#: staffing/models.py:685
+msgid ""
+"How much they like this duty. Empty means the level of its place counts."
+msgstr ""
+"O quanto a pessoa gosta desta tarefa. Vazio significa que vale o nível do "
+"lugar."
+
+#: staffing/models.py:692
+msgid "Wish"
+msgstr "Desejo"
+
+#: staffing/models.py:693 templates/staffing/allocation.html:119
+msgid "Wishes"
+msgstr "Desejos"
+
+#: staffing/models.py:757
+msgid "Ask"
+msgstr "Pedido"
+
+#: staffing/models.py:758
+msgid "Asks"
+msgstr "Pedidos"
+
+#: staffing/models.py:802
+msgid "Relaxed: preferences count more than an even load"
+msgstr "Flexível: as preferências contam mais do que uma divisão equilibrada"
+
+#: staffing/models.py:804
+msgid "Strict: an even load counts more than preferences"
+msgstr "Rigoroso: uma divisão equilibrada conta mais do que as preferências"
+
+#: staffing/models.py:814
+msgid ""
+"Minutes a volunteer needs to get from one place to another. Two duties in "
+"different places (rooms or stations) with no more than this between them "
+"count as a tight change of place."
+msgstr ""
+"Minutos que uma pessoa precisa para ir de um lugar a outro. Duas tarefas em "
+"lugares diferentes (salas ou postos) com no máximo esse intervalo entre elas "
+"contam como uma troca de lugar apertada."
+
+#: staffing/models.py:822
+msgid ""
+"Minutes before a talk or shift starts from which a volunteer may take an "
+"open spot in it themselves, without an administrator. 0 turns this off."
+msgstr ""
+"Minutos antes do início de uma palestra ou turno a partir dos quais uma "
+"pessoa pode assumir uma vaga aberta sozinha, sem a organização. 0 desativa "
+"isso."
+
+#: staffing/models.py:829
+msgid ""
+"Never plan a tight room change automatically, even if a slot stays empty. "
+"Turn this off to allow one when there is no other way to fill a slot. It is "
+"then listed as a warning."
+msgstr ""
+"Nunca planejar automaticamente uma troca de sala apertada, mesmo que uma "
+"vaga fique vazia. Desative para permitir quando não houver outra forma de "
+"preencher uma vaga. Nesse caso ela aparece como aviso."
+
+#: staffing/models.py:837
+msgid "How much an even load counts against the volunteers' preferences."
+msgstr ""
+"Quanto uma divisão equilibrada conta em relação às preferências dos "
+"voluntários."
+
+#: staffing/models.py:869
+msgid "Plan again: replace earlier automatic assignments that are not locked"
+msgstr ""
+"Planejar de novo: substituir as alocações automáticas anteriores que não "
+"estão fixadas"
+
+#: staffing/models.py:870
+msgid "Only fill empty slots: keep every existing assignment"
+msgstr "Só preencher vagas vazias: manter todas as alocações existentes"
+
+#: staffing/models.py:875
+msgid "Running"
+msgstr "Em execução"
+
+#: staffing/models.py:876
+msgid "Preview"
+msgstr "Prévia"
+
+#: staffing/models.py:877 talks/admin_pretalx.py:44 talks/admin_pretalx.py:112
+msgid "Applied"
+msgstr "Aplicada"
+
+#: staffing/models.py:878
+msgid "Discarded"
+msgstr "Descartada"
+
+#: staffing/models.py:879
+msgid "Failed"
+msgstr "Falhou"
+
+#: staffing/models.py:911
+msgid "Allocation run"
+msgstr "Execução da alocação"
+
+#: staffing/models.py:912
+msgid "Allocation runs"
+msgstr "Execuções da alocação"
+
+#: staffing/services.py:300
+msgid " and more"
+msgstr " e mais"
+
+#: staffing/services.py:310
+#, python-format
+msgid "%(label)s is already on duty at the same time: %(talks)s%(suffix)s"
+msgstr "%(label)s já está na escala no mesmo horário: %(talks)s%(suffix)s"
+
+#: staffing/services.py:332
+#, python-format
+msgid "%(label)s is already %(role)s here, and that cannot be combined."
+msgstr "%(label)s já é %(role)s aqui, e isso não pode ser combinado."
+
+#: staffing/services.py:345
+#, python-format
+msgid ""
+"%(label)s will have under %(minutes)s minutes to change places: "
+"%(talks)s%(suffix)s"
+msgstr ""
+"%(label)s terá menos de %(minutes)s minutos para trocar de lugar: "
+"%(talks)s%(suffix)s"
+
+#: staffing/services.py:372
+#, python-format
+msgid "%(label)s planned to be in an audience at this time."
+msgstr "%(label)s planejou estar na plateia neste horário."
+
+#: staffing/services.py:374
+#, python-format
+msgid "%(label)s could not do this before."
+msgstr "%(label)s já não pôde fazer isto antes."
+
+#: staffing/services.py:376
+#, python-format
+msgid "%(label)s did not say they are free at this time."
+msgstr "%(label)s não informou estar livre neste horário."
+
+#: staffing/services.py:378
+#, python-format
+msgid "%(label)s does not want this duty."
+msgstr "%(label)s não quer esta tarefa."
+
+#: staffing/services.py:381
+#, python-format
+msgid "%(label)s does not want to be at %(place)s."
+msgstr "%(label)s não quer estar em %(place)s."
+
+#: staffing/services.py:389
+#, python-format
+msgid "%(label)s does not want to be %(role)s."
+msgstr "%(label)s não quer ser %(role)s."
+
+#: staffing/services.py:418
+#, python-format
+msgid "%(label)s is not staff for this event."
+msgstr "%(label)s não faz parte da equipe deste evento."
+
+#: staffing/services.py:420
+#, python-format
+msgid "%(label)s already holds this role here."
+msgstr "%(label)s já tem esta função aqui."
+
+#: staffing/services.py:459 staffing/services.py:568
+msgid "This slot does not exist any more."
+msgstr "Esta vaga não existe mais."
+
+#: staffing/services.py:521 staffing/services.py:701 staffing/services.py:775
+msgid "This is over already."
+msgstr "Isso já terminou."
+
+#: staffing/services.py:534
+msgid "Your spot is free again. The organizers will see that you gave it up."
+msgstr "Sua vaga está livre de novo. A organização verá que você a cedeu."
+
+#: staffing/services.py:561
+msgid "This spot can be taken only shortly before the start. Ask for it."
+msgstr "Esta vaga só pode ser assumida pouco antes do início. Peça-a."
+
+#: staffing/services.py:566
+msgid "Someone took this spot a moment ago."
+msgstr "Alguém acabou de assumir esta vaga."
+
+#: staffing/services.py:585
+msgid "The spot is yours. The organizers will see that you took it."
+msgstr "A vaga é sua. A organização verá que você a assumiu."
+
+#: staffing/services.py:682
+#, python-format
+msgid ""
+"You are on duty at that time: %(talks)s%(suffix)s. Ask an organizer to "
+"change it."
+msgstr ""
+"Você está na escala nesse horário: %(talks)s%(suffix)s. Peça à organização "
+"para mudar."
+
+#: staffing/services.py:693
+#, python-format
+msgid "This replaces your wish for something at the same time: %(talks)s"
+msgstr "Isto substitui o seu desejo para algo no mesmo horário: %(talks)s"
+
+#: staffing/services.py:710
+msgid "You already have this spot."
+msgstr "Você já tem esta vaga."
+
+#: staffing/services.py:733
+msgid "This is outside the free time you gave. Your ask still counts."
+msgstr ""
+"Isso fica fora do tempo livre que você informou. Seu pedido vale mesmo assim."
+
+#: staffing/services.py:779
+msgid "Your asks for this one are taken back."
+msgstr "Seus pedidos para isto foram desfeitos."
+
+#: staffing/services.py:831
+#, python-format
+msgid "#%(number)s on their list"
+msgstr "nº %(number)s da lista"
+
+#: staffing/services.py:834
+msgid "in an audience"
+msgstr "na plateia"
+
+#: staffing/services.py:836
+msgid "could not do it before"
+msgstr "não pôde antes"
+
+#: staffing/services.py:838
+msgid "not free"
+msgstr "não está livre"
+
+#: staffing/services.py:840
+msgid "never this duty"
+msgstr "nunca esta tarefa"
+
+#: staffing/services.py:842
+msgid "never this place"
+msgstr "nunca este lugar"
+
+#: staffing/services.py:844
+msgid "never this role"
+msgstr "nunca este papel"
+
+#: staffing/services.py:848
+msgid "likes it here"
+msgstr "gosta daqui"
+
+#: staffing/services.py:849
+msgid "here only if needed"
+msgstr "aqui só se precisar"
+
+#: staffing/services.py:852
+msgid "favorite role"
+msgstr "papel favorito"
+
+#: staffing/services.py:853
+msgid "role only if needed"
+msgstr "papel só se precisar"
+
+#: staffing/services.py:890
+msgid "Asked for this"
+msgstr "Pediu isto"
+
+#: staffing/services.py:891
+msgid "Free, favorite place and role"
+msgstr "Livre, lugar e função favoritos"
+
+#: staffing/services.py:892
+msgid "Free"
+msgstr "Livre"
+
+#: staffing/services.py:893
+msgid "Declared nothing yet"
+msgstr "Ainda não informou nada"
+
+#: staffing/services.py:894
+msgid "Not free or not willing"
+msgstr "Não livre ou sem disposição"
+
+#: staffing/services.py:895
+msgid "On duty elsewhere at this time"
+msgstr "Na escala em outro lugar neste horário"
+
+#: staffing/templatetags/staffing_tags.py:37
+#, python-format
+msgid "%(minutes)s min"
+msgstr "%(minutes)s min"
+
+#: staffing/templatetags/staffing_tags.py:39
+#, python-format
+msgid "%(hours)s h"
+msgstr "%(hours)s h"
+
+#: staffing/templatetags/staffing_tags.py:40
+#, python-format
+msgid "%(hours)s h %(minutes)s min"
+msgstr "%(hours)s h %(minutes)s min"
+
+#: staffing/views_allocation.py:56
+msgid "asked for this"
+msgstr "pediu isto"
+
+#: staffing/views_allocation.py:57
+msgid "likes this place"
+msgstr "gosta deste lugar"
+
+#: staffing/views_allocation.py:58
+msgid "likes this role"
+msgstr "gosta desta função"
+
+#: staffing/views_allocation.py:59
+msgid "was already assigned here"
+msgstr "já estava alocada aqui"
+
+#: staffing/views_allocation.py:60
+msgid "stays in the same place after a duty they already have"
+msgstr "fica no mesmo lugar depois de uma tarefa que já tem"
+
+#: staffing/views_allocation.py:61
+msgid "already here in another role"
+msgstr "já está aqui em outra função"
+
+#: staffing/views_allocation.py:184
+msgid "No longer free at this time."
+msgstr "Não está mais livre neste horário."
+
+#: staffing/views_allocation.py:191
+msgid "Plans to be in an audience at this time."
+msgstr "Planeja estar na plateia neste horário."
+
+#: staffing/views_allocation.py:193
+msgid "Ruled out this duty."
+msgstr "Descartou esta tarefa."
+
+#: staffing/views_allocation.py:195
+msgid "Ruled out this place."
+msgstr "Descartou este lugar."
+
+#: staffing/views_allocation.py:197
+msgid "Ruled out this role."
+msgstr "Descartou esta função."
+
+#: staffing/views_allocation.py:222
+#, python-format
+msgid "Gave up the spot: %(reason)s"
+msgstr "Cedeu a vaga: %(reason)s"
+
+#: staffing/views_allocation.py:223
+msgid "no reason given"
+msgstr "sem motivo informado"
+
+#: staffing/views_allocation.py:275
+msgid "A plan for this event is already being computed."
+msgstr "Um plano para este evento já está sendo calculado."
+
+#: staffing/views_allocation.py:383
+msgid "(deleted user)"
+msgstr "(conta excluída)"
+
+#: staffing/views_allocation.py:397
+#, python-format
+msgid "asked for this, #%(number)s on their list"
+msgstr "pediu isto, nº %(number)s da lista"
+
+#: staffing/views_allocation.py:426
+msgid "Nobody is free here at this time."
+msgstr "Ninguém está livre aqui neste horário."
+
+#: staffing/views_allocation.py:429
+#, python-format
+msgid "%(n)s volunteer is on duty elsewhere at that time"
+msgid_plural "%(n)s volunteers are on duty elsewhere at that time"
+msgstr[0] "%(n)s pessoa está na escala em outro lugar nesse horário"
+msgstr[1] "%(n)s pessoas estão na escala em outro lugar nesse horário"
+
+#: staffing/views_allocation.py:434
+#, python-format
+msgid "%(n)s volunteer has reached their daily limit"
+msgid_plural "%(n)s volunteers have reached their daily limit"
+msgstr[0] "%(n)s pessoa atingiu o limite diário"
+msgstr[1] "%(n)s pessoas atingiram o limite diário"
+
+#: staffing/views_allocation.py:439
+#, python-format
+msgid "%(n)s volunteer would have to change places too quickly"
+msgid_plural "%(n)s volunteers would have to change places too quickly"
+msgstr[0] "%(n)s pessoa teria que trocar de lugar rápido demais"
+msgstr[1] "%(n)s pessoas teriam que trocar de lugar rápido demais"
+
+#: staffing/views_allocation.py:444
+#, python-format
+msgid "%(n)s volunteer already has another role here"
+msgid_plural "%(n)s volunteers already have another role here"
+msgstr[0] "%(n)s pessoa já tem outra função aqui"
+msgstr[1] "%(n)s pessoas já têm outra função aqui"
+
+#: staffing/views_allocation.py:449
+#, python-format
+msgid "%(n)s volunteer already does a fair share"
+msgid_plural "%(n)s volunteers already do a fair share"
+msgstr[0] "%(n)s pessoa já faz uma parte justa"
+msgstr[1] "%(n)s pessoas já fazem uma parte justa"
+
+#: staffing/views_allocation.py:454
+#, python-format
+msgid "%(n)s volunteer fits better elsewhere in the plan"
+msgid_plural "%(n)s volunteers fit better elsewhere in the plan"
+msgstr[0] "%(n)s pessoa se encaixa melhor em outra parte do plano"
+msgstr[1] "%(n)s pessoas se encaixam melhor em outra parte do plano"
+
+#: staffing/views_allocation.py:466
+msgid "The role was already filled by an assignment that stays."
+msgstr "A função já estava preenchida por uma alocação que é mantida."
+
+#: staffing/views_allocation.py:468
+msgid "Gets another of their asks at that time instead."
+msgstr "Recebe em vez disso outro dos seus pedidos nesse horário."
+
+#: staffing/views_allocation.py:471
+#, python-format
+msgid "Needed at the same time in: %(talk)s"
+msgstr "Necessária no mesmo horário em: %(talk)s"
+
+#: staffing/views_allocation.py:476
+#, python-format
+msgid ""
+"%(winners)s also asked for it, and has a lower load or answered earlier."
+msgstr ""
+"Também foi pedida por %(winners)s, com menos carga ou com resposta anterior."
+
+#: staffing/views_allocation.py:479
+#, python-format
+msgid "The plan works out better with %(winners)s here."
+msgstr "O plano fica melhor com %(winners)s nesta vaga."
+
+#: staffing/views_allocation.py:480
+msgid ""
+"It did not fit the rest of the plan, for example a daily limit or a change "
+"of place."
+msgstr ""
+"Não se encaixou no restante do plano, por exemplo por um limite diário ou "
+"uma troca de lugar."
+
+#: staffing/views_allocation.py:579
+msgid ""
+"This plan was not applied. Something changed since it was computed, or it "
+"was already applied or discarded. Start a new run."
+msgstr ""
+"Este plano não foi aplicado. Algo mudou desde que ele foi calculado, ou ele "
+"já tinha sido aplicado ou descartado. Inicie uma nova execução."
+
+#: staffing/views_allocation.py:584
+msgid "The plan is applied."
+msgstr "O plano foi aplicado."
+
+#: staffing/views_availability.py:163
+#: templates/staffing/partials/availability_when.html:77
+msgid "(next day)"
+msgstr "(dia seguinte)"
+
+#: staffing/views_availability.py:329
+msgid "Each range needs a start before its end, as HH:MM."
+msgstr "Cada intervalo precisa de um início antes do fim, no formato HH:MM."
+
+#: staffing/views_availability.py:332
+#, python-format
+msgid ""
+"A range can run past midnight only until %(time)s. Check the start and the "
+"end."
+msgstr ""
+"Um intervalo só pode passar da meia-noite até as %(time)s. Confira o início "
+"e o fim."
+
+#: staffing/views_availability.py:372
+msgid "Saved."
+msgstr "Salvo."
+
+#: staffing/views_availability.py:376
+#, python-format
+msgid ""
+"You have a duty outside your free time: %(duties)s. The organizers will see "
+"it."
+msgstr ""
+"Você tem uma tarefa fora do seu tempo livre: %(duties)s. A organização verá "
+"isso."
+
+#: staffing/views_availability.py:427
+msgid "Your wishes are saved."
+msgstr "Suas preferências foram salvas."
+
+#: talks/admin.py:38 templates/talks/talk_detail.html:166
 msgid "Rating comments"
 msgstr "Comentários das avaliações"
 
-#: talks/admin.py:46
+#: talks/admin.py:48
 msgid "With comments"
 msgstr "Com comentários"
 
-#: talks/admin.py:47
+#: talks/admin.py:49
 msgid "Without comments"
 msgstr "Sem comentários"
 
-#: talks/admin.py:108 talks/admin.py:393
+#: talks/admin.py:110 talks/admin.py:396
 msgid "Links"
 msgstr "Links"
 
-#: talks/admin.py:126 talks/admin.py:271
+#: talks/admin.py:128 talks/admin.py:273
 msgid "Talk Count"
 msgstr "Total de palestras"
 
-#: talks/admin.py:131
+#: talks/admin.py:133
 msgid "Streaming Count"
 msgstr "Total de transmissões"
 
-#: talks/admin.py:136
+#: talks/admin.py:138
 msgid "Has Slido"
 msgstr "Tem Slido"
 
-#: talks/admin.py:182 talks/admin.py:387
+#: talks/admin.py:184 talks/admin.py:390
 msgid "Media"
 msgstr "Mídia"
 
-#: talks/admin.py:189 talks/admin.py:196
+#: talks/admin.py:191 talks/admin.py:198
 msgid "Video Link"
 msgstr "Link do vídeo"
 
-#: talks/admin.py:200 talks/admin.py:207
+#: talks/admin.py:202 talks/admin.py:209
 #: templates/talks/partials/upcoming_talks.html:102
-#: templates/talks/talk_detail.html:131 templates/talks/talk_detail.html:213
+#: templates/talks/talk_detail.html:142 templates/talks/talk_detail.html:224
 #: templates/talks/talk_list.html:252
 msgid "Transcription"
 msgstr "Transcrição"
 
-#: talks/admin.py:242
+#: talks/admin.py:244
 msgid "Personal Information"
 msgstr "Informações pessoais"
 
-#: talks/admin.py:248
+#: talks/admin.py:250
 msgid "Integration"
 msgstr "Integração"
 
-#: talks/admin.py:260
+#: talks/admin.py:262
 msgid "Avatar"
 msgstr "Avatar"
 
-#: talks/admin.py:267
+#: talks/admin.py:269
 #, python-brace-format
 msgid "Avatar of {}"
 msgstr "Avatar de {}"
 
-#: talks/admin.py:381
+#: talks/admin.py:384
 msgid "Scheduling"
 msgstr "Agendamento"
 
-#: talks/admin.py:406
+#: talks/admin.py:409
 msgid "Settings"
 msgstr "Configurações"
 
-#: talks/admin.py:471
+#: talks/admin.py:474
 msgid "Avg Rating"
 msgstr "Avaliação média"
 
-#: talks/admin.py:479
+#: talks/admin.py:482
 msgid "# Ratings"
 msgstr "Nº de avaliações"
 
-#: talks/admin.py:484
+#: talks/admin.py:487
 msgid "# Saves"
 msgstr "Nº de salvamentos"
 
-#: talks/admin.py:489 talks/models.py:99 templates/talks/talk_detail.html:56
+#: talks/admin.py:492 talks/models.py:99 templates/talks/talk_detail.html:67
 msgid "Room"
 msgstr "Sala"
 
-#: talks/admin.py:494
+#: talks/admin.py:497
 msgid "Image Preview"
 msgstr "Pré-visualização da imagem"
 
-#: talks/admin.py:501 talks/admin.py:507
+#: talks/admin.py:504 talks/admin.py:510
 #, python-brace-format
 msgid "Preview of {}"
 msgstr "Pré-visualização de {}"
 
-#: talks/admin.py:511 talks/views.py:335
+#: talks/admin.py:514 talks/views.py:351
 msgid "Upcoming"
 msgstr "Em breve"
 
-#: talks/admin.py:516
+#: talks/admin.py:519
 msgid "Has Video"
 msgstr "Tem vídeo"
 
-#: talks/admin.py:526
+#: talks/admin.py:529
 msgid "Active Streaming"
 msgstr "Transmissão ativa"
 
-#: talks/admin.py:530
+#: talks/admin.py:533
 msgid "No room or time scheduled"
 msgstr "Sem sala ou horário agendado"
 
-#: talks/admin.py:535
+#: talks/admin.py:538
 #, python-brace-format
 msgid ""
 "Streaming from {} to {} - <a href=\"{}\" target=\"_blank\">Video Link</a>"
 msgstr ""
 "Transmissão das {} às {} - <a href=\"{}\" target=\"_blank\">Link do vídeo</a>"
 
-#: talks/admin.py:541
+#: talks/admin.py:544
 msgid "No active streaming found for this time slot"
 msgstr "Nenhuma transmissão ativa encontrada para este horário"
 
@@ -349,10 +1210,6 @@ msgstr "status"
 #: talks/admin_pretalx.py:43 talks/admin_pretalx.py:115
 msgid "Pending"
 msgstr "Pendente"
-
-#: talks/admin_pretalx.py:44 talks/admin_pretalx.py:112
-msgid "Applied"
-msgstr "Aplicada"
 
 #: talks/admin_pretalx.py:45 talks/admin_pretalx.py:114
 msgid "Dismissed"
@@ -644,7 +1501,7 @@ msgstr "Painel"
 msgid "Plenary"
 msgstr "Plenária"
 
-#: talks/models.py:548 talks/models.py:701
+#: talks/models.py:548 talks/models.py:704
 msgid "Talk"
 msgstr "Palestra"
 
@@ -729,11 +1586,11 @@ msgstr "Horário de início em segundos"
 msgid "Event this talk belongs to"
 msgstr "Evento ao qual esta palestra pertence"
 
-#: talks/models.py:664
+#: talks/models.py:667
 msgid "User who volunteered to chair this session"
 msgstr "Usuário que se voluntariou para moderar esta sessão"
 
-#: talks/models.py:669
+#: talks/models.py:672
 msgid ""
 "Hide this talk from everyone except administrators, whatever the event's "
 "visibility and even for ticket holders. Use it for an embargoed or cancelled "
@@ -743,19 +1600,19 @@ msgstr ""
 "visibilidade do evento e mesmo de quem tem ingresso. Use para uma sessão "
 "embargada ou cancelada."
 
-#: talks/models.py:676
+#: talks/models.py:679
 msgid "When this talk was added to the system"
 msgstr "Quando esta palestra foi adicionada ao sistema"
 
-#: talks/models.py:680
+#: talks/models.py:683
 msgid "When this talk was last modified"
 msgstr "Quando esta palestra foi modificada pela última vez"
 
-#: talks/models.py:799
+#: talks/models.py:789
 msgid "The selected room belongs to a different event than this talk."
 msgstr "A sala selecionada pertence a um evento diferente do desta palestra."
 
-#: talks/models.py:812
+#: talks/models.py:802
 msgid "This talk overlaps with another talk in the same room."
 msgstr "Esta palestra se sobrepõe a outra palestra na mesma sala."
 
@@ -1004,28 +1861,34 @@ msgstr "Palestra salva"
 msgid "Saved Talks"
 msgstr "Palestras salvas"
 
-#: talks/templatetags/nav_tags.py:82 templates/base.html:110
+#: talks/templatetags/nav_tags.py:82
+#: templates/admin/staffing/station/generate_shifts.html:5
+#: templates/base.html:110
 msgid "Home"
 msgstr "Início"
 
 #: talks/templatetags/nav_tags.py:92 templates/base.html:127
 #: templates/base.html:189 templates/home.html:27 templates/home.html:78
-#: templates/talks/chair_grid.html:12
-#: templates/talks/partials/view_switch.html:24
+#: templates/staffing/grid.html:12 templates/talks/partials/view_switch.html:24
 #: templates/talks/schedule.html:10
 msgid "Schedule"
 msgstr "Programação"
 
-#: talks/templatetags/nav_tags.py:98
+#: talks/templatetags/nav_tags.py:100 templates/base.html:131
+#: templates/staffing/grid.html:8 templates/users/profile.html:61
+msgid "Staffing"
+msgstr "Escala"
+
+#: talks/templatetags/nav_tags.py:110
 #: templates/talks/partials/save_button.html:27
 msgid "Saved"
 msgstr "Salva"
 
-#: talks/templatetags/nav_tags.py:104 templates/base.html:134
+#: talks/templatetags/nav_tags.py:116 templates/base.html:134
 msgid "Profile"
 msgstr "Perfil"
 
-#: talks/templatetags/nav_tags.py:113
+#: talks/templatetags/nav_tags.py:125
 msgid "Sign in"
 msgstr "Entrar"
 
@@ -1049,41 +1912,13 @@ msgstr ""
 "A URL deve ser de um provedor de vídeo válido. Provedores permitidos: "
 "%(providers)s"
 
-#: talks/views.py:334
+#: talks/views.py:350
 msgid "Happening Now"
 msgstr "Acontecendo agora"
 
-#: talks/views.py:336
+#: talks/views.py:352
 msgid "Completed"
 msgstr "Concluída"
-
-#: talks/views_chair.py:153 talks/views_chair.py:207
-msgid " and more"
-msgstr " e mais"
-
-#: talks/views_chair.py:154
-#, python-format
-msgid ""
-"%(label)s already chairs a session at the same time: %(talks)s%(suffix)s"
-msgstr "%(label)s já modera uma sessão no mesmo horário: %(talks)s%(suffix)s"
-
-#: talks/views_chair.py:210
-#, python-format
-msgid ""
-"%(label)s will have under %(minutes)s minutes to change rooms: "
-"%(talks)s%(suffix)s"
-msgstr ""
-"%(label)s terá menos de %(minutes)s minutos para trocar de sala: "
-"%(talks)s%(suffix)s"
-
-#: talks/views_chair.py:237
-#, python-format
-msgid "%(label)s is not staff for this talk's event."
-msgstr "%(label)s não faz parte da equipe do evento desta palestra."
-
-#: talks/views_chair.py:262 talks/views_chair.py:265
-msgid "You"
-msgstr "Você"
 
 #: talks/views_qa.py:288 talks/views_qa.py:660
 msgid "Questions are closed for this talk."
@@ -1488,6 +2323,28 @@ msgstr ""
 "Antes de entrar, verifique se você se registrou no canal #registration do "
 "nosso servidor do Discord."
 
+#: templates/admin/staffing/station/generate_shifts.html:14
+msgid ""
+"This event has no shift roles yet. Add one on the event's page, with the "
+"scope “Shifts at a station”, then come back here."
+msgstr ""
+"Este evento ainda não tem funções de turnos. Adicione uma na página do "
+"evento, com o escopo “Turnos em um posto”, e volte aqui."
+
+#: templates/admin/staffing/station/generate_shifts.html:18
+msgid ""
+"Creates shifts of the given length one after another, from the start time to "
+"the end time. Each shift needs the number of people given for each role. You "
+"can change every shift afterwards."
+msgstr ""
+"Cria turnos da duração indicada um após o outro, do horário de início ao de "
+"fim. Cada turno precisa do número de pessoas indicado para cada função. Você "
+"pode alterar cada turno depois."
+
+#: templates/admin/staffing/station/generate_shifts.html:24
+msgid "Create the shifts"
+msgstr "Criar os turnos"
+
 #: templates/admin/talks/pendingpretalxchange/change_list.html:15
 msgid "Check Pretalx now"
 msgstr "Verificar o Pretalx agora"
@@ -1508,7 +2365,9 @@ msgstr "Usuário comum"
 msgid ""
 "An attendee. Logs in with email login links (no password) and has no access "
 "to the admin site."
-msgstr "Um participante. Entra com links de acesso enviados por e-mail (sem senha) e não tem acesso ao site de administração."
+msgstr ""
+"Um participante. Entra com links de acesso enviados por e-mail (sem senha) e "
+"não tem acesso ao site de administração."
 
 #: templates/admin/users/customuser/add_selection.html:94
 msgid "Create Regular User"
@@ -1523,7 +2382,11 @@ msgid ""
 "A Q&A moderator or session chair. Logs in with email login links (no "
 "password). Can moderate questions and chair sessions of their events. Not a "
 "superuser: has no admin permissions unless you grant them through groups."
-msgstr "Um moderador de P&R ou moderador de sessão. Entra com links de acesso enviados por e-mail (sem senha). Pode moderar perguntas e sessões dos seus eventos. Não é superusuário: não tem permissões de administração, a menos que você as conceda por meio de grupos."
+msgstr ""
+"Um moderador de P&R ou moderador de sessão. Entra com links de acesso "
+"enviados por e-mail (sem senha). Pode moderar perguntas e sessões dos seus "
+"eventos. Não é superusuário: não tem permissões de administração, a menos "
+"que você as conceda por meio de grupos."
 
 #: templates/admin/users/customuser/add_selection.html:101
 msgid "Create Staff User"
@@ -1537,7 +2400,10 @@ msgstr "Superusuário"
 msgid ""
 "An organizer with full control. Logs in with a password and has every "
 "permission on the admin site, for all events. Create these sparingly."
-msgstr "Um organizador com controle total. Entra com senha e tem todas as permissões no site de administração, para todos os eventos. Crie essas contas com moderação."
+msgstr ""
+"Um organizador com controle total. Entra com senha e tem todas as permissões "
+"no site de administração, para todos os eventos. Crie essas contas com "
+"moderação."
 
 #: templates/admin/users/customuser/add_selection.html:108
 msgid "Create Superuser"
@@ -1561,10 +2427,6 @@ msgstr "Dispensar"
 #: templates/base.html:104
 msgid "The talks you saved before signing in are now on your account."
 msgstr "As palestras que você salvou antes de entrar já estão na sua conta."
-
-#: templates/base.html:131
-msgid "Chairs"
-msgstr "Moderação"
 
 #: templates/base.html:143
 msgid "Toggle dark mode"
@@ -1652,7 +2514,7 @@ msgid "Go"
 msgstr "Ir"
 
 #: templates/socialaccount/connections.html:6
-#: templates/socialaccount/connections.html:10 templates/users/profile.html:69
+#: templates/socialaccount/connections.html:10 templates/users/profile.html:68
 msgid "Connected Accounts"
 msgstr "Contas conectadas"
 
@@ -1733,61 +2595,687 @@ msgstr "Conectar o Discord"
 msgid "Back to profile"
 msgstr "Voltar ao perfil"
 
-#: templates/talks/chair_grid.html:8 templates/users/profile.html:62
-msgid "Session chairs"
-msgstr "Moderadores das sessões"
+#: templates/staffing/allocation.html:24
+msgid "Plan the staffing"
+msgstr "Planejar a escala"
 
-#: templates/talks/chair_grid.html:16
+#: templates/staffing/allocation.html:26
 msgid ""
-"Pick a day to see who is chairing each session. Open a talk to volunteer or "
-"step down."
+"The plan uses what the volunteers declared. You see it as a preview first. "
+"Nothing is assigned until you apply it. Spots assigned by hand, locked "
+"spots, and spots a volunteer flagged are always kept."
 msgstr ""
-"Escolha um dia para ver quem está moderando cada sessão. Abra uma palestra "
-"para se voluntariar ou desistir."
+"O plano usa o que os voluntários informaram. Primeiro você o vê como prévia. "
+"Nada é alocado até você aplicá-lo. As vagas atribuídas manualmente, as "
+"fixadas e as sinalizadas por um voluntário são sempre mantidas."
 
-#: templates/talks/chair_grid.html:22 templates/talks/schedule.html:38
+#: templates/staffing/allocation.html:31
+msgid "What may the plan change?"
+msgstr "O que o plano pode mudar?"
+
+#: templates/staffing/allocation.html:43
+msgid "How long to search"
+msgstr "Por quanto tempo procurar"
+
+#: templates/staffing/allocation.html:45
+msgid "Quick (a few seconds per day of the event)"
+msgstr "Rápida (alguns segundos por dia do evento)"
+
+#: templates/staffing/allocation.html:46
+msgid "Normal (about ten seconds per day)"
+msgstr "Normal (cerca de dez segundos por dia)"
+
+#: templates/staffing/allocation.html:47
+msgid "Thorough (about thirty seconds per day)"
+msgstr "Minuciosa (cerca de trinta segundos por dia)"
+
+#: templates/staffing/allocation.html:51
+msgid "Compute a preview"
+msgstr "Calcular uma prévia"
+
+#: templates/staffing/allocation.html:57
+msgid "Staffing now"
+msgstr "Cobertura atual"
+
+#: templates/staffing/allocation.html:62
+msgid "Role"
+msgstr "Função"
+
+#: templates/staffing/allocation.html:63
+msgid "Filled"
+msgstr "Preenchidas"
+
+#: templates/staffing/allocation.html:64
+msgid "Share"
+msgstr "Proporção"
+
+#: templates/staffing/allocation.html:72
+#, python-format
+msgid "%(filled)s of %(total)s"
+msgstr "%(filled)s de %(total)s"
+
+#: templates/staffing/allocation.html:80
+msgid "This event has no talks or shifts with staff roles yet."
+msgstr ""
+"Este evento ainda não tem palestras nem turnos com funções de voluntariado."
+
+#: templates/staffing/allocation.html:86
+msgid "Needs your attention"
+msgstr "Precisa da sua atenção"
+
+#: templates/staffing/allocation.html:89
+msgid ""
+"Spots a volunteer gave up, and duties that no longer match what their "
+"volunteer told us. Change them on the grid."
+msgstr ""
+"Vagas que alguém cedeu e tarefas que já não batem com o que a pessoa nos "
+"disse. Mude-as na grade."
+
+#: templates/staffing/allocation.html:103
+msgid "Nothing. Every duty matches what its volunteer told us."
+msgstr "Nada. Cada tarefa corresponde ao que seu voluntário informou."
+
+#: templates/staffing/allocation.html:109
+msgid "Volunteers"
+msgstr "Voluntários"
+
+#: templates/staffing/allocation.html:111
+#, python-format
+msgid ""
+"%(declared)s of %(total)s volunteers declared their availability. Only they "
+"take part in the automatic plan."
+msgstr ""
+"%(declared)s de %(total)s voluntários informaram a disponibilidade. Só eles "
+"participam do plano automático."
+
+#: templates/staffing/allocation.html:117
+#: templates/staffing/allocation_run.html:174
+msgid "Volunteer"
+msgstr "Voluntário"
+
+#: templates/staffing/allocation.html:118
+msgid "Could do"
+msgstr "Poderia fazer"
+
+#: templates/staffing/allocation.html:120
+msgid "On duty"
+msgstr "Na escala"
+
+#: templates/staffing/allocation.html:121
+msgid "Note"
+msgstr "Observação"
+
+#: templates/staffing/allocation.html:132
+msgid "nothing declared yet"
+msgstr "ainda não informou nada"
+
+#: templates/staffing/allocation.html:145
+msgid "Earlier runs"
+msgstr "Execuções anteriores"
+
+#: templates/staffing/allocation_run.html:21
+#, python-format
+msgid "Run of %(when)s by %(who)s. %(mode)s."
+msgstr "Execução de %(when)s por %(who)s. %(mode)s."
+
+#: templates/staffing/allocation_run.html:26
+msgid "Computing the plan. This page updates by itself when it is ready."
+msgstr ""
+"O plano está sendo calculado. Esta página se atualiza sozinha quando ele "
+"estiver pronto."
+
+#: templates/staffing/allocation_run.html:29
+msgid "This run did not finish. Start a new one."
+msgstr "Esta execução não terminou. Inicie uma nova."
+
+#: templates/staffing/allocation_run.html:32
+msgid ""
+"This run failed. Start a new one. If it fails again, pass this message on to "
+"the site administrators:"
+msgstr ""
+"Esta execução falhou. Inicie uma nova. Se falhar de novo, repasse esta "
+"mensagem à administração do site:"
+
+#: templates/staffing/allocation_run.html:40
+msgid "Preview: nothing is assigned yet"
+msgstr "Prévia: nada foi alocado ainda"
+
+#: templates/staffing/allocation_run.html:47
+#, python-format
+msgid "The plan fills %(filled)s of %(open)s open spots."
+msgstr "O plano preenche %(filled)s de %(open)s vagas abertas."
+
+#: templates/staffing/allocation_run.html:50
+#, python-format
+msgid ""
+"It adds %(added)s assignments, removes %(removed)s earlier automatic ones, "
+"and keeps %(kept)s of them as they are."
+msgstr ""
+"Ele adiciona %(added)s alocações, remove %(removed)s automáticas anteriores "
+"e mantém %(kept)s delas como estão."
+
+#: templates/staffing/allocation_run.html:53
+#, python-format
+msgid "%(volunteers)s volunteers take part. An even share is %(share)s each."
+msgstr ""
+"%(volunteers)s voluntários participam. Uma divisão igual é de %(share)s para "
+"cada um."
+
+#: templates/staffing/allocation_run.html:57
+#, python-format
+msgid "Proven to be the best plan under the rules (%(seconds)s s)."
+msgstr "Comprovadamente o melhor plano segundo as regras (%(seconds)s s)."
+
+#: templates/staffing/allocation_run.html:59
+#, python-format
+msgid ""
+"The best plan found in the time given (%(seconds)s s). A thorough search can "
+"find a slightly better one."
+msgstr ""
+"O melhor plano encontrado no tempo dado (%(seconds)s s). Uma busca minuciosa "
+"pode encontrar um um pouco melhor."
+
+#: templates/staffing/allocation_run.html:65
+msgid ""
+"The schedule, the staffing, or someone's availability changed since this "
+"plan was computed, so it can no longer be applied. Start a new run."
+msgstr ""
+"A programação, a escala ou a disponibilidade de alguém mudou desde que este "
+"plano foi calculado, por isso ele não pode mais ser aplicado. Inicie uma "
+"nova execução."
+
+#: templates/staffing/allocation_run.html:73
+msgid "Apply this plan"
+msgstr "Aplicar este plano"
+
+#: templates/staffing/allocation_run.html:78
+msgid "Discard"
+msgstr "Descartar"
+
+#: templates/staffing/allocation_run.html:85
+msgid "Spots left open"
+msgstr "Vagas que ficam abertas"
+
+#: templates/staffing/allocation_run.html:99
+msgid "None. Every open spot is filled."
+msgstr "Nenhuma. Todas as vagas abertas estão preenchidas."
+
+#: templates/staffing/allocation_run.html:106
+msgid "Requests not granted"
+msgstr "Pedidos não atendidos"
+
+#: templates/staffing/allocation_run.html:112
+#, python-format
+msgid "asked to be %(role)s in “%(title)s” (#%(number)s on their list)"
+msgstr "pediu para ser %(role)s em “%(title)s” (nº %(number)s da lista)"
+
+#: templates/staffing/allocation_run.html:114
+#, python-format
+msgid "asked to help in “%(title)s”"
+msgstr "pediu para ajudar em “%(title)s”"
+
+#: templates/staffing/allocation_run.html:126
+msgid "Tight changes of place"
+msgstr "Trocas de lugar apertadas"
+
+#: templates/staffing/allocation_run.html:130
+#, python-format
+msgid "%(name)s goes from %(from_room)s to %(to_room)s for %(time)s."
+msgstr "%(name)s vai de %(from_room)s para %(to_room)s para as %(time)s."
+
+#: templates/staffing/allocation_run.html:139
+msgid "Changes, talk by talk and shift by shift"
+msgstr "Mudanças, palestra por palestra e turno por turno"
+
+#: templates/staffing/allocation_run.html:150
+#, python-format
+msgid "%(name)s as %(role)s"
+msgstr "%(name)s como %(role)s"
+
+#: templates/staffing/allocation_run.html:154
+#, python-format
+msgid "%(name)s no longer %(role)s"
+msgstr "%(name)s deixa de ser %(role)s"
+
+#: templates/staffing/allocation_run.html:163
+msgid "This plan changes nothing."
+msgstr "Este plano não muda nada."
+
+#: templates/staffing/allocation_run.html:170
+msgid "Time on duty after this plan"
+msgstr "Tempo na escala depois deste plano"
+
+#: templates/staffing/allocation_run.html:175
+msgid "Minutes"
+msgstr "Minutos"
+
+#: templates/staffing/allocation_run.html:176
+msgid "Compared with the busiest"
+msgstr "Em comparação com quem mais faz"
+
+#: templates/staffing/allocation_run.html:193
+msgid "Amber bars are above the even share."
+msgstr "As barras âmbar estão acima da divisão equilibrada."
+
+#: templates/staffing/availability.html:5
+#: templates/staffing/partials/tabs.html:11
+msgid "My availability"
+msgstr "Minha disponibilidade"
+
+#: templates/staffing/availability.html:11
+msgid ""
+"Three short questions help the organizers plan who goes where. Every answer "
+"is saved as soon as you give it, and you can change it at any time."
+msgstr ""
+"Três perguntas curtas ajudam a organização a planejar quem vai onde. Cada "
+"resposta é salva assim que você a dá, e você pode mudá-la a qualquer momento."
+
+#: templates/staffing/availability.html:32
+msgid "A particular talk or shift?"
+msgstr "Uma palestra ou um turno específico?"
+
+#: templates/staffing/availability.html:34
+msgid ""
+"Ask for an open spot, rank a talk against the ones at the same time, or say "
+"you will be in its audience, right on its card on the grid."
+msgstr ""
+"Peça uma vaga aberta, classifique uma palestra em relação às do mesmo "
+"horário ou diga que estará na plateia, direto no cartão dela na grade."
+
+#: templates/staffing/availability.html:36
+msgid "Go to “Who is where”"
+msgstr "Ir para “Quem está onde”"
+
+#: templates/staffing/availability.html:43
+msgid "Limits and a note"
+msgstr "Limites e uma observação"
+
+#: templates/staffing/availability.html:63
+#: templates/staffing/partials/my_choice.html:40
+#: templates/talks/partials/save_button.html:28
+#: templates/talks/questions/question_edit_form.html:44
+msgid "Save"
+msgstr "Salvar"
+
+#: templates/staffing/grid.html:18
+msgid ""
+"Pick a day to see who staffs each talk and shift. Choose “Assign” or "
+"“Change” on a spot to put someone there."
+msgstr ""
+"Escolha um dia para ver quem cuida de cada palestra e turno. Escolha "
+"“Atribuir” ou “Alterar” em uma vaga para colocar alguém."
+
+#: templates/staffing/grid.html:20
+msgid ""
+"Pick a day to see who staffs each talk and shift. Choose “Ask for this” on "
+"an open spot, and use “For me” to rank a talk against the ones at the same "
+"time. The organizers decide who goes where."
+msgstr ""
+"Escolha um dia para ver quem cuida de cada palestra e de cada turno. Escolha "
+"“Pedir esta” em uma vaga aberta e use “Para mim” para classificar uma "
+"palestra em relação às do mesmo horário. A organização decide quem vai onde."
+
+#: templates/staffing/grid.html:32 templates/talks/schedule.html:38
 #: templates/talks/talk_list.html:67
 msgid "Filter by event"
 msgstr "Filtrar por evento"
 
-#: templates/talks/chair_grid.html:27 templates/talks/schedule.html:43
+#: templates/staffing/grid.html:37 templates/talks/schedule.html:43
 #: templates/talks/talk_list.html:69
 msgid "All Events"
 msgstr "Todos os eventos"
 
-#: templates/talks/partials/chair_grid_table.html:63
+#: templates/staffing/partials/availability_places.html:6
+msgid "2. Where would you like to be?"
+msgstr "2. Onde você gostaria de estar?"
+
+#: templates/staffing/partials/availability_places.html:8
+msgid ""
+"Rooms and stations such as the reception. Places with the same level count "
+"the same. “Never” keeps you out of a place. On the grid you can still rank "
+"one talk or shift differently."
+msgstr ""
+"Salas e postos como a recepção. Lugares com o mesmo nível contam igual. "
+"“Nunca” mantém você fora de um lugar. Na grade você ainda pode classificar "
+"uma palestra ou um turno de outro jeito."
+
+#: templates/staffing/partials/availability_roles.html:4
+msgid "3. What would you like to do?"
+msgstr "3. O que você gostaria de fazer?"
+
+#: templates/staffing/partials/availability_roles.html:6
+msgid ""
+"Roles with the same level count the same. “Never” means you are never given "
+"that role, unless you ask for it in one talk or shift."
+msgstr ""
+"Funções com o mesmo nível contam igual. “Nunca” significa que você nunca "
+"recebe essa função, a não ser que a peça em uma palestra ou turno."
+
+#: templates/staffing/partials/availability_when.html:10
+msgid "1. When are you free?"
+msgstr "1. Quando você está livre?"
+
+#: templates/staffing/partials/availability_when.html:12
+msgid ""
+"Give the times you can help, day by day, in 24-hour time such as 16:20 (1620 "
+"works too). A range can run past midnight, such as 22:00 to 00:30. You are "
+"never planned outside them."
+msgstr ""
+"Informe, dia a dia, os horários em que pode ajudar, no formato de 24 horas "
+"como 16:20 (1620 também funciona). Um intervalo pode passar da meia-noite, "
+"como das 22:00 às 00:30. Você nunca será escalado fora deles."
+
+#: templates/staffing/partials/availability_when.html:29
 #, python-format
-msgid "Session chair for %(title)s"
-msgstr "Moderação da sessão %(title)s"
+msgid "Talks and shifts run from %(opens)s to %(closes)s."
+msgstr "Palestras e turnos vão das %(opens)s às %(closes)s."
 
-#: templates/talks/partials/chair_grid_table.html:74
-msgid "-- none --"
-msgstr "-- nenhum --"
+#: templates/staffing/partials/availability_when.html:35
+msgid "Whole day"
+msgstr "Dia inteiro"
 
-#: templates/talks/partials/chair_grid_table.html:80
-msgid "(me)"
-msgstr "(eu)"
+#: templates/staffing/partials/availability_when.html:40
+#, python-format
+msgid "Until %(midday)s"
+msgstr "Até as %(midday)s"
 
-#: templates/talks/partials/chair_grid_table.html:92
-msgid "Step down"
-msgstr "Desistir"
+#: templates/staffing/partials/availability_when.html:46
+#, python-format
+msgid "From %(midday)s"
+msgstr "A partir das %(midday)s"
 
-#: templates/talks/partials/chair_grid_table.html:110
-msgid "Chair this talk"
-msgstr "Moderar esta palestra"
+#: templates/staffing/partials/availability_when.html:51
+msgid "Not this day"
+msgstr "Neste dia não"
 
-#: templates/talks/partials/chair_grid_table.html:120
-msgid "Chair"
-msgstr "Moderar"
+#: templates/staffing/partials/availability_when.html:64
+#: templates/staffing/partials/availability_when.html:74
+msgid "HH:MM"
+msgstr "HH:MM"
 
-#: templates/talks/partials/chair_grid_table.html:133
+#: templates/staffing/partials/availability_when.html:66
+msgid "to"
+msgstr "até"
+
+#: templates/staffing/partials/availability_when.html:83
+msgid "Remove"
+msgstr "Remover"
+
+#: templates/staffing/partials/availability_when.html:85
+msgid "add a range"
+msgstr "adicionar um intervalo"
+
+#: templates/staffing/partials/availability_when.html:91
+msgid "Not free this day."
+msgstr "Não está livre neste dia."
+
+#: templates/staffing/partials/availability_when.html:96
+msgid "Nothing is scheduled yet."
+msgstr "Ainda não há nada agendado."
+
+#: templates/staffing/partials/card_extras.html:12
+msgid "Asked:"
+msgstr "Pediram:"
+
+#: templates/staffing/partials/grid_table.html:70
+#: templates/staffing/partials/grid_table.html:147
+#: templates/staffing/partials/slot.html:53
+#, python-format
+msgid "You asked · #%(choice)s"
+msgstr "Você pediu · nº %(choice)s"
+
+#: templates/staffing/partials/grid_table.html:163
 #, python-format
 msgid "No sessions scheduled for %(the_date)s."
 msgstr "Nenhuma sessão agendada para %(the_date)s."
 
-#: templates/talks/partials/chair_grid_table.html:135
+#: templates/staffing/partials/grid_table.html:165
 msgid "No sessions scheduled."
 msgstr "Nenhuma sessão agendada."
+
+#: templates/staffing/partials/layout_switch.html:9
+#: templates/talks/schedule.html:151
+msgid "Schedule layout"
+msgstr "Layout da programação"
+
+#: templates/staffing/partials/layout_switch.html:15
+#: templates/talks/schedule.html:157
+msgid "Agenda"
+msgstr "Agenda"
+
+#: templates/staffing/partials/layout_switch.html:21
+#: templates/talks/schedule.html:163
+msgid "Grid"
+msgstr "Grade"
+
+#: templates/staffing/partials/my_ask.html:26
+msgid "you have this spot"
+msgstr "você já tem esta vaga"
+
+#: templates/staffing/partials/my_ask.html:30
+msgid "Outside the free time you gave"
+msgstr "Fora do tempo livre que você informou"
+
+#: templates/staffing/partials/my_ask.html:34
+#, python-format
+msgid "Overlaps #%(numbers)s"
+msgstr "Sobrepõe-se a nº %(numbers)s"
+
+#: templates/staffing/partials/my_ask.html:50
+msgid "Move up"
+msgstr "Subir"
+
+#: templates/staffing/partials/my_ask.html:61
+msgid "Move down"
+msgstr "Descer"
+
+#: templates/staffing/partials/my_ask.html:70
+#: templates/staffing/partials/my_wish.html:25
+#: templates/staffing/partials/slot.html:62
+msgid "Take back"
+msgstr "Desfazer"
+
+#: templates/staffing/partials/my_choice.html:22
+msgid "For me"
+msgstr "Para mim"
+
+#: templates/staffing/partials/my_choice.html:26
+msgid "Not set"
+msgstr "Não definido"
+
+#: templates/staffing/partials/my_choice.html:33
+#: templates/staffing/partials/my_duties.html:127
+msgid "In the audience"
+msgstr "Na plateia"
+
+#: templates/staffing/partials/my_choice.html:37
+msgid "For the roles you did not ask for. Your asks follow your list above."
+msgstr ""
+"Para os papéis que você não pediu. Seus pedidos seguem a sua lista acima."
+
+#: templates/staffing/partials/my_duties.html:20
+msgid "My duties and asks"
+msgstr "Minhas tarefas e pedidos"
+
+#: templates/staffing/partials/my_duties.html:24
+msgid "Open now"
+msgstr "Abertas agora"
+
+#: templates/staffing/partials/my_duties.html:26
+msgid ""
+"These spots start soon and nobody has them. You are free then, so you can "
+"take one yourself."
+msgstr ""
+"Estas vagas começam em breve e ninguém as tem. Você está livre nesse "
+"horário, então pode assumir uma."
+
+#: templates/staffing/partials/my_duties.html:35
+#, python-format
+msgid "starts in %(time)s"
+msgstr "começa em %(time)s"
+
+#: templates/staffing/partials/my_duties.html:37
+msgid "has started"
+msgstr "já começou"
+
+#: templates/staffing/partials/my_duties.html:48
+#: templates/staffing/partials/slot.html:73
+msgid "Take it"
+msgstr "Assumir"
+
+#: templates/staffing/partials/my_duties.html:55
+msgid "Duties"
+msgstr "Tarefas"
+
+#: templates/staffing/partials/my_duties.html:71
+msgid "Outside the free time you gave. The organizers will see it."
+msgstr "Fora do tempo livre que você informou. A organização verá isso."
+
+#: templates/staffing/partials/my_duties.html:75
+msgid "I can't make it"
+msgstr "Não posso"
+
+#: templates/staffing/partials/my_duties.html:83
+msgid ""
+"The spot becomes free right away, so another volunteer can take it. The "
+"organizers see your reason."
+msgstr ""
+"A vaga fica livre na hora, para que outra pessoa possa assumi-la. A "
+"organização vê o seu motivo."
+
+#: templates/staffing/partials/my_duties.html:86
+msgid "Reason (optional)"
+msgstr "Motivo (opcional)"
+
+#: templates/staffing/partials/my_duties.html:92
+msgid "Give up the spot"
+msgstr "Ceder a vaga"
+
+#: templates/staffing/partials/my_duties.html:101
+msgid "Asks waiting for the organizers"
+msgstr "Pedidos aguardando a organização"
+
+#: templates/staffing/partials/my_duties.html:108
+#, python-format
+msgid ""
+"%(day)s, most wanted first. Where two asks overlap you can get only one, and "
+"the higher one counts."
+msgstr ""
+"%(day)s, a mais desejada primeiro. Onde dois pedidos se sobrepõem você só "
+"pode receber um, e vale o de cima."
+
+#: templates/staffing/partials/my_duties.html:135
+msgid "You have no coming duties."
+msgstr "Você não tem tarefas futuras."
+
+#: templates/staffing/partials/my_duties.html:138
+msgid "Nothing yet. Choose “Ask for this” on an open spot below, or"
+msgstr "Nada ainda. Escolha “Pedir esta” em uma vaga aberta abaixo, ou"
+
+#: templates/staffing/partials/my_duties.html:140
+msgid "tell us when and where you can help."
+msgstr "diga quando e onde você pode ajudar."
+
+#: templates/staffing/partials/slot.html:28
+msgid "outside free time"
+msgstr "fora do tempo livre"
+
+#: templates/staffing/partials/slot.html:32
+msgid ""
+"This role needs fewer people now. Clear this spot or raise the number of "
+"slots."
+msgstr ""
+"Esta função agora precisa de menos pessoas. Libere esta vaga ou aumente o "
+"número de vagas."
+
+#: templates/staffing/partials/slot.html:32
+msgid "extra"
+msgstr "a mais"
+
+#: templates/staffing/partials/slot.html:37
+#, python-format
+msgid "%(count)s open"
+msgstr "%(count)s abertas"
+
+#: templates/staffing/partials/slot.html:39
+msgid "open"
+msgstr "aberta"
+
+#: templates/staffing/partials/slot.html:45
+#, python-format
+msgid "Given up by %(name)s: %(reason)s"
+msgstr "Cedida por %(name)s: %(reason)s"
+
+#: templates/staffing/partials/slot.html:52
+msgid ""
+"The number of this ask in your list for the day. Change the order in the "
+"list above."
+msgstr ""
+"O número deste pedido na sua lista do dia. Mude a ordem na lista acima."
+
+#: templates/staffing/partials/slot.html:83
+msgid "Ask for this"
+msgstr "Pedir esta"
+
+#: templates/staffing/partials/slot.html:96
+msgid "The automatic allocation keeps this assignment."
+msgstr "A alocação automática mantém esta alocação."
+
+#: templates/staffing/partials/slot.html:96
+msgid "A new automatic run may change this assignment."
+msgstr "Uma nova execução automática pode mudar esta alocação."
+
+#: templates/staffing/partials/slot.html:99
+msgid "Unlock"
+msgstr "Desafixar"
+
+#: templates/staffing/partials/slot.html:102
+msgid "Lock"
+msgstr "Fixar"
+
+#: templates/staffing/partials/slot.html:116
+msgid "Change"
+msgstr "Alterar"
+
+#: templates/staffing/partials/slot.html:118
+msgid "Assign"
+msgstr "Atribuir"
+
+#: templates/staffing/partials/slot_editor.html:13
+#, python-format
+msgid "%(role)s for %(title)s"
+msgstr "%(role)s para %(title)s"
+
+#: templates/staffing/partials/slot_editor.html:25
+msgid "-- Clear this spot --"
+msgstr "-- Esvaziar esta vaga --"
+
+#: templates/staffing/partials/slot_editor.html:27
+msgid "-- Choose a volunteer --"
+msgstr "-- Escolher uma pessoa --"
+
+#: templates/staffing/partials/slot_editor.html:36
+msgid "(me)"
+msgstr "(eu)"
+
+#: templates/staffing/partials/slot_editor.html:40
+#, python-format
+msgid "(%(time)s that day)"
+msgstr "(%(time)s nesse dia)"
+
+#: templates/staffing/partials/slot_editor.html:52
+#: templates/talks/questions/question_edit_form.html:54
+#: templates/users/delete_account.html:34
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: templates/staffing/partials/tabs.html:5
+msgid "Staffing pages"
+msgstr "Páginas da escala"
+
+#: templates/staffing/partials/tabs.html:8
+msgid "Who is where"
+msgstr "Quem está onde"
 
 #: templates/talks/partials/dashboard_stats.html:9
 msgid "Total Talks"
@@ -1917,11 +3405,6 @@ msgstr "Remover dos salvos"
 msgid "Save talk"
 msgstr "Salvar palestra"
 
-#: templates/talks/partials/save_button.html:28
-#: templates/talks/questions/question_edit_form.html:44
-msgid "Save"
-msgstr "Salvar"
-
 #: templates/talks/partials/schedule_save_button.html:3
 msgid "Remove bookmark"
 msgstr "Remover dos favoritos"
@@ -1982,11 +3465,6 @@ msgstr ""
 #: templates/talks/questions/question_edit_form.html:32
 msgid "Your question"
 msgstr "Sua pergunta"
-
-#: templates/talks/questions/question_edit_form.html:54
-#: templates/users/delete_account.html:34
-msgid "Cancel"
-msgstr "Cancelar"
 
 #: templates/talks/questions/question_list.html:6
 #: templates/talks/questions/question_list.html:48
@@ -2198,18 +3676,6 @@ msgstr "Filtrar"
 msgid "Clear all"
 msgstr "Limpar tudo"
 
-#: templates/talks/schedule.html:151
-msgid "Schedule layout"
-msgstr "Layout da programação"
-
-#: templates/talks/schedule.html:157
-msgid "Agenda"
-msgstr "Agenda"
-
-#: templates/talks/schedule.html:163
-msgid "Grid"
-msgstr "Grade"
-
 #: templates/talks/schedule.html:185 templates/talks/schedule.html:256
 #, python-format
 msgid "%(duration)smin"
@@ -2236,24 +3702,28 @@ msgstr "Nenhuma palestra agendada."
 msgid "Back to Talks"
 msgstr "Voltar às palestras"
 
-#: templates/talks/talk_detail.html:37
-msgid "Session chair:"
-msgstr "Moderador da sessão:"
+#: templates/talks/talk_detail.html:44
+msgid "Staffing: this talk on the grid"
+msgstr "Escala: esta palestra na grade"
 
-#: templates/talks/talk_detail.html:48
+#: templates/talks/talk_detail.html:46
+msgid "Volunteering: ask for a spot in this talk"
+msgstr "Voluntariado: pedir uma vaga nesta palestra"
+
+#: templates/talks/talk_detail.html:59
 msgid "Date"
 msgstr "Data"
 
-#: templates/talks/talk_detail.html:52
+#: templates/talks/talk_detail.html:63
 msgid "Time"
 msgstr "Horário"
 
-#: templates/talks/talk_detail.html:81
+#: templates/talks/talk_detail.html:92
 #, python-format
 msgid "Video for %(title)s"
 msgstr "Vídeo de %(title)s"
 
-#: templates/talks/talk_detail.html:96
+#: templates/talks/talk_detail.html:107
 #, python-format
 msgid ""
 "This is a live stream. Please skip manually to\n"
@@ -2262,52 +3732,52 @@ msgstr ""
 "Esta é uma transmissão ao vivo. Avance manualmente até\n"
 "                  %(start_time)s para ver o início da palestra."
 
-#: templates/talks/talk_detail.html:101
+#: templates/talks/talk_detail.html:112
 #, python-format
 msgid "Jump to %(start_time)s"
 msgstr "Ir para %(start_time)s"
 
-#: templates/talks/talk_detail.html:104
+#: templates/talks/talk_detail.html:115
 msgid "(Skip to estimated talk start)"
 msgstr "(Pular para o início estimado da palestra)"
 
-#: templates/talks/talk_detail.html:119
+#: templates/talks/talk_detail.html:130
 msgid "A recording of this talk is available to ticket holders."
 msgstr "Uma gravação desta palestra está disponível para quem tem ingresso."
 
-#: templates/talks/talk_detail.html:122
+#: templates/talks/talk_detail.html:133
 msgid "Sign in to watch"
 msgstr "Entre para assistir"
 
-#: templates/talks/talk_detail.html:134
+#: templates/talks/talk_detail.html:145
 #, python-format
 msgid "Transcription for %(title)s"
 msgstr "Transcrição de %(title)s"
 
-#: templates/talks/talk_detail.html:150
+#: templates/talks/talk_detail.html:161
 msgid "Attendee rating comments (visible to superusers only)"
 msgstr ""
 "Comentários de avaliação dos participantes (visíveis apenas para "
 "superusuários)"
 
-#: templates/talks/talk_detail.html:156
+#: templates/talks/talk_detail.html:167
 msgid "superusers only"
 msgstr "apenas superusuários"
 
-#: templates/talks/talk_detail.html:165
+#: templates/talks/talk_detail.html:176
 #, python-format
 msgid "%(score)s/5"
 msgstr "%(score)s/5"
 
-#: templates/talks/talk_detail.html:188
+#: templates/talks/talk_detail.html:199
 msgid "View on Pretalx"
 msgstr "Ver no Pretalx"
 
-#: templates/talks/talk_detail.html:197
+#: templates/talks/talk_detail.html:208
 msgid "Questions & Answers"
 msgstr "Perguntas e Respostas"
 
-#: templates/talks/talk_detail.html:203
+#: templates/talks/talk_detail.html:214
 msgid "Sign in for Q&A"
 msgstr "Entrar para perguntas e respostas"
 
@@ -2407,7 +3877,7 @@ msgid "Use a different email"
 msgstr "Usar outro e-mail"
 
 #: templates/users/delete_account.html:4 templates/users/delete_account.html:8
-#: templates/users/profile.html:77 templates/users/profile.html:80
+#: templates/users/profile.html:76 templates/users/profile.html:79
 msgid "Delete Account"
 msgstr "Excluir conta"
 
@@ -2487,23 +3957,27 @@ msgstr "Pré-visualização da exibição em P&R"
 msgid "This is how your name will appear when you ask questions:"
 msgstr "É assim que seu nome aparecerá quando você fizer perguntas:"
 
-#: templates/users/profile.html:63
-msgid "See who is chairing each session, and volunteer or step down."
-msgstr "Veja quem está moderando cada sessão e voluntarie-se ou desista."
+#: templates/users/profile.html:62
+msgid ""
+"See who is where, ask for open spots, and tell the organizers when you can "
+"help."
+msgstr ""
+"Veja quem está onde, peça vagas abertas e diga à organização quando você "
+"pode ajudar."
 
-#: templates/users/profile.html:65
-msgid "Open chair grid"
-msgstr "Abrir a grade de moderadores"
+#: templates/users/profile.html:64
+msgid "Open staffing grid"
+msgstr "Abrir a grade da escala"
 
-#: templates/users/profile.html:71
+#: templates/users/profile.html:70
 msgid "Link your Discord account to sign in with either method."
 msgstr "Vincule sua conta do Discord para entrar por qualquer um dos métodos."
 
-#: templates/users/profile.html:74
+#: templates/users/profile.html:73
 msgid "Manage Connected Accounts"
 msgstr "Gerenciar contas conectadas"
 
-#: templates/users/profile.html:78
+#: templates/users/profile.html:77
 msgid "Permanently delete your account and all associated data."
 msgstr "Excluir permanentemente sua conta e todos os dados associados."
 
@@ -2560,7 +4034,10 @@ msgid ""
 "Events this user has access to, and the ones where they are staff. To make "
 "someone staff for one event only, add it to \"Staff for events\" and leave "
 "\"Staff status\" unchecked."
-msgstr "Eventos a que este usuário tem acesso e aqueles em que faz parte da equipe. Para que alguém seja da equipe de um único evento, adicione-o em “Equipe dos eventos” e deixe “Membro da equipe” desmarcado."
+msgstr ""
+"Eventos a que este usuário tem acesso e aqueles em que faz parte da equipe. "
+"Para que alguém seja da equipe de um único evento, adicione-o em “Equipe dos "
+"eventos” e deixe “Membro da equipe” desmarcado."
 
 #: users/admin.py:186
 msgid "Permissions"
@@ -2586,7 +4063,9 @@ msgstr "Mostra quando o usuário se registrou e fez login pela última vez."
 msgid ""
 "Creating a superuser account with password authentication and full access to "
 "the admin site."
-msgstr "Criando uma conta de superusuário com autenticação por senha e acesso total ao site de administração."
+msgstr ""
+"Criando uma conta de superusuário com autenticação por senha e acesso total "
+"ao site de administração."
 
 #: users/admin.py:271
 msgid "Creating a regular user with passwordless authentication."
@@ -2596,7 +4075,9 @@ msgstr "Criando um usuário comum com autenticação sem senha."
 msgid ""
 "Creating a staff user (Q&A moderator or session chair) with passwordless "
 "authentication. Staff users are not superusers."
-msgstr "Criando um usuário da equipe (moderador de P&R ou moderador de sessão) com autenticação sem senha. Usuários da equipe não são superusuários."
+msgstr ""
+"Criando um usuário da equipe (moderador de P&R ou moderador de sessão) com "
+"autenticação sem senha. Usuários da equipe não são superusuários."
 
 #: users/admin.py:369
 msgid "Select user type"
@@ -2621,10 +4102,6 @@ msgstr "Cadastrado em"
 #: users/admin.py:445
 msgid "Last Login"
 msgstr "Último login"
-
-#: users/admin.py:450
-msgid "Never"
-msgstr "Nunca"
 
 #: users/admin.py:473
 msgid "Mark selected users' emails as verified"
@@ -2672,7 +4149,9 @@ msgstr "Todos os usuários selecionados já estavam inativos."
 #: users/admin.py:542
 #, python-format
 msgid "Added to the user's events, because staff need access: %(events)s."
-msgstr "Adicionado aos eventos do usuário, porque a equipe precisa de acesso: %(events)s."
+msgstr ""
+"Adicionado aos eventos do usuário, porque a equipe precisa de acesso: "
+"%(events)s."
 
 #: users/admin.py:553
 msgid "Password removed as user is not a superuser."
@@ -2704,7 +4183,8 @@ msgstr "Os dois campos de senha não coincidem."
 
 #: users/forms.py:135
 msgid "A staff user can only chair sessions of the events selected here."
-msgstr "Um usuário da equipe só pode moderar sessões dos eventos selecionados aqui."
+msgstr ""
+"Um usuário da equipe só pode moderar sessões dos eventos selecionados aqui."
 
 #: users/forms.py:150
 msgid ""
@@ -2757,7 +4237,10 @@ msgid ""
 "Events where this user moderates the Q&A and can chair sessions, while "
 "staying a regular attendee everywhere else. Users with staff status do not "
 "need this."
-msgstr "Eventos em que este usuário modera o P&R e pode moderar sessões, continuando como participante comum em todos os outros. Usuários marcados como membro da equipe não precisam disso."
+msgstr ""
+"Eventos em que este usuário modera o P&R e pode moderar sessões, continuando "
+"como participante comum em todos os outros. Usuários marcados como membro da "
+"equipe não precisam disso."
 
 #: users/models.py:196
 msgid "preferred language"
@@ -2885,6 +4368,314 @@ msgstr "Seu endereço de e-mail foi verificado com sucesso."
 msgid "%sEmail Verification Code"
 msgstr "%sCódigo de verificação de e-mail"
 
+#~ msgid "you have a spot here"
+#~ msgstr "você já tem uma vaga aqui"
+
+#~ msgid "can't make it"
+#~ msgstr "não pode"
+
+#~ msgid "The volunteer cannot make it"
+#~ msgstr "A pessoa não pode comparecer"
+
+#~ msgid "You said you cannot make it. The organizers will see it."
+#~ msgstr "Você informou que não pode comparecer. A organização verá isso."
+
+#~ msgid "I can make it after all"
+#~ msgstr "Afinal posso"
+
+#~ msgid "Tell the organizers"
+#~ msgstr "Avisar a organização"
+
+#, python-format
+#~ msgid "choice #%(choice)s"
+#~ msgstr "opção nº %(choice)s"
+
+#, python-format
+#~ msgid "asked for this, choice #%(choice)s"
+#~ msgstr "pediu isto, opção nº %(choice)s"
+
+#, python-format
+#~ msgid ""
+#~ "%(start)s - %(end)s: these overlap, so you can get one of them. Your "
+#~ "order:"
+#~ msgstr ""
+#~ "%(start)s - %(end)s: estes se sobrepõem, então você pode receber um "
+#~ "deles. Sua ordem:"
+
+#~ msgid "Wants to help here"
+#~ msgstr "Quer ajudar aqui"
+
+#~ msgid "The role wanted. Empty means any role."
+#~ msgstr "A função desejada. Vazio significa qualquer função."
+
+#~ msgid "You asked"
+#~ msgstr "Você pediu"
+
+#~ msgid "-- none --"
+#~ msgstr "-- nenhum --"
+
+#~ msgid "See who staffs each session, and volunteer or step down."
+#~ msgstr "Veja quem cuida de cada sessão, e ajude ou desista."
+
+#~ msgid ""
+#~ "Pick a day to see who staffs each talk and shift. The organizers decide "
+#~ "who goes where, using what you tell them under “My availability”."
+#~ msgstr ""
+#~ "Escolha um dia para ver quem cuida de cada palestra e turno. A "
+#~ "organização decide quem vai para onde, com base no que você informa em "
+#~ "“Minha disponibilidade”."
+
+#~ msgid "4. Special wishes (optional)"
+#~ msgstr "4. Desejos especiais (opcional)"
+
+#~ msgid ""
+#~ "A talk or shift you would like to help in, or a talk you want to watch "
+#~ "from the audience. To add a talk, open it from the schedule."
+#~ msgstr ""
+#~ "Uma palestra ou turno em que você gostaria de ajudar, ou uma palestra que "
+#~ "quer assistir da plateia. Para adicionar uma palestra, abra-a pela "
+#~ "programação."
+
+#, python-format
+#~ msgid "I'd like to be %(role)s here"
+#~ msgstr "Eu gostaria de ser %(role)s aqui"
+
+#~ msgid "I'd like to help here"
+#~ msgstr "Eu gostaria de ajudar aqui"
+
+#~ msgid "No special wishes."
+#~ msgstr "Nenhum desejo especial."
+
+#~ msgid "Asked for"
+#~ msgstr "Pedida"
+
+#~ msgid "Any role"
+#~ msgstr "Qualquer função"
+
+#~ msgid "I'd like this shift"
+#~ msgstr "Eu gostaria deste turno"
+
+#~ msgid "Volunteering"
+#~ msgstr "Voluntariado"
+
+#~ msgid "You plan to be in the audience."
+#~ msgstr "Você planeja estar na plateia."
+
+#~ msgid "I'll be in the audience"
+#~ msgstr "Vou assistir da plateia"
+
+#~ msgid "Staff roles (people needed in each talk)"
+#~ msgstr "Funções de voluntariado (pessoas necessárias em cada palestra)"
+
+#~ msgid "Roles I would like"
+#~ msgstr "Funções que eu gostaria de ter"
+
+#~ msgid "Only give me the roles I picked"
+#~ msgstr "Me dar somente as funções que escolhi"
+
+#~ msgid "Pick none if any role is fine."
+#~ msgstr "Não escolha nenhuma se qualquer função servir."
+
+#~ msgid "Claimed by the volunteer"
+#~ msgstr "Assumida pela própria pessoa"
+
+#~ msgid "Roles this volunteer would like. Empty means any role."
+#~ msgstr ""
+#~ "Funções que esta pessoa gostaria de ter. Vazio significa qualquer função."
+
+#~ msgid "Never give this volunteer a role outside the ones they picked."
+#~ msgstr "Nunca dar a esta pessoa uma função fora das que ela escolheu."
+
+#~ msgid "Preferred"
+#~ msgstr "Preferida"
+
+#~ msgid "Available"
+#~ msgstr "Disponível"
+
+#~ msgid "Wants to staff this talk"
+#~ msgstr "Quer ajudar nesta palestra"
+
+#~ msgid "Stepped down from this talk"
+#~ msgstr "Desistiu desta palestra"
+
+#~ msgid "Talk request"
+#~ msgstr "Pedido para uma palestra"
+
+#~ msgid "Talk requests"
+#~ msgstr "Pedidos para palestras"
+
+#, python-format
+#~ msgid "You are already %(role)s in this talk, and that cannot be combined."
+#~ msgstr ""
+#~ "Você já tem a função %(role)s nesta palestra, e ela não pode ser "
+#~ "combinada."
+
+#~ msgid "You"
+#~ msgstr "Você"
+
+#, python-format
+#~ msgid "%(label)s did not mark this time and room as available."
+#~ msgstr ""
+#~ "%(label)s: este horário e esta sala não estão marcados como disponíveis."
+
+#~ msgid "Preferred this room and time"
+#~ msgstr "Prefere esta sala e este horário"
+
+#~ msgid "Not available"
+#~ msgstr "Indisponível"
+
+#~ msgid "preferred room and time"
+#~ msgstr "sala e horário preferidos"
+
+#~ msgid "available"
+#~ msgstr "disponível"
+
+#~ msgid "Nobody marked this room and time as available."
+#~ msgstr "Ninguém marcou esta sala e este horário como disponíveis."
+
+#~ msgid ""
+#~ "“Preferred” is your first choice at a time, so it cannot go to talks in "
+#~ "several rooms at once. Use the button of one room."
+#~ msgstr ""
+#~ "“Preferida” é a sua primeira opção em um horário, então não pode ir para "
+#~ "palestras em várias salas ao mesmo tempo. Use o botão de uma sala."
+
+#~ msgid "Talks marked"
+#~ msgstr "Palestras marcadas"
+
+#~ msgid "Requests"
+#~ msgstr "Pedidos"
+
+#~ msgid ""
+#~ "Tell us where you are willing to help. Each talk has a menu: choose your "
+#~ "answer there. To give many talks the same answer, open “Mark several "
+#~ "talks at once”."
+#~ msgstr ""
+#~ "Diga onde você quer ajudar. Cada palestra tem um menu: escolha ali a sua "
+#~ "resposta. Para dar a mesma resposta a várias palestras, abra “Marcar "
+#~ "várias palestras de uma vez”."
+
+#~ msgid ""
+#~ "You are never placed in a talk that you leave at “Not available”. Every "
+#~ "change is saved at once."
+#~ msgstr ""
+#~ "Você nunca é alocado em uma palestra que deixar como “Indisponível”. Cada "
+#~ "alteração é salva na hora."
+
+#~ msgid "Roles and limits"
+#~ msgstr "Funções e limites"
+
+#~ msgid ""
+#~ "Pick a day to see who staffs each session. Take a free spot to volunteer, "
+#~ "or step down from one of yours."
+#~ msgstr ""
+#~ "Escolha um dia para ver quem cuida de cada sessão. Assuma uma vaga livre "
+#~ "para ajudar, ou desista de uma das suas."
+
+#, python-format
+#~ msgid "You are on duty: %(roles)s"
+#~ msgstr "Você está na escala: %(roles)s"
+
+#~ msgid ""
+#~ "You stepped down from this talk. Choose an answer to be considered again."
+#~ msgstr ""
+#~ "Você desistiu desta palestra. Escolha uma resposta para voltar a ser "
+#~ "considerado."
+
+#, python-format
+#~ msgid "Your answer for %(title)s"
+#~ msgstr "Sua resposta para %(title)s"
+
+#~ msgid "Preferred: my first choice at this time"
+#~ msgstr "Preferida: minha primeira opção neste horário"
+
+#~ msgid "I want to help in this talk (any role)"
+#~ msgstr "Quero ajudar nesta palestra (qualquer função)"
+
+#~ msgid "I want to help in this talk"
+#~ msgstr "Quero ajudar nesta palestra"
+
+#, python-format
+#~ msgid ""
+#~ "In this event you marked %(available)s talks as available and "
+#~ "%(preferred)s as preferred. You asked for %(want)s and will be in the "
+#~ "audience of %(attend)s."
+#~ msgstr ""
+#~ "Neste evento você marcou %(available)s palestras como disponíveis e "
+#~ "%(preferred)s como preferidas. Você pediu %(want)s e vai assistir a "
+#~ "%(attend)s da plateia."
+
+#~ msgid "Mark several talks at once"
+#~ msgstr "Marcar várias palestras de uma vez"
+
+#~ msgid "Mark as"
+#~ msgstr "Marcar como"
+
+#~ msgid "Every talk of the event"
+#~ msgstr "Todas as palestras do evento"
+
+#, python-format
+#~ msgid "This day in %(room)s"
+#~ msgstr "Este dia em %(room)s"
+
+#~ msgid ""
+#~ "A talk that you asked for, or will attend, keeps its answer. In the grid, "
+#~ "a room name, a time, or “All day” marks its talks in the same way."
+#~ msgstr ""
+#~ "Uma palestra que você pediu, ou a que vai assistir, mantém a resposta. Na "
+#~ "grade, o nome de uma sala, um horário ou “Dia inteiro” marcam as "
+#~ "respectivas palestras da mesma forma."
+
+#~ msgid "Mark all at this time"
+#~ msgstr "Marcar todas deste horário"
+
+#~ msgid "Mark the whole day"
+#~ msgstr "Marcar o dia inteiro"
+
+#~ msgid "All day"
+#~ msgstr "Dia inteiro"
+
+#, python-format
+#~ msgid "Mark every talk in %(room)s"
+#~ msgstr "Marcar todas as palestras em %(room)s"
+
+#, python-format
+#~ msgid "Mark every talk that starts at %(time)s"
+#~ msgstr "Marcar todas as palestras que começam às %(time)s"
+
+#~ msgid ""
+#~ "Tell us where you are willing to help. Tap a talk to mark it as "
+#~ "available, tap again to mark it as preferred, and once more to clear it. "
+#~ "You can also mark a whole day, a whole room, or every talk that starts at "
+#~ "one time."
+#~ msgstr ""
+#~ "Diga onde você quer ajudar. Toque em uma palestra para marcá-la como "
+#~ "disponível, toque de novo para marcá-la como preferida e mais uma vez "
+#~ "para limpar. Você também pode marcar um dia inteiro, uma sala inteira ou "
+#~ "todas as palestras que começam no mesmo horário."
+
+#, python-format
+#~ msgid "Special request for %(title)s"
+#~ msgstr "Pedido especial para %(title)s"
+
+#~ msgid "Choose who fills this spot"
+#~ msgstr "Escolher quem ocupa esta vaga"
+
+#~ msgid "Chairs"
+#~ msgstr "Moderação"
+
+#~ msgid "Session chairs"
+#~ msgstr "Moderadores das sessões"
+
+#~ msgid "Chair this talk"
+#~ msgstr "Moderar esta palestra"
+
+#~ msgid "Chair"
+#~ msgstr "Moderar"
+
+#~ msgid "Session chair:"
+#~ msgstr "Moderador da sessão:"
+
 #~ msgid ""
 #~ "Create a regular user with passwordless authentication. This user can "
 #~ "login with email login links, but not with a password."
@@ -2914,9 +4705,6 @@ msgstr "%sCódigo de verificação de e-mail"
 #~ msgstr ""
 #~ "Usuários da equipe podem acessar o site de administração, mas não podem "
 #~ "fazer login sem serem superusuários."
-
-#~ msgid "Hide this talk from the public"
-#~ msgstr "Ocultar esta palestra do público"
 
 #~ msgid "Attention: votes will be reset"
 #~ msgstr "Atenção: os votos serão zerados"
