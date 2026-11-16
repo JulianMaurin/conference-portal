@@ -655,6 +655,9 @@ class Talk(models.Model):
         related_name="talks",
         help_text=_("Event this talk belongs to"),
     )
+    # Deprecated and no longer read or written: staff roles live in ``staffing.Assignment`` now,
+    # and staffing migration 0002 copied every chair there. The column stays for one release so a
+    # rollback still finds its data. Drop it afterwards.
     session_chair = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -774,19 +777,6 @@ class Talk(models.Model):
         if self.presentation_type == self.PresentationType.LIGHTNING:
             return LIGHTNING_TRACK_NAME
         return EMPTY_TRACK_NAME
-
-    @property
-    def chair_display_name(self) -> str:
-        """
-        Return the session chair's name, or an empty string when unassigned.
-
-        Prefer the chosen display name, then the full name, and fall back to the plain email. Only
-        moderators ever see this value, so the email is shown verbatim rather than obfuscated.
-        """
-        chair = self.session_chair
-        if not chair:
-            return ""
-        return str(chair.label())
 
     def clean(self) -> None:
         """Validate room/event coherence and that the talk doesn't overlap in its room."""

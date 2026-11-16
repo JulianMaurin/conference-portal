@@ -108,3 +108,23 @@ def test_markdownify_keeps_an_ordinary_link() -> None:
     """Sanitizing must not be so aggressive that a normal link in an abstract disappears."""
     rendered = str(markdownify("[docs](https://example.com)"))
     assert 'href="https://example.com"' in rendered
+
+
+@pytest.mark.parametrize("app", settings.LOCAL_APPS)
+def test_the_image_ships_every_local_app(app: str) -> None:
+    """
+    The runtime stage of the Dockerfile copies each local app on its own line.
+
+    An app left out there still passes every test, which run from the source tree, and then stops
+    the production container at startup with "No module named". This test is the only place that
+    notices.
+    """
+    dockerfile = (settings.BASE_DIR / "docker" / "Dockerfile").read_text()
+
+    assert f"/app/{app} /app/{app}/" in dockerfile, f"docker/Dockerfile does not copy {app}"
+
+
+@pytest.mark.parametrize("app", settings.LOCAL_APPS)
+def test_every_local_app_logs_to_the_error_file(app: str) -> None:
+    """A local app without its own logger falls through to the root one and skips error.log."""
+    assert "error_file" in settings.LOGGING["loggers"].get(app, {}).get("handlers", []), app

@@ -21,6 +21,10 @@ from django.views.generic import DetailView, ListView
 
 from events.models import Event
 from events.session import events_visible_to, resolve_default_event
+from staffing.access import is_staffing_admin, is_volunteer_for
+from staffing.duties import Duty
+from staffing.services import staffing_for
+from staffing.views import staffing_grid_url
 
 from .models import (
     Rating,
@@ -110,8 +114,20 @@ class TalkDetailView(DetailView[Talk]):
             context["average_rating"] = None
         context["show_rating_summary"] = show_summary
 
-        # Only moderators see the assigned session chair on the detail page.
         context["user_can_moderate"] = is_moderator(self.request.user, talk.event)
+        # Only the event's volunteers see who staffs the talk. That is narrower than moderating
+        # its Q&A: staff status without membership of the event is not enough.
+        can_see_staff = is_volunteer_for(cast("CustomUser", self.request.user), talk.event)
+        staffing = staffing_for([Duty(talk)])[("talk", talk.pk)] if can_see_staff else []
+        context["staff_roles"] = [row for row in staffing if row.names]
+        # Volunteers ask for a spot on the staffing grid, so the talk page links to its day there.
+        # Administrators fill spots rather than ask, so their link says so.
+        context["staff_grid_url"] = (
+            staffing_grid_url(Duty(talk))
+            if can_see_staff and talk.start_time + talk.duration > timezone.now()
+            else ""
+        )
+        context["staffing_admin"] = is_staffing_admin(cast("CustomUser", self.request.user))
 
         # Get user's existing rating if authenticated
         if self.request.user.is_authenticated:

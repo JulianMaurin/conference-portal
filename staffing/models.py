@@ -1,0 +1,771 @@
+"""
+Data model for staffing an event with volunteers.
+
+An event defines its own staff roles. A talk role (session chair, timekeeper, A/V) is needed in the
+talks. A shift role (badge check, questions) is needed during the shifts at a station, which is a
+place that is not a talk room, such as the reception. Talks and shifts together are the duties of
+the event. One ``Assignment`` row fills one slot of one role in one duty with one person.
+"""
+
+from typing import TYPE_CHECKING, ClassVar
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+
+if TYPE_CHECKING:
+    from events.models import Event
+
+
+# Models of other apps, named once so the foreign keys below cannot drift apart.
+_EVENT_MODEL = "events.Event"
+_TALK_MODEL = "talks.Talk"
+
+MAX_ROLE_NAME_LENGTH = 60
+DEFAULT_ROLE_NAME = "Session Chair"
+DEFAULT_ROLE_DESCRIPTION = "Introduces the speaker and keeps the session on track."
+
+
+class StaffRoleManager(models.Manager["StaffRole"]):
+    """Manager for ``StaffRole`` with the one helper that seeds a new event."""
+
+    def create_default_for(self, event: Event) -> StaffRole:
+        """
+        Return the default "Session Chair" role of *event*, creating it if it is missing.
+
+        Shared by the signal for new events and by the tests, so both describe the same role.
+        """
+        role, _created = self.get_or_create(
+            event=event,
+            name=DEFAULT_ROLE_NAME,
+            defaults={"description": DEFAULT_ROLE_DESCRIPTION},
+        )
+        return role
+
+
+class StaffRole(models.Model):
+    """A kind of volunteer job that an event wants covered, in its talks or during its shifts."""
+
+    class Scope(models.TextChoices):
+        """Where the role is needed."""
+
+        TALKS = "talks", _("Talks")
+        SHIFTS = "shifts", _("Shifts at a station")
+
+    class Importance(models.IntegerChoices):
+        """How much the allocator cares about filling this role, as a percentage of normal."""
+
+        NICE_TO_HAVE = 50, _("Nice to have")
+        NORMAL = 100, _("Normal")
+        ESSENTIAL = 200, _("Essential")
+
+    event = models.ForeignKey(
+        _EVENT_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staff_roles",
+        help_text=_("Event this role belongs to"),
+    )
+    name = models.CharField(
+        max_length=MAX_ROLE_NAME_LENGTH,
+        help_text=_("Short name shown on the staffing grid, for example 'Session Chair'"),
+    )
+    description = models.TextField(
+        blank=True,
+        help_text=_("What the volunteer does in this role. Shown to volunteers."),
+    )
+    scope = models.CharField(
+        max_length=10,
+        choices=Scope.choices,
+        default=Scope.TALKS,
+        help_text=_(
+            "Talks: needed in the talks, such as a session chair. Shifts: needed at a station, "
+            "such as the reception, during the shifts you create there.",
+        ),
+    )
+    default_slots = models.PositiveSmallIntegerField(
+        default=1,
+        help_text=_(
+            "For a talk role: how many people each talk needs in this role. Use 0 for a role "
+            "that only some talks need, and set the number on those talks. A shift role ignores "
+            "this: each shift states its own numbers.",
+        ),
+    )
+    importance = models.PositiveSmallIntegerField(
+        choices=Importance.choices,
+        default=Importance.NORMAL,
+        help_text=_(
+            "When there are not enough volunteers, the automatic allocation fills the more "
+            "important roles first.",
+        ),
+    )
+    combinable = models.BooleanField(
+        default=True,
+        help_text=_(
+            "Allow one person to hold this role together with another role in the same talk or "
+            "shift. The automatic allocation only doubles up when nobody else is free. Turn this "
+            "off for a role that needs someone's full attention, such as A/V.",
+        ),
+    )
+    order = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=_("Position on the staffing grid. Lower numbers come first."),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        help_text=_(
+            "Inactive roles are hidden from the grid and ignored by the allocation. "
+            "Existing assignments are kept.",
+        ),
+    )
+
+    objects: ClassVar[StaffRoleManager] = StaffRoleManager()
+
+    class Meta:
+        """Metadata for the StaffRole model."""
+
+        verbose_name = _("Staff role")
+        verbose_name_plural = _("Staff roles")
+        ordering: ClassVar[list[str]] = ["order", "name"]
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(fields=["event", "name"], name="unique_staff_role_per_event"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the role name."""
+        return self.name
+
+
+class TalkRoleSlots(models.Model):
+    """Overrides, for one talk, how many people a role needs."""
+
+    talk = models.ForeignKey(
+        _TALK_MODEL,
+        on_delete=models.CASCADE,
+        related_name="role_slot_overrides",
+    )
+    role = models.ForeignKey(
+        StaffRole,
+        on_delete=models.CASCADE,
+        related_name="slot_overrides",
+    )
+    slots = models.PositiveSmallIntegerField(
+        help_text=_("People needed in this role for this talk. Use 0 for none."),
+    )
+
+    class Meta:
+        """Metadata for the TalkRoleSlots model."""
+
+        verbose_name = _("Staff slots for a talk")
+        verbose_name_plural = _("Staff slots for talks")
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(fields=["talk", "role"], name="unique_slot_override_per_talk"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the talk, role and slot count."""
+        return f"{self.talk_id} / {self.role}: {self.slots}"
+
+    def clean(self) -> None:
+        """Reject a role that belongs to a different event than the talk."""
+        super().clean()
+        if self.talk_id and self.role_id and self.talk.event_id != self.role.event_id:
+            raise ValidationError(_("The role belongs to a different event than this talk."))
+
+
+class Station(models.Model):
+    """
+    A place where volunteers are needed that is not a talk room, such as the reception.
+
+    Kept apart from ``talks.Room`` on purpose: rooms come from Pretalx and are shown on the public
+    schedule, and a station must not appear there.
+    """
+
+    event = models.ForeignKey(
+        _EVENT_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staff_stations",
+    )
+    name = models.CharField(max_length=MAX_ROLE_NAME_LENGTH, help_text=_("For example 'Reception'"))
+    description = models.TextField(
+        blank=True,
+        help_text=_("Where it is and what happens there. Shown to volunteers."),
+    )
+    order = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=_("Position on the staffing grid, after the rooms. Lower numbers come first."),
+    )
+
+    class Meta:
+        """Metadata for the Station model."""
+
+        verbose_name = _("Station")
+        verbose_name_plural = _("Stations")
+        ordering: ClassVar[list[str]] = ["order", "name"]
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(fields=["event", "name"], name="unique_station_per_event"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the station name."""
+        return self.name
+
+
+class Shift(models.Model):
+    """One stretch of time at a station, with the people it needs given by ``ShiftRoleSlots``."""
+
+    station = models.ForeignKey(Station, on_delete=models.CASCADE, related_name="shifts")
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+
+    class Meta:
+        """Metadata for the Shift model."""
+
+        verbose_name = _("Shift")
+        verbose_name_plural = _("Shifts")
+        ordering: ClassVar[list[str]] = ["start", "station__order", "station__name"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(start__lt=models.F("end")),
+                name="shift_start_before_end",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the station and the time."""
+        return f"{self.station} {self.start:%Y-%m-%d %H:%M}-{self.end:%H:%M}"
+
+
+class ShiftRoleSlots(models.Model):
+    """How many people one shift needs in one role."""
+
+    shift = models.ForeignKey(Shift, on_delete=models.CASCADE, related_name="role_slots")
+    role = models.ForeignKey(StaffRole, on_delete=models.CASCADE, related_name="shift_slots")
+    slots = models.PositiveSmallIntegerField(
+        default=1,
+        help_text=_("People needed in this role during this shift."),
+    )
+
+    class Meta:
+        """Metadata for the ShiftRoleSlots model."""
+
+        verbose_name = _("Staff slots for a shift")
+        verbose_name_plural = _("Staff slots for shifts")
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(fields=["shift", "role"], name="unique_slots_per_shift_role"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the shift, role and slot count."""
+        return f"{self.shift_id} / {self.role}: {self.slots}"
+
+    def clean(self) -> None:
+        """Accept only shift roles of the station's own event."""
+        super().clean()
+        if not (self.shift_id and self.role_id):
+            return
+        if self.role.event_id != self.shift.station.event_id:
+            raise ValidationError(_("The role belongs to a different event than this shift."))
+        if self.role.scope != StaffRole.Scope.SHIFTS:
+            raise ValidationError(_("Only shift roles can be needed in a shift."))
+
+
+class Assignment(models.Model):
+    """
+    One person filling one slot of one role in one duty: a talk or a shift.
+
+    ``slot_index`` exists so the database itself refuses a second person in the same slot. A count
+    check in Python would let two changes at the same moment both get the last slot. The same person
+    may hold several roles in one duty (a chair who also keeps the time in a small room), but not
+    two slots of the same role.
+
+    Administrators decide who goes where, with two exceptions on the volunteer's side. A volunteer
+    who cannot make it gives the spot up, which deletes the assignment and leaves a ``GivenUp`` for
+    the administrators to see. And shortly before a duty starts, a volunteer may take an open spot
+    themselves (``Source.TAKEN``), because at short notice nobody can wait for an administrator.
+    """
+
+    class Source(models.TextChoices):
+        """How the assignment came to exist."""
+
+        CLAIMED = "claimed", _("Session chair from before roles existed")
+        MANUAL = "manual", _("Assigned by an administrator")
+        AUTO = "auto", _("Automatic allocation")
+        TAKEN = "taken", _("Taken by the volunteer shortly before the start")
+
+    class Flag(models.TextChoices):
+        """Why an assignment is flagged as a problem."""
+
+        AVAILABILITY = "availability", _("The volunteer is no longer available at this time")
+
+    talk = models.ForeignKey(
+        _TALK_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="staff_assignments",
+    )
+    shift = models.ForeignKey(
+        Shift,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="assignments",
+    )
+    role = models.ForeignKey(
+        StaffRole,
+        on_delete=models.CASCADE,
+        related_name="assignments",
+    )
+    slot_index = models.PositiveSmallIntegerField(default=0)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staff_assignments",
+    )
+    source = models.CharField(
+        max_length=10,
+        choices=Source.choices,
+        default=Source.MANUAL,
+    )
+    locked = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Keep this assignment when the automatic allocation runs again. Manual assignments "
+            "are always kept.",
+        ),
+    )
+    flag = models.CharField(
+        max_length=15,
+        choices=Flag.choices,
+        blank=True,
+        help_text=_(
+            "Set when the volunteer's free time no longer covers this duty. An administrator "
+            "decides.",
+        ),
+    )
+    flagged_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Metadata for the Assignment model."""
+
+        verbose_name = _("Staff assignment")
+        verbose_name_plural = _("Staff assignments")
+        ordering: ClassVar[list[str]] = ["talk_id", "shift_id", "role_id", "slot_index"]
+        # A NULL never equals another NULL in a unique constraint, so the talk constraints say
+        # nothing about shift rows, and the other way round.
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(talk__isnull=False, shift__isnull=True)
+                | models.Q(talk__isnull=True, shift__isnull=False),
+                name="assignment_is_for_a_talk_or_a_shift",
+            ),
+            models.UniqueConstraint(
+                fields=["talk", "role", "slot_index"],
+                name="unique_assignment_per_slot",
+            ),
+            models.UniqueConstraint(
+                fields=["talk", "role", "user"],
+                name="unique_assignment_per_role_and_user",
+            ),
+            models.UniqueConstraint(
+                fields=["shift", "role", "slot_index"],
+                name="unique_shift_assignment_per_slot",
+            ),
+            models.UniqueConstraint(
+                fields=["shift", "role", "user"],
+                name="unique_shift_assignment_per_role_and_user",
+            ),
+        ]
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(fields=["user", "talk"]),
+            models.Index(fields=["user", "shift"]),
+        ]
+
+    def __str__(self) -> str:
+        """Return who does what, and where."""
+        where = f"talk {self.talk_id}" if self.talk_id else f"shift {self.shift_id}"
+        return f"{self.user} as {self.role} in {where}"
+
+    @property
+    def is_kept_on_rerun(self) -> bool:
+        """Return whether a new automatic allocation must leave this assignment alone."""
+        return self.locked or self.source != self.Source.AUTO
+
+
+class GivenUp(models.Model):
+    """
+    A spot a volunteer gave up because they cannot make it, with their reason.
+
+    Giving up frees the slot at once, so another volunteer can ask for it, or take it shortly before
+    the start. This row is what the administrators see of it: who gave up which spot, and why, for
+    as long as the spot stays open.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="given_up_spots",
+    )
+    talk = models.ForeignKey(
+        _TALK_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="given_up_spots",
+    )
+    shift = models.ForeignKey(
+        Shift,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="given_up_spots",
+    )
+    role = models.ForeignKey(StaffRole, on_delete=models.CASCADE, related_name="given_up_spots")
+    slot_index = models.PositiveSmallIntegerField(default=0)
+    reason = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Metadata for the GivenUp model."""
+
+        verbose_name = _("Given-up spot")
+        verbose_name_plural = _("Given-up spots")
+        ordering: ClassVar[list[str]] = ["-created_at"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(talk__isnull=False, shift__isnull=True)
+                | models.Q(talk__isnull=True, shift__isnull=False),
+                name="given_up_spot_is_in_a_talk_or_a_shift",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return who gave up which spot."""
+        where = f"talk {self.talk_id}" if self.talk_id else f"shift {self.shift_id}"
+        return f"{self.user} gave up {self.role} in {where}"
+
+
+class Level(models.IntegerChoices):
+    """
+    How much a volunteer likes a place or a role.
+
+    Lower is better, and Never rules it out.
+    """
+
+    FAVORITE = 1, _("Favorite")
+    HAPPY = 2, _("Happy to")
+    IF_NEEDED = 3, _("If needed")
+    NEVER = 4, _("Never")
+
+
+class VolunteerProfile(models.Model):
+    """What one volunteer told us about how they want to help at one event."""
+
+    event = models.ForeignKey(
+        _EVENT_MODEL,
+        on_delete=models.CASCADE,
+        related_name="volunteer_profiles",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="volunteer_profiles",
+    )
+    max_minutes_per_day = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=_("Most minutes on duty per day. Empty means no limit."),
+    )
+    note = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text=_("Anything the organizers should know."),
+    )
+    # When the volunteer first declared anything. Earlier wins a tie in the automatic allocation.
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Metadata for the VolunteerProfile model."""
+
+        verbose_name = _("Volunteer profile")
+        verbose_name_plural = _("Volunteer profiles")
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(
+                fields=["event", "user"],
+                name="unique_volunteer_profile_per_event",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the volunteer and the event."""
+        return f"{self.user} @ {self.event}"
+
+
+class Availability(models.Model):
+    """
+    A stretch of time during which a volunteer is free to help, wherever it is.
+
+    Stored as a time range, not as links to talks, because the schedule moves. A range keeps meaning
+    what the volunteer said ("Saturday from 9 to 13") when a talk is shifted. Time without any range
+    is time the volunteer is not free. Where they would rather be is a separate answer, given once
+    per place in ``PlacePreference``.
+    """
+
+    profile = models.ForeignKey(
+        VolunteerProfile,
+        on_delete=models.CASCADE,
+        related_name="availabilities",
+    )
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+
+    class Meta:
+        """Metadata for the Availability model."""
+
+        verbose_name = _("Availability")
+        verbose_name_plural = _("Availabilities")
+        ordering: ClassVar[list[str]] = ["start"]
+        indexes: ClassVar[list[models.Index]] = [models.Index(fields=["profile", "start"])]
+        constraints: ClassVar[list[models.CheckConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(start__lt=models.F("end")),
+                name="availability_start_before_end",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return who is free and when."""
+        return f"{self.profile.user}: {self.start} - {self.end}"
+
+
+class PlacePreference(models.Model):
+    """
+    How much a volunteer likes one place: a talk room or a station.
+
+    A place without a row counts as "Happy to".
+    """
+
+    profile = models.ForeignKey(
+        VolunteerProfile,
+        on_delete=models.CASCADE,
+        related_name="place_preferences",
+    )
+    room = models.ForeignKey(
+        "talks.Room",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="volunteer_preferences",
+    )
+    station = models.ForeignKey(
+        Station,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="volunteer_preferences",
+    )
+    level = models.PositiveSmallIntegerField(choices=Level.choices, default=Level.HAPPY)
+
+    class Meta:
+        """Metadata for the PlacePreference model."""
+
+        verbose_name = _("Place preference")
+        verbose_name_plural = _("Place preferences")
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(room__isnull=False, station__isnull=True)
+                | models.Q(room__isnull=True, station__isnull=False),
+                name="place_preference_is_for_a_room_or_a_station",
+            ),
+            models.UniqueConstraint(fields=["profile", "room"], name="unique_room_preference"),
+            models.UniqueConstraint(
+                fields=["profile", "station"],
+                name="unique_station_preference",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the volunteer, the place and the level."""
+        place = f"room {self.room_id}" if self.room_id else f"station {self.station_id}"
+        return f"{self.profile.user}: {place} {Level(self.level).label}"
+
+
+class RolePreference(models.Model):
+    """
+    How much a volunteer likes one role.
+
+    A role without a row counts as "Happy to".
+    """
+
+    profile = models.ForeignKey(
+        VolunteerProfile,
+        on_delete=models.CASCADE,
+        related_name="role_preferences",
+    )
+    role = models.ForeignKey(
+        StaffRole,
+        on_delete=models.CASCADE,
+        related_name="volunteer_preferences",
+    )
+    level = models.PositiveSmallIntegerField(choices=Level.choices, default=Level.HAPPY)
+
+    class Meta:
+        """Metadata for the RolePreference model."""
+
+        verbose_name = _("Role preference")
+        verbose_name_plural = _("Role preferences")
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(fields=["profile", "role"], name="unique_role_preference"),
+        ]
+
+    def __str__(self) -> str:
+        """Return the volunteer, the role and the level."""
+        return f"{self.profile.user}: {self.role} {Level(self.level).label}"
+
+
+class Wish(models.Model):
+    """
+    What a volunteer said about one particular talk or shift: one row per volunteer and duty.
+
+    A row holds a level for the duty itself, a plan to sit in a talk's audience ("attend"), or the
+    note that they could not do the duty ("declined"). The level ranks parallel duties against each
+    other ("this talk over the one next door", or "never this one") and overrides the level of the
+    duty's place. It is the answer for duties the volunteer did not ask for; asks are ``Ask`` rows.
+    Keeping these answers in one row means a duty can never carry two of them that disagree.
+
+    Unlike availability, a wish follows its talk when the schedule moves: wanting to watch a
+    friend's talk is about that talk, wherever it ends up.
+    """
+
+    class Kind(models.TextChoices):
+        """What the volunteer said, besides a level."""
+
+        ATTEND = "attend", _("Wants to sit in the audience")
+        DECLINED = "declined", _("Could not do this duty")
+
+    profile = models.ForeignKey(VolunteerProfile, on_delete=models.CASCADE, related_name="wishes")
+    talk = models.ForeignKey(
+        _TALK_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="staff_wishes",
+    )
+    shift = models.ForeignKey(
+        Shift,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="wishes",
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices, blank=True)
+    level = models.PositiveSmallIntegerField(
+        choices=Level.choices,
+        null=True,
+        blank=True,
+        help_text=_("How much they like this duty. Empty means the level of its place counts."),
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Metadata for the Wish model."""
+
+        verbose_name = _("Wish")
+        verbose_name_plural = _("Wishes")
+        ordering: ClassVar[list[str]] = ["created_at"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(talk__isnull=False, shift__isnull=True)
+                | models.Q(talk__isnull=True, shift__isnull=False),
+                name="wish_is_for_a_talk_or_a_shift",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="attend") | models.Q(talk__isnull=False),
+                name="only_a_talk_can_be_attended",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="attend") | models.Q(level__isnull=True),
+                name="an_audience_plan_has_no_level",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(kind="") | models.Q(level__isnull=False),
+                name="wish_says_something",
+            ),
+            models.UniqueConstraint(fields=["profile", "talk"], name="unique_wish_per_talk"),
+            models.UniqueConstraint(fields=["profile", "shift"], name="unique_wish_per_shift"),
+        ]
+
+    def __str__(self) -> str:
+        """Return who wished what."""
+        where = f"talk {self.talk_id}" if self.talk_id else f"shift {self.shift_id}"
+        what = self.kind or (Level(self.level).label if self.level else "")
+        return f"{self.profile.user}: {what} {where}"
+
+
+class Ask(models.Model):
+    """
+    A volunteer's ask to fill one role in one talk or shift, for an administrator to decide.
+
+    A volunteer can ask for several roles in one duty, and for duties at the same time. Asks whose
+    times overlap form a group, since only one of them can be granted, and ``rank`` orders the
+    group: the first is the one they want most. Groups are worked out from the times whenever they
+    are read, so a talk that moves joins the right group. Ranks are only compared within a group,
+    and a tie goes to the older ask.
+    """
+
+    profile = models.ForeignKey(VolunteerProfile, on_delete=models.CASCADE, related_name="asks")
+    talk = models.ForeignKey(
+        _TALK_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="staff_asks",
+    )
+    shift = models.ForeignKey(
+        Shift,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="asks",
+    )
+    role = models.ForeignKey(StaffRole, on_delete=models.CASCADE, related_name="asks")
+    rank = models.PositiveSmallIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Metadata for the Ask model."""
+
+        verbose_name = _("Ask")
+        verbose_name_plural = _("Asks")
+        ordering: ClassVar[list[str]] = ["rank", "created_at"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.CheckConstraint(
+                condition=models.Q(talk__isnull=False, shift__isnull=True)
+                | models.Q(talk__isnull=True, shift__isnull=False),
+                name="ask_is_for_a_talk_or_a_shift",
+            ),
+            models.UniqueConstraint(
+                fields=["profile", "talk", "role"],
+                name="unique_ask_per_talk_and_role",
+            ),
+            models.UniqueConstraint(
+                fields=["profile", "shift", "role"],
+                name="unique_ask_per_shift_and_role",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return who asked for which role where."""
+        where = f"talk {self.talk_id}" if self.talk_id else f"shift {self.shift_id}"
+        return f"{self.profile.user}: {self.role} in {where} (#{self.rank})"

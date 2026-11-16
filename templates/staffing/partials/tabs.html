@@ -1,0 +1,11 @@
+{% load i18n %}
+{# Links between the staffing pages. Needs active (grid or availability). #}
+<nav class="flex flex-wrap gap-2 mb-4"
+     aria-label="{% trans 'Staffing pages' %}">
+  <a href="{% url 'staffing_grid' %}{% if selected_event %}?event={{ selected_event }}{% endif %}"
+     class="day-pill"
+     {% if active == "grid" %}aria-current="date"{% endif %}>{% trans "Who is where" %}</a>
+  <a href="{% url 'staffing_availability' %}{% if selected_event %}?event={{ selected_event }}{% endif %}"
+     class="day-pill"
+     {% if active == "availability" %}aria-current="date"{% endif %}>{% trans "My availability" %}</a>
+</nav>

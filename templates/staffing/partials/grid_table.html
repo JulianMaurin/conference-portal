@@ -1,0 +1,171 @@
+{% load svg_tags %}
+{% load i18n %}
+{% load staffing_tags %}
+{% comment %}
+  Staffing grid. Volunteers ask for open spots and rank each duty on its card; administrators fill
+  the slots. Swapped in place on every change via HTMX, together with the list above it.
+{% endcomment %}
+<div id="staffing-grid-table">
+  {% if staffing_error %}
+    <div class="sticky top-0 z-30 mb-3 rounded-lg bg-red-100 border-2 border-red-400 px-4 py-3 text-sm font-medium text-red-800 shadow-md"
+         role="alert">
+      {% svg 'exclamation-triangle' "h-5 w-5 inline mr-1 -mt-0.5" %}
+      {{ staffing_error }}
+    </div>
+  {% endif %}
+  {% if staffing_warning %}
+    <output class="sticky top-0 z-30 mb-3 block rounded-lg bg-yellow-50 border-2 border-yellow-400 px-4 py-3 text-sm font-medium text-yellow-800 shadow-md">
+      {% svg 'exclamation-triangle' "h-5 w-5 inline mr-1 -mt-0.5" %}
+      {{ staffing_warning }}
+    </output>
+  {% endif %}
+  {% if has_grid %}
+    {% comment %}
+      Two renderings of the same day, as on the schedule. Below md the day is one column of time
+      slots. From md up, or on request, it is the grid: rooms first, then stations. The stylesheet
+      shows one of them, keyed on data-view of the schedule-layout element around this fragment.
+      Every duty is therefore in the markup twice, with different element ids.
+    {% endcomment %}
+    {% regroup grid_items by duty.start as time_slots %}
+    <div class="schedule-agenda">
+      {% for time_slot in time_slots %}
+        <section class="mb-4">
+          <h2 class="agenda-slot">{{ time_slot.grouper|date:"H:i" }}</h2>
+          <ul class="mt-2 space-y-2 list-none p-0 m-0">
+            {% for item in time_slot.list %}
+              {% with duty=item.duty %}
+                <li class="agenda-card {% if item.flagged and is_admin %}border-red-400{% elif item.mine %}border-blue-400 chair-mine{% elif item.is_fully_staffed %}border-green-400{% else %}border-gray-300{% endif %}">
+                  <div class="min-w-0 grow">
+                    <div class="flex flex-wrap items-center gap-2 mb-1 text-sm">
+                      <span class="badge {% if duty.kind == 'shift' %}badge-purple{% else %}badge-gray{% endif %}">
+                        {% svg 'location-marker' "h-3 w-3 mr-1" %}
+                        {{ duty.place_name }}
+                      </span>
+                      <span class="badge badge-gray">{{ duty.start|time:"H:i" }} - {{ duty.end|time:"H:i" }}</span>
+                    </div>
+                    {% if duty.url %}
+                      <a href="{{ duty.url }}" class="link-title text-base break-words">{{ duty.title }}</a>
+                    {% else %}
+                      <p class="font-bold text-base text-heading">{% trans "Shift" %}</p>
+                    {% endif %}
+                    <ul class="mt-2 space-y-2 text-sm list-none p-0 m-0">
+                      {% for row in item.roles %}
+                        <li class="staff-role flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                            data-role="{{ row.role.pk }}">
+                          <span class="font-medium text-muted">{{ row.role.name }}</span>
+                          {% for slot in row.slots %}
+                            {% if slot %}
+                              {% include "staffing/partials/slot.html" with slot_index=forloop.counter0 variant="agenda-" roomy=True %}
+                            {% endif %}
+                          {% endfor %}
+                          {% if row.open_count %}
+                            {% include "staffing/partials/slot.html" with slot=None slot_index=row.first_open variant="agenda-" roomy=True %}
+                          {% endif %}
+                          {% for slot in row.extra %}
+                            {% include "staffing/partials/slot.html" with slot_index=slot.slot_index is_extra=True variant="agenda-" roomy=True %}
+                          {% endfor %}
+                          {% if row.my_choice and row.first_open is None and not is_admin %}
+                            <span class="badge badge-blue">
+                              {% blocktranslate with choice=row.my_choice %}You asked · #{{ choice }}{% endblocktranslate %}
+                            </span>
+                          {% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                    {% include "staffing/partials/card_extras.html" with variant="agenda-" roomy=True %}
+                  </div>
+                </li>
+              {% endwith %}
+            {% endfor %}
+          </ul>
+        </section>
+      {% endfor %}
+    </div>
+    <div class="schedule-grid-wrap overflow-x-auto pb-4">
+      <div class="schedule-grid"
+           style="display:grid;
+                  grid-template-columns: 64px repeat({{ columns|length }}, minmax(160px, 1fr));
+                  grid-template-rows: auto {{ grid_template_rows }};
+                  min-width: min-content;
+                  gap: 0">
+        {# ── Column headers (row 1): rooms, then stations ──────────── #}
+        <div class="sticky top-0 z-20 bg-gray-100 border-b border-gray-300 px-2 py-2"
+             style="grid-column: 1;
+                    grid-row: 1"></div>
+        {% for column in columns %}
+          <div class="sticky top-0 z-20 bg-gray-100 border-b border-gray-300 px-3 py-2 text-center text-xs font-semibold text-subtle uppercase tracking-wider {% if column.is_station %}border-l-2 border-l-purple-300{% endif %}"
+               style="grid-column: {{ forloop.counter|add:1 }};
+                      grid-row: 1">{{ column.name }}</div>
+        {% endfor %}
+        {# ── Time labels (first column) ──────────── #}
+        {% for label in time_labels %}
+          <div class="sticky left-0 z-10 bg-gray-50 border-t border-gray-200 px-2 pt-1 text-xs font-medium text-muted whitespace-nowrap text-center"
+               style="grid-row: {{ label.name }};
+                      grid-column: 1">{{ label.display }}</div>
+          <div class="border-t border-gray-200 dark:border-gray-700 pointer-events-none"
+               style="grid-row: {{ label.name }};
+                      grid-column: 2 / -1;
+                      z-index: 0"></div>
+        {% endfor %}
+        {# ── Cards, one row per staff role ──────────────── #}
+        {% for item in grid_items %}
+          {% with duty=item.duty %}
+            <div class="chair-cell relative m-1 rounded-lg text-sm {% if item.flagged and is_admin %}bg-red-50 border-l-4 border-red-400 dark:bg-red-900/30{% elif item.mine %}chair-mine bg-blue-50{% elif item.is_fully_staffed %}bg-green-50 border-l-4 border-green-400 dark:bg-green-900/40 dark:border-green-600{% else %}bg-gray-50 border-l-4 border-gray-300 dark:bg-gray-800 dark:border-gray-600{% endif %}"
+                 style="grid-area: {{ item.grid_area }};
+                        z-index: 1"
+                 data-block="{{ item.block_id }}">
+              <div class="p-3 h-full">
+                {% if duty.url %}
+                  <a href="{{ duty.url }}"
+                     class="block hover:underline font-semibold text-heading leading-tight mb-1 break-words">{{ duty.title }}</a>
+                {% else %}
+                  <p class="font-semibold text-heading leading-tight mb-1">
+                    {% trans "Shift" %} {{ duty.start|time:"H:i" }} - {{ duty.end|time:"H:i" }}
+                  </p>
+                {% endif %}
+                <div class="flex flex-wrap gap-1 mt-1 mb-1">
+                  {% if item.duration_min %}<span class="badge badge-gray text-[10px]">{{ item.duration_min|duration }}</span>{% endif %}
+                </div>
+                <ul class="text-xs space-y-1">
+                  {% for row in item.roles %}
+                    <li class="staff-role" data-role="{{ row.role.pk }}">
+                      <span class="font-medium text-muted" title="{{ row.role.description }}">{{ row.role.name }}</span>
+                      {% for slot in row.slots %}
+                        {% if slot %}
+                          {% include "staffing/partials/slot.html" with slot_index=forloop.counter0 %}
+                        {% endif %}
+                      {% endfor %}
+                      {% if row.open_count %}
+                        {% include "staffing/partials/slot.html" with slot=None slot_index=row.first_open %}
+                      {% endif %}
+                      {% for slot in row.extra %}
+                        {% include "staffing/partials/slot.html" with slot_index=slot.slot_index is_extra=True %}
+                      {% endfor %}
+                      {% if row.my_choice and row.first_open is None and not is_admin %}
+                        <span class="badge badge-blue text-[10px]">
+                          {% blocktranslate with choice=row.my_choice %}You asked · #{{ choice }}{% endblocktranslate %}
+                        </span>
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ul>
+                {% include "staffing/partials/card_extras.html" with variant="" roomy=False %}
+              </div>
+            </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    </div>
+  {% else %}
+    <div class="bg-surface p-6 rounded text-center text-subtle">
+      {% if selected_date %}
+        {% blocktrans with the_date=selected_date|date:"l, F j, Y" %}No sessions scheduled for {{ the_date }}.{% endblocktrans %}
+      {% else %}
+        {% trans "No sessions scheduled." %}
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% if refresh_my_list %}
+  {% include "staffing/partials/my_duties.html" with out_of_band=True %}
+{% endif %}

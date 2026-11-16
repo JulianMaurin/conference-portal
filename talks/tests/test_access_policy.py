@@ -41,7 +41,6 @@ CLOSED_ENDPOINTS = [
     ("talk_rating_stats", "talk", "get"),
     ("toggle_save_talk", "talk", "post"),
     ("merge_saved_talks", "none", "post"),
-    ("toggle_session_chair", "talk", "post"),
     ("chair_grid", "none", "get"),
 ]
 

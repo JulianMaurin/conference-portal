@@ -52,16 +52,15 @@
       <div class="inline-block px-3 py-2 rounded-md bg-surface-alt font-medium">{{ qa_display_name }}</div>
     </div>
     {% comment %}
-      The chair grid is linked from the header, which is hidden below md in favour of the tab bar,
-      and it is not one of the five tabs. Session chairs work from their phones during the event,
-      so it needs a home that a phone can reach: this page, one tap away on the Profile tab.
+      Volunteers reach the staffing pages from the header, or on a phone from their own Staffing
+      tab in the bottom bar. This card is a second way in, with a line on what the pages are for.
     {% endcomment %}
     {% if user.moderates_any_event %}
       <div class="section-gap mt-8 pt-6 border-strong">
-        <h2 class="text-lg font-semibold mb-2">{% trans "Session chairs" %}</h2>
-        <p class="text-sm text-subtle mb-2">{% trans "See who is chairing each session, and volunteer or step down." %}</p>
-        <a href="{% url 'chair_grid' %}"
-           class="btn-secondary inline-flex items-center justify-center min-h-11 rounded">{% trans "Open chair grid" %}</a>
+        <h2 class="text-lg font-semibold mb-2">{% trans "Staffing" %}</h2>
+        <p class="text-sm text-subtle mb-2">{% trans "See who is where, ask for open spots, and tell the organizers when you can help." %}</p>
+        <a href="{% url 'staffing_grid' %}"
+           class="btn-secondary inline-flex items-center justify-center min-h-11 rounded">{% trans "Open staffing grid" %}</a>
       </div>
     {% endif %}
     <div class="section-gap mt-8 pt-6 border-strong">

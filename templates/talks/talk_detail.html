@@ -32,9 +32,20 @@
             {% include "talks/partials/save_button.html" %}
           </div>
           <p class="text-lg sm:text-xl text-muted mt-2">{{ talk.speaker_names }}</p>
-          {% if user_can_moderate and talk.session_chair_id %}
+          {% for row in staff_roles %}
             <p class="text-sm text-muted mt-1">
-              {% trans "Session chair:" %} <span class="font-medium text-heading">{{ talk.chair_display_name }}</span>
+              {{ row.role.name }}: <span class="font-medium text-heading">{{ row.names|join:", " }}</span>
+            </p>
+          {% endfor %}
+          {% if staff_grid_url %}
+            <p class="text-sm mt-1">
+              <a href="{{ staff_grid_url }}" class="text-brand-blue hover:underline">
+                {% if staffing_admin %}
+                  {% trans "Staffing: this talk on the grid" %}
+                {% else %}
+                  {% trans "Volunteering: ask for a spot in this talk" %}
+                {% endif %}
+              </a>
             </p>
           {% endif %}
           {% if show_rating_summary %}

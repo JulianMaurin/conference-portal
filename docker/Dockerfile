@@ -166,6 +166,7 @@ COPY --from=builder --chown=root:root /venv /venv
 COPY --from=builder --chown=root:root --chmod=0555 /app/manage.py /app/
 COPY --from=builder --chown=root:root --chmod=0555 /app/event_talks /app/event_talks/
 COPY --from=builder --chown=root:root --chmod=0555 /app/events /app/events/
+COPY --from=builder --chown=root:root --chmod=0555 /app/staffing /app/staffing/
 COPY --from=builder --chown=root:root --chmod=0555 /app/svg /app/svg/
 COPY --from=builder --chown=root:root --chmod=0555 /app/talks /app/talks/
 COPY --from=builder --chown=root:root --chmod=0555 /app/templates /app/templates/

@@ -188,6 +188,7 @@ LOCAL_APPS = [
     "events",
     "users",
     "talks",
+    "staffing",
 ]
 # https://docs.djangoproject.com/en/dev/ref/settings/#installed-apps
 INSTALLED_APPS = LOCAL_APPS + THIRD_PARTY_APPS + DJANGO_APPS
@@ -704,12 +705,22 @@ LOGGING: dict[str, Any] = {
             "handlers": ["console", "json_file", "error_file"],
             "propagate": False,
         },
+        "events": {
+            "level": env("LOG_LEVEL", default="INFO"),
+            "handlers": ["console", "json_file", "error_file"],
+            "propagate": False,
+        },
         "users": {
             "level": env("LOG_LEVEL", default="INFO"),
             "handlers": ["console", "json_file", "error_file"],
             "propagate": False,
         },
         "talks": {
+            "level": env("LOG_LEVEL", default="INFO"),
+            "handlers": ["console", "json_file", "error_file"],
+            "propagate": False,
+        },
+        "staffing": {
             "level": env("LOG_LEVEL", default="INFO"),
             "handlers": ["console", "json_file", "error_file"],
             "propagate": False,
@@ -898,8 +909,12 @@ TURNSTILE_FAIL_OPEN = env.bool("TURNSTILE_FAIL_OPEN", default=True)
 # --------------------------------------------------------------------------------------------------
 # SESSION CHAIRING
 # --------------------------------------------------------------------------------------------------
-# Minutes threshold for warning moderators about tight room transitions.
+# Minutes a volunteer needs to change places. Two duties in different places closer than this
+# count as a tight change.
 CHAIR_ROOM_TRANSITION_MINUTES = env.int("CHAIR_ROOM_TRANSITION_MINUTES", default=5)
+# Minutes before a duty starts from which a volunteer may take an open spot in it themselves. At
+# short notice nobody can wait for an administrator.
+STAFFING_TAKE_WINDOW_MINUTES = env.int("STAFFING_TAKE_WINDOW_MINUTES", default=30)
 SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="production" if not DEBUG else "development")
 SENTRY_TRACES_SAMPLE_RATE = env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0)
 SENTRY_SEND_DEFAULT_PII = env.bool("SENTRY_SEND_DEFAULT_PII", default=False)

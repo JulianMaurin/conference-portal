@@ -1,0 +1,36 @@
+{% load i18n %}
+{% comment %}
+  A list of rooms, stations or roles, each with four buttons for how much the volunteer likes it.
+  One tap saves it and answers with the section, refreshed. Needs items (LevelChoice), levels, and
+  section, the id of the section to refresh.
+{% endcomment %}
+<ul class="space-y-3 list-none p-0 m-0">
+  {% for item in items %}
+    <li class="flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0">
+        <p class="font-medium text-heading">{{ item.name }}</p>
+        {% if item.description %}<p class="text-xs text-muted">{{ item.description }}</p>{% endif %}
+      </div>
+      <form method="post"
+            action="{% url 'staffing_availability_level' %}?{{ query }}"
+            hx-post="{% url 'staffing_availability_level' %}?{{ query }}"
+            hx-target="#{{ section }}"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="kind" value="{{ item.kind }}">
+        <input type="hidden" name="id" value="{{ item.pk }}">
+        <fieldset class="segmented">
+          <legend class="sr-only">{{ item.name }}</legend>
+          {% for value, label in levels %}
+            <button type="submit"
+                    name="level"
+                    value="{{ value }}"
+                    class="segmented-item text-xs"
+                    aria-pressed="{% if value == item.level %}true{% else %}false{% endif %}"
+                    {% if value == item.level %}aria-current="page"{% endif %}>{{ label }}</button>
+          {% endfor %}
+        </fieldset>
+      </form>
+    </li>
+  {% endfor %}
+</ul>

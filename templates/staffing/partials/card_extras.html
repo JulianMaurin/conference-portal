@@ -1,0 +1,21 @@
+{% load i18n %}
+{% load staffing_tags %}
+{% comment %}
+  The bottom of a card on the grid. Administrators see who asked to help here, each role with its
+  place in that person's order ("#1" is their first choice at that time). Everyone gets the
+  menu with their own answer for the duty, until it is over: administrators volunteer too, and the
+  automatic allocation reads their levels and audience plans like anyone's. Needs what the card
+  has, plus variant and roomy.
+{% endcomment %}
+{% if is_admin and item.asks %}
+  <p class="mt-1 text-muted {% if roomy %}text-sm{% else %}text-xs{% endif %}">
+    {% trans "Asked:" %}
+    {% for asked in item.asks %}
+      {{ asked.user|staff_name:is_admin }}
+      ({% for role, choice in asked.roles %}{{ role.name }} #{{ choice }}{% if not forloop.last %}, {% endif %}{% endfor %}){% if not forloop.last %};{% endif %}
+    {% endfor %}
+  </p>
+{% endif %}
+{% if not item.is_over %}
+  {% include "staffing/partials/my_choice.html" %}
+{% endif %}

@@ -7,6 +7,7 @@ from django.contrib import admin
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.utils.translation import gettext_lazy as _
 
+from staffing.admin import StaffRoleInline, StationInline
 from users.models import CustomUser
 
 from .models import Event
@@ -14,6 +15,9 @@ from .models import Event
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from django.contrib.admin.options import InlineModelAdmin
+    from django.http import HttpRequest
 
 
 class EventAdminForm(forms.ModelForm[Event]):
@@ -132,6 +136,19 @@ class EventAdmin(admin.ModelAdmin[Event]):
             {"fields": ("pretalx_url",)},
         ),
     ]
+
+    def get_inlines(
+        self,
+        request: HttpRequest,  # noqa: ARG002
+        obj: Event | None,
+    ) -> list[type[InlineModelAdmin[Any, Event]]]:
+        """
+        Offer the staff roles and stations once the event exists.
+
+        A new event gets its "Session Chair" role when it is first saved. Showing the inline on the
+        add page would let someone type that same role there and collide with it.
+        """
+        return [StaffRoleInline, StationInline] if obj else []
 
     @admin.display(boolean=True, description=_("API configured"))
     def validation_api_url_set(self, obj: Event) -> bool:

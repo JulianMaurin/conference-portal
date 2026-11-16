@@ -12,6 +12,8 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
+from staffing.admin import TalkRoleSlotsInline
+
 from .models import Rating, Room, Speaker, Streaming, Talk, prefetch_streamings
 from .utils import pretalx_code_q
 
@@ -359,6 +361,7 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
     # handled by get_search_results below, which matches the whole code.
     date_hierarchy = "start_time"
     filter_horizontal = ("speakers",)
+    inlines = (TalkRoleSlotsInline,)
     # room is a plain (non-autocomplete) FK field so its choices can be scoped to the
     # talk's event on the change form (see formfield_for_foreignkey). Autocomplete can't
     # be scoped by a sibling field. Cross-event picks are also rejected by Talk.clean().

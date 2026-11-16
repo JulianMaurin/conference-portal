@@ -165,6 +165,11 @@ class TestEventAdmin:
                 "qa_mode": Event.QAMode.OPEN,
                 "show_rating_summary": "on",
                 "users": [str(keep.pk), str(add.pk)],
+                # The staffing inlines, submitted unchanged.
+                "staff_roles-TOTAL_FORMS": "0",
+                "staff_roles-INITIAL_FORMS": "0",
+                "staff_stations-TOTAL_FORMS": "0",
+                "staff_stations-INITIAL_FORMS": "0",
             },
         )
 

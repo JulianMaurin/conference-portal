@@ -1,0 +1,143 @@
+{% load i18n %}
+{% load staffing_tags %}
+{% comment %}
+  Everything the viewer has going on, above the grid, so a volunteer with a phone sees where they
+  have to be and what they asked for without scanning every day. First the open spots starting
+  soon that they could take themselves ("Open now"). Then their duties: each can be given up, which
+  frees the spot at once and shows the organizers the reason. Then their asks, one numbered list per day in the volunteer's order, with buttons to
+  move an ask up or down. The order decides between asks that overlap, since only one of those
+  can be granted, so each ask names the others it overlaps. Last, the talks they will watch from
+  the audience. Each entry can be taken back.
+
+  Swapped out of band (out_of_band) after every change on the grid, which is why changes made here
+  send the day on screen along: the grid stays on that day.
+{% endcomment %}
+<section id="my-staffing"
+         class="card-compact mb-4"
+         aria-labelledby="my-staffing-heading"
+         {% if out_of_band %}hx-swap-oob="true"{% endif %}>
+  <h2 id="my-staffing-heading"
+      class="text-lg font-semibold text-heading mb-2">{% trans "My duties and asks" %}</h2>
+  {% if open_now or my_duties or my_ask_days or my_audience %}
+    {% if open_now %}
+      <div class="mb-4 rounded-lg border-2 border-yellow-400 bg-yellow-50 dark:bg-yellow-900/30 p-3">
+        <h3 class="font-medium text-heading mb-1">{% trans "Open now" %}</h3>
+        <p class="text-sm text-muted mb-2">
+          {% trans "These spots start soon and nobody has them. You are free then, so you can take one yourself." %}
+        </p>
+        <ul class="space-y-2 text-sm list-none p-0 m-0">
+          {% for spot in open_now %}
+            <li class="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <span class="block font-medium text-heading">
+                  {{ spot.role.name }} · {{ spot.duty.place_name }} ·
+                  {% if spot.minutes_to_start %}
+                    {% blocktranslate with time=spot.minutes_to_start|duration %}starts in {{ time }}{% endblocktranslate %}
+                  {% else %}
+                    {% trans "has started" %}
+                  {% endif %}
+                </span>
+                <span class="block text-muted">{{ spot.duty.title }}</span>
+              </span>
+              <button type="button"
+                      hx-post="{% url 'staffing_take' spot.duty.kind spot.duty.pk spot.role.pk spot.slot_index %}"
+                      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                      hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+                      hx-target="#staffing-grid-table"
+                      hx-swap="outerHTML show:none"
+                      class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take it" %}</button>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+    {% if my_duties %}
+      <h3 class="font-medium text-heading mt-2 mb-1">{% trans "Duties" %}</h3>
+      <ul class="space-y-3 text-sm list-none p-0 m-0">
+        {% for entry in my_duties %}
+          {% with duty=entry.duty assignment=entry.assignment %}
+            <li class="border-l-4 pl-3 {% if assignment.flag %}border-red-400{% else %}border-blue-400{% endif %}">
+              <p class="font-medium text-heading">
+                {{ duty.start|date:"D H:i" }} - {{ duty.end|time:"H:i" }} · {{ duty.place_name }}
+              </p>
+              <p class="text-muted">
+                {% if duty.url %}
+                  <a href="{{ duty.url }}" class="hover:underline">{{ duty.title }}</a> ·
+                {% endif %}
+                {{ assignment.role.name }}
+              </p>
+              {% if assignment.flag %}
+                <p class="text-red-700 dark:text-red-300 mt-1">
+                  {% trans "Outside the free time you gave. The organizers will see it." %}
+                </p>
+              {% endif %}
+              <details class="mt-1">
+                <summary class="cursor-pointer text-subtle py-1">{% trans "I can't make it" %}</summary>
+                <form method="post"
+                      action="{% url 'staffing_give_up' assignment.pk %}"
+                      class="mt-2 flex flex-wrap items-end gap-2">
+                  {% csrf_token %}
+                  <input type="hidden" name="event" value="{{ selected_event }}">
+                  <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+                  <p class="basis-full text-subtle">
+                    {% trans "The spot becomes free right away, so another volunteer can take it. The organizers see your reason." %}
+                  </p>
+                  <div class="grow">
+                    <label for="reason-{{ assignment.pk }}" class="form-label">{% trans "Reason (optional)" %}</label>
+                    <input id="reason-{{ assignment.pk }}"
+                           name="reason"
+                           maxlength="300"
+                           class="form-input w-full">
+                  </div>
+                  <button type="submit" class="btn-danger min-h-11 md:min-h-0">{% trans "Give up the spot" %}</button>
+                </form>
+              </details>
+            </li>
+          {% endwith %}
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if my_ask_days %}
+      <h3 class="font-medium text-heading mt-4 mb-1">{% trans "Asks waiting for the organizers" %}</h3>
+      <div class="space-y-3 text-sm">
+        {% for day in my_ask_days %}
+          <div class="border-l-4 border-gray-300 pl-3">
+            <p class="text-muted mb-1">
+              {% if day.event_name %}<span class="font-medium text-heading">{{ day.event_name }}:</span>{% endif %}
+              {% if day.asks|length > 1 %}
+                {% blocktranslate with day=day.day|date:"l" %}{{ day }}, most wanted first. Where two asks overlap you can get only one, and the higher one counts.{% endblocktranslate %}
+              {% else %}
+                {{ day.day|date:"l" }}
+              {% endif %}
+            </p>
+            <ol class="space-y-2 list-none p-0 m-0">
+              {% for entry in day.asks %}
+                {% if day.asks|length > 1 %}
+                  {% include "staffing/partials/my_ask.html" with in_order=True %}
+                {% else %}
+                  {% include "staffing/partials/my_ask.html" with in_order=False %}
+                {% endif %}
+              {% endfor %}
+            </ol>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if my_audience %}
+      <h3 class="font-medium text-heading mt-4 mb-1">{% trans "In the audience" %}</h3>
+      <ul class="space-y-2 text-sm list-none p-0 m-0">
+        {% for wish, duty in my_audience %}
+          {% include "staffing/partials/my_wish.html" %}
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% elif is_admin %}
+    <p class="text-sm text-subtle">{% trans "You have no coming duties." %}</p>
+  {% else %}
+    <p class="text-sm text-subtle">
+      {% trans "Nothing yet. Choose “Ask for this” on an open spot below, or" %}
+      <a href="{% url 'staffing_availability' %}{% if selected_event %}?event={{ selected_event }}{% endif %}"
+         class="text-brand-blue hover:underline">{% trans "tell us when and where you can help." %}</a>
+    </p>
+  {% endif %}
+</section>

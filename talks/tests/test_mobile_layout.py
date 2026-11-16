@@ -125,6 +125,22 @@ class TestTabList:
 
         assert labels == ["Home", "Talks", "Schedule", "Saved", "Profile"]
 
+    def test_volunteer_gets_a_staffing_tab(self, member: CustomUser, public_event: Event) -> None:
+        """Volunteers reach their pages from the tab bar, and the tab is current on all of them."""
+        member.staff_events.add(public_event)
+        volunteer = CustomUser.objects.get(pk=member.pk)
+        on_home = _request("home")
+        on_home.user = volunteer
+        on_availability = _request("staffing_availability")
+        on_availability.user = volunteer
+
+        items = build_nav_items(on_home, has_public_event=False)
+
+        assert _tab_labels(items) == ["Home", "Talks", "Schedule", "Staffing", "Saved", "Profile"]
+        assert items[3].url == reverse("staffing_grid")
+        assert _active_label(items) == "Home"
+        assert _active_label(build_nav_items(on_availability, has_public_event=False)) == "Staffing"
+
     def test_saved_tab_points_at_the_saved_filter(self, member: CustomUser) -> None:
         """Saved is the talk list with its own filter, not a page of its own."""
         request = _request("home")

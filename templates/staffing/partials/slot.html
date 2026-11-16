@@ -1,0 +1,105 @@
+{% load svg_tags %}
+{% load i18n %}
+{% load staffing_tags %}
+{% comment %}
+  One filled slot of one role on a card, or all its open slots as one item ("2 open"). Needs item
+  (the card), duty, row (the role with its slots), slot (the assignment, or nothing for the open
+  slots), slot_index (for the open slots, the first of them), is_admin, current_user_id,
+  selected_event and selected_date. is_extra marks a person left over after the slot count was
+  lowered.
+
+  Administrators put people into slots: their "Assign" fills the first open slot, and the next one
+  moves up. A volunteer asks for the role on the open item, and sees their ask there until an
+  administrator decides. Shortly before the start (item.can_take) the open item offers "Take it"
+  instead: at short notice the volunteer fills the spot themselves. Administrators see on an open
+  item who gave a spot in that role up, and why. The card exists twice on the page, once in the
+  phone agenda and once in the grid, so variant ("agenda-" or empty) keeps the element ids apart. roomy is set in the agenda: the buttons are then thumb-sized and carry their label as
+  visible text. In the grid the same label is there for screen readers only.
+{% endcomment %}
+<span class="staff-slot flex flex-wrap items-center {% if roomy %}gap-2{% else %}gap-1{% endif %}"
+      id="{{ variant }}slot-{{ duty.kind }}-{{ duty.pk }}-{{ row.role.pk }}-{{ slot_index }}">
+  {% if slot %}
+    <span class="inline-flex items-center gap-1 min-w-0 break-words {% if slot.user_id == current_user_id %}text-brand-blue font-medium{% else %}text-muted{% endif %}">
+      {% svg 'check-circle' "h-3 w-3 shrink-0" %}
+      {{ slot.user|staff_name:is_admin }}
+    </span>
+    {% if slot.flag and is_admin or slot.flag and slot.user_id == current_user_id %}
+      <span class="badge badge-red text-[10px]"
+            title="{{ slot.get_flag_display }}">{% trans "outside free time" %}</span>
+    {% endif %}
+    {% if is_extra %}
+      <span class="badge badge-yellow text-[10px]"
+            title="{% trans 'This role needs fewer people now. Clear this spot or raise the number of slots.' %}">{% trans "extra" %}</span>
+    {% endif %}
+  {% else %}
+    <span class="text-subtle italic">
+      {% if row.open_count > 1 %}
+        {% blocktranslate with count=row.open_count %}{{ count }} open{% endblocktranslate %}
+      {% else %}
+        {% trans "open" %}
+      {% endif %}
+    </span>
+    {% if is_admin %}
+      {% for given in row.given_up %}
+        <span class="basis-full text-red-700 dark:text-red-300 {% if roomy %}text-sm{% else %}text-[11px]{% endif %}">
+          {% blocktranslate with name=given.user|staff_name:is_admin reason=given.reason|default:"-" %}Given up by {{ name }}: {{ reason }}{% endblocktranslate %}
+        </span>
+      {% endfor %}
+    {% endif %}
+    {% if not is_admin and not item.is_over and not row.mine %}
+      {% if row.my_choice %}
+        <span class="badge badge-blue text-[10px]"
+              title="{% trans 'The number of this ask in your list for the day. Change the order in the list above.' %}">
+          {% blocktranslate with choice=row.my_choice %}You asked · #{{ choice }}{% endblocktranslate %}
+        </span>
+        <button type="button"
+                hx-post="{% url 'staffing_take_back' duty.kind duty.pk row.role.pk %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+                hx-target="#staffing-grid-table"
+                hx-swap="outerHTML show:none"
+                class="{% if roomy %}btn-neutral min-h-11 text-sm{% else %}text-subtle hover:text-brand-blue underline{% endif %}">
+          {% translate "Take back" %}
+        </button>
+      {% endif %}
+      {% if item.can_take %}
+        <button type="button"
+                hx-post="{% url 'staffing_take' duty.kind duty.pk row.role.pk slot_index %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+                hx-target="#staffing-grid-table"
+                hx-swap="outerHTML show:none"
+                class="{% if roomy %}btn-primary min-h-11 text-sm{% else %}text-brand-blue hover:underline font-medium{% endif %}">
+          {% translate "Take it" %}
+        </button>
+      {% elif not row.my_choice %}
+        <button type="button"
+                hx-post="{% url 'staffing_ask' duty.kind duty.pk row.role.pk %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+                hx-target="#staffing-grid-table"
+                hx-swap="outerHTML show:none"
+                class="{% if roomy %}btn-primary min-h-11 text-sm{% else %}text-brand-blue hover:underline font-medium{% endif %}">
+          {% translate "Ask for this" %}
+        </button>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+  {% if is_admin %}
+    <button type="button"
+            hx-get="{% url 'staffing_slot_editor' duty.kind duty.pk row.role.pk slot_index %}"
+            hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+            hx-target="#{{ variant }}slot-{{ duty.kind }}-{{ duty.pk }}-{{ row.role.pk }}-{{ slot_index }}"
+            hx-swap="innerHTML"
+            class="{% if roomy %}btn-neutral min-h-11 text-sm{% else %}text-subtle hover:text-brand-blue{% endif %}">
+      {% svg 'pencil-square' "h-3 w-3 shrink-0" %}
+      <span class="{% if not roomy %}sr-only{% endif %}">
+        {% if slot %}
+          {% translate "Change" %}
+        {% else %}
+          {% translate "Assign" %}
+        {% endif %}
+      </span>
+    </button>
+  {% endif %}
+</span>

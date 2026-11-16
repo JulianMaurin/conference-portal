@@ -5,16 +5,26 @@
   <div class="w-full mx-auto pb-2">
     {# ── Header ────────────────────────────────────────────── #}
     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-      <h1 class="text-2xl font-bold text-heading">{% trans "Session chairs" %}</h1>
+      <h1 class="text-2xl font-bold text-heading">{% trans "Staffing" %}</h1>
       <a href="{% url 'schedule' %}"
          class="btn-secondary inline-flex items-center px-3 min-h-11 md:min-h-0 md:py-1 rounded">
         {% svg 'calendar' "h-4 w-4 mr-1" %}
         {% trans "Schedule" %}
       </a>
     </div>
+    {% include "staffing/partials/tabs.html" with active="grid" %}
     <p class="text-sm text-muted mb-4">
-      {% trans "Pick a day to see who is chairing each session. Open a talk to volunteer or step down." %}
+      {% if is_admin %}
+        {% trans "Pick a day to see who staffs each talk and shift. Choose “Assign” or “Change” on a spot to put someone there." %}
+      {% else %}
+        {% trans "Pick a day to see who staffs each talk and shift. Choose “Ask for this” on an open spot, and use “For me” to rank a talk against the ones at the same time. The organizers decide who goes where." %}
+      {% endif %}
     </p>
+    {# Outcome of a change made without HTMX, which answers with a redirect to this page. #}
+    {% for message in messages %}
+      <output class="block {% if 'error' in message.tags %}alert-error{% elif 'warning' in message.tags %}alert-warning{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
+    {% endfor %}
+    {% include "staffing/partials/my_duties.html" %}
     {# ── Day picker ────────────────────────────────────────── #}
     {% include "talks/partials/day_picker.html" %}
     {# ── Event filter ──────────────────────────────────────── #}
@@ -24,17 +34,23 @@
               name="event"
               class="form-select"
               onchange="this.form.submit()">
-        <option value="">{% trans "All Events" %}</option>
+        <option value="all">{% trans "All Events" %}</option>
         {% for event in events %}
           <option value="{{ event.id }}"
                   {% if event.id|stringformat:"s" == selected_event %}selected{% endif %}>{{ event.name }}</option>
         {% endfor %}
       </select>
     </form>
-    {# ── Chair grid ────────────────────────────────────────── #}
-    {% include "talks/partials/chair_grid_table.html" %}
+    {% if has_grid %}
+      {% include "staffing/partials/layout_switch.html" %}
+    {% endif %}
+    {# ── Staffing: agenda on a phone, grid from md up ──────── #}
+    <div class="schedule-layout"
+         data-view="{% if schedule_layout == 'grid' %}grid{% endif %}">
+      {% include "staffing/partials/grid_table.html" %}
+    </div>
   </div>
-  {# Persistent highlight for the blocks you chair, plus hover highlight across a whole block. #}
+  {# Persistent highlight for the talks you staff, plus hover highlight across a whole block. #}
   <style>
     .chair-cell.chair-mine { background-color: rgb(219 234 254); }
     .chair-cell.chair-block-hover { background-color: rgb(239 246 255); }

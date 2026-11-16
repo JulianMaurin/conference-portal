@@ -19,6 +19,7 @@ urlpatterns = [
     path("i18n/setlang/", set_language, name="set_language"),
     path("accounts/", include("users.urls")),
     path("talks/", include("talks.urls")),
+    path("staffing/", include("staffing.urls")),
     path(
         "",
         login_not_required(TemplateView.as_view(template_name="home.html")),

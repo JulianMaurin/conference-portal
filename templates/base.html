@@ -124,7 +124,7 @@
             {% endif %}
             {% if user.is_authenticated %}
               {% if user.moderates_any_event %}
-                <a href="{% url 'chair_grid' %}" class="hover:underline">{% trans "Chairs" %}</a>
+                <a href="{% url 'staffing_grid' %}" class="hover:underline">{% trans "Staffing" %}</a>
               {% endif %}
               <span>
                 <a href="{% url 'user_profile' %}" class="hover:underline">{% trans "Profile" %}</a> |
@@ -233,7 +233,7 @@
       // Keyed on the header rather than on the status code. Keyed on the code, EVERY htmx
       // control on the site would swap whatever a 4xx happened to return: Django's full 404
       // page into a bookmark button, the CSRF failure page into the rating widget after a
-      // token rotation, a bare 403 into the chair grid. Only views that send this header have
+      // token rotation, a bare 403 into the staffing grid. Only views that send this header have
       // built a body worth showing, and they send HX-Retarget/HX-Reswap/HX-Reselect with it so
       // it lands somewhere sensible.
       //

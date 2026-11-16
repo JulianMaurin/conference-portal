@@ -1,0 +1,53 @@
+{% load i18n %}
+{% load staffing_tags %}
+{% comment %}
+  Administrator picker for one slot, loaded into the slot on demand. Choosing a name posts the
+  assignment and swaps the whole grid table, which also closes this picker. Volunteers are grouped
+  by what they declared for this talk or shift, the most suitable first, each with a short note on
+  what they said. "Cancel" reloads the table as it was, so opening the picker to look changes
+  nothing. On a filled slot the empty choice clears it; on an open one it is only a prompt.
+{% endcomment %}
+<span class="flex flex-wrap items-center gap-1 mt-1 w-full">
+  <label class="sr-only"
+         for="slot-select-{{ duty.kind }}-{{ duty.pk }}-{{ role.pk }}-{{ slot_index }}">
+    {% blocktranslate with role=role.name title=duty.label %}{{ role }} for {{ title }}{% endblocktranslate %}
+  </label>
+  <select id="slot-select-{{ duty.kind }}-{{ duty.pk }}-{{ role.pk }}-{{ slot_index }}"
+          name="user_id"
+          hx-post="{% url 'staffing_assign' duty.kind duty.pk role.pk slot_index %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+          hx-target="#staffing-grid-table"
+          hx-swap="outerHTML show:none"
+          hx-trigger="change"
+          class="grow min-w-0 rounded border border-gray-300 py-0.5 pl-1 pr-6 text-xs">
+    {% if assigned_user_id %}
+      <option value="">{% trans "-- Clear this spot --" %}</option>
+    {% else %}
+      <option value="" disabled selected>{% trans "-- Choose a volunteer --" %}</option>
+    {% endif %}
+    {% for group in groups %}
+      <optgroup label="{{ group.label }}">
+        {% for candidate in group.candidates %}
+          <option value="{{ candidate.user.pk }}"
+                  {% if candidate.user.pk == assigned_user_id %}selected{% elif not group.selectable %}disabled{% endif %}>
+            {{ candidate.user.label }}
+            {% if candidate.user.pk == current_user_id %}
+              {% trans "(me)" %}
+            {% endif %}
+            {% if candidate.note %}({{ candidate.note }}){% endif %}
+            {% if candidate.minutes_that_day %}
+              {% blocktranslate with time=candidate.minutes_that_day|duration %}({{ time }} that day){% endblocktranslate %}
+            {% endif %}
+          </option>
+        {% endfor %}
+      </optgroup>
+    {% endfor %}
+  </select>
+  <button type="button"
+          hx-get="{% url 'staffing_grid' %}?event={{ selected_event }}&amp;date={{ selected_date|date:'Y-m-d' }}"
+          hx-select="#staffing-grid-table"
+          hx-target="#staffing-grid-table"
+          hx-swap="outerHTML show:none"
+          class="text-xs text-subtle hover:text-brand-blue underline">{% trans "Cancel" %}</button>
+</span>

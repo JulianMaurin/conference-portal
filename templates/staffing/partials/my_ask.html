@@ -1,0 +1,73 @@
+{% load i18n %}
+{% comment %}
+  One of the viewer's asks in the list above the grid. Needs entry (a MyAsk: the ask, its duty, its
+  number in the day's list, and the numbers of the asks it overlaps), in_order, selected_event and
+  selected_date. In a day with several asks (in_order), it carries its number, the asks it
+  overlaps, and the buttons that move it up or down. Every ask can be taken back. An ask for a role
+  the viewer already holds there says so, and the asks that overlap it will most likely not be
+  granted. An ask outside the viewer's free time says so too; it counts all the same.
+{% endcomment %}
+{% with ask=entry.ask duty=entry.duty %}
+  <li class="flex flex-wrap items-center justify-between gap-2 {% if not in_order %}border-l-4 border-gray-300 pl-3{% endif %}">
+    <span class="flex items-start gap-2 min-w-0">
+      {% if in_order %}<span class="font-semibold text-heading tabular-nums">{{ entry.number }}.</span>{% endif %}
+      <span class="min-w-0">
+        <span class="block font-medium text-heading">
+          {{ duty.start|date:"D H:i" }} - {{ duty.end|time:"H:i" }} · {{ duty.place_name }}
+        </span>
+        <span class="block text-muted break-words">
+          {% if duty.url %}
+            <a href="{{ duty.url }}" class="hover:underline">{{ duty.title }}</a>
+          {% else %}
+            {% trans "Shift" %}
+          {% endif %}
+          · {{ ask.role.name }}
+          {% if entry.granted %}
+            <span class="badge badge-green">{% trans "you have this spot" %}</span>
+          {% endif %}
+        </span>
+        {% if entry.outside_free_time %}
+          <span class="block text-xs text-yellow-700 dark:text-yellow-300">{% trans "Outside the free time you gave" %}</span>
+        {% endif %}
+        {% if in_order and entry.overlaps %}
+          <span class="block text-xs text-subtle">
+            {% blocktranslate with numbers=entry.overlaps|join:", #" %}Overlaps #{{ numbers }}{% endblocktranslate %}
+          </span>
+        {% endif %}
+      </span>
+    </span>
+    <span class="flex items-center gap-1">
+      {% if in_order %}
+        <button type="button"
+                hx-post="{% url 'staffing_move_ask' ask.pk %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"step": "up", "event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+                hx-target="#staffing-grid-table"
+                hx-swap="outerHTML show:none"
+                class="btn-neutral min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                {% if entry.number == 1 %}disabled{% endif %}>
+          <span aria-hidden="true">↑</span>
+          <span class="sr-only">{% trans "Move up" %}</span>
+        </button>
+        <button type="button"
+                hx-post="{% url 'staffing_move_ask' ask.pk %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"step": "down", "event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+                hx-target="#staffing-grid-table"
+                hx-swap="outerHTML show:none"
+                class="btn-neutral min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                {% if forloop.last %}disabled{% endif %}>
+          <span aria-hidden="true">↓</span>
+          <span class="sr-only">{% trans "Move down" %}</span>
+        </button>
+      {% endif %}
+      <button type="button"
+              hx-post="{% url 'staffing_take_back' duty.kind duty.pk ask.role_id %}"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
+              hx-target="#staffing-grid-table"
+              hx-swap="outerHTML show:none"
+              class="btn-neutral min-h-11 md:min-h-0 text-sm">{% trans "Take back" %}</button>
+    </span>
+  </li>
+{% endwith %}

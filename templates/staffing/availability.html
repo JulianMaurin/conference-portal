@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block content %}
+  <div class="w-full max-w-3xl mx-auto pb-2">
+    <h1 class="text-2xl font-bold text-heading mb-4">{% trans "My availability" %}</h1>
+    {% include "staffing/partials/tabs.html" with active="availability" %}
+    {% for message in messages %}
+      <output class="block {% if 'error' in message.tags %}alert-error{% elif 'success' in message.tags %}alert-success{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
+    {% endfor %}
+    <p class="text-sm text-muted mb-4">
+      {% trans "Three short questions help the organizers plan who goes where. Every answer is saved as soon as you give it, and you can change it at any time." %}
+    </p>
+    {% if events|length > 1 %}
+      <form method="get" class="mb-4 card-compact inline-flex">
+        <label class="sr-only" for="event-filter">{% translate "Event" %}</label>
+        <select id="event-filter"
+                name="event"
+                class="form-select"
+                onchange="this.form.submit()">
+          {% for option in events %}
+            <option value="{{ option.id }}"
+                    {% if option.id == event.id %}selected{% endif %}>{{ option.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+    {% include "staffing/partials/availability_when.html" %}
+    {% include "staffing/partials/availability_places.html" %}
+    {% include "staffing/partials/availability_roles.html" %}
+    <section class="card-compact mb-6" aria-labelledby="particular-heading">
+      <h2 id="particular-heading"
+          class="text-lg font-semibold text-heading">{% trans "A particular talk or shift?" %}</h2>
+      <p class="text-sm text-muted">
+        {% trans "Ask for an open spot, rank a talk against the ones at the same time, or say you will be in its audience, right on its card on the grid." %}
+        <a href="{% url 'staffing_grid' %}?{{ query }}"
+           class="text-brand-blue hover:underline">{% trans "Go to “Who is where”" %}</a>
+      </p>
+    </section>
+    {# ── Limits and note ───────────────────────────────────── #}
+    <section id="limits"
+             class="card-compact mb-6"
+             aria-labelledby="limits-heading">
+      <h2 id="limits-heading" class="text-lg font-semibold text-heading">{% trans "Limits and a note" %}</h2>
+      <form method="post"
+            action="{% url 'staffing_availability_profile' %}?{{ query }}"
+            class="form-stack mt-3">
+        {% csrf_token %}
+        <div>
+          <label class="form-label"
+                 for="{{ profile_form.max_hours_per_day.id_for_label }}">
+            {{ profile_form.max_hours_per_day.label }}
+          </label>
+          {{ profile_form.max_hours_per_day }}
+          <p class="form-help">{{ profile_form.max_hours_per_day.help_text }}</p>
+          {{ profile_form.max_hours_per_day.errors }}
+        </div>
+        <div>
+          <label class="form-label" for="{{ profile_form.note.id_for_label }}">{{ profile_form.note.label }}</label>
+          {{ profile_form.note }}
+          {{ profile_form.note.errors }}
+        </div>
+        <div>
+          <button type="submit" class="btn-primary min-h-11">{% trans "Save" %}</button>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock content %}

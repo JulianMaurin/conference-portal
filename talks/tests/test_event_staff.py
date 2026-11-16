@@ -16,10 +16,11 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
+from staffing.access import event_volunteers
+from staffing.models import Assignment, StaffRole
 from talks.models import Room, Talk, is_qa_moderator, user_can_join_qa
 from talks.models_qa import Question
 from talks.models_rating import Rating
-from talks.views_chair import _get_available_chairs
 from users.models import CustomUser
 
 
@@ -45,8 +46,23 @@ def other_event() -> Event:
     return Event.objects.create(slug="other", name="Other", year=2098)
 
 
+def _chair_role(talk: Talk) -> StaffRole:
+    """Return the "Session Chair" role that the talk's event got when it was created."""
+    return StaffRole.objects.get(event_id=talk.event_id)
+
+
+def _chair_url(action: str, talk: Talk) -> str:
+    """Return the URL to assign slot 0 of the chair role of *talk*."""
+    return reverse(f"staffing_{action}", args=["talk", talk.pk, _chair_role(talk).pk, 0])
+
+
+def _chairs(talk: Talk) -> list[CustomUser]:
+    """Return who chairs *talk*."""
+    return [a.user for a in Assignment.objects.filter(talk=talk).select_related("user")]
+
+
 def _talk(event: Event, title: str) -> Talk:
-    """Create a scheduled talk with a room, so it shows up on the chair grid."""
+    """Create a scheduled talk with a room, so it shows up on the staffing grid."""
     return baker.make(
         Talk,
         title=title,
@@ -323,7 +339,7 @@ class TestUpcomingTalks:
 
 @pytest.mark.django_db
 class TestChairGrid:
-    """The chair grid shows and accepts only the events the user is staff for."""
+    """The staffing grid shows and accepts only the events the user is staff for."""
 
     def test_grid_lists_only_their_event(
         self,
@@ -336,10 +352,10 @@ class TestChairGrid:
         """Both the talks and the event picker are limited to the staffed event."""
         client.force_login(event_staff)
 
-        response = client.get(reverse("chair_grid"))
+        response = client.get(reverse("staffing_grid"))
 
         assert response.status_code == HTTPStatus.OK
-        assert [item["talk"] for item in response.context["chair_items"]] == [staffed_talk]
+        assert [item.duty.obj for item in response.context["grid_items"]] == [staffed_talk]
         assert list(response.context["events"]) == [staffed_event]
         assert other_talk.title.encode() not in response.content
 
@@ -359,10 +375,34 @@ class TestChairGrid:
         settings.DEFAULT_EVENT = other_event.slug
         client.force_login(event_staff)
 
-        response = client.get(reverse("chair_grid"))
+        response = client.get(reverse("staffing_grid"))
 
-        assert response.context["selected_event"] == ""
-        assert [item["talk"] for item in response.context["chair_items"]] == [staffed_talk]
+        assert response.context["selected_event"] == "all"
+        assert [item.duty.obj for item in response.context["grid_items"]] == [staffed_talk]
+
+    def test_all_events_can_be_chosen_over_the_default(
+        self,
+        client: Client,
+        settings: Settings,
+        event_staff: CustomUser,
+        staffed_event: Event,
+        staffed_talk: Talk,
+    ) -> None:
+        """
+        "All Events" in the filter shows every event, even when the default one is theirs.
+
+        The filter sends "all" for it. An empty value is what a plain link sends, so it cannot also
+        mean "every event".
+        """
+        settings.DEFAULT_EVENT = staffed_event.slug
+        client.force_login(event_staff)
+
+        chosen = client.get(reverse("staffing_grid"), {"event": "all"})
+        availability = client.get(reverse("staffing_availability"), {"event": "all"})
+
+        assert chosen.context["selected_event"] == "all"
+        assert b'<option value="all">' in chosen.content
+        assert availability.status_code == HTTPStatus.OK
 
     def test_default_event_they_moderate_is_preselected(
         self,
@@ -375,7 +415,7 @@ class TestChairGrid:
         settings.DEFAULT_EVENT = staffed_event.slug
         client.force_login(event_staff)
 
-        response = client.get(reverse("chair_grid"))
+        response = client.get(reverse("staffing_grid"))
 
         assert response.context["selected_event"] == str(staffed_event.pk)
 
@@ -386,70 +426,71 @@ class TestChairGrid:
         other_event: Event,
         other_talk: Talk,
     ) -> None:
-        """Naming the other event in the URL does not reveal its chair roster."""
+        """Naming the other event in the URL does not reveal its staff roster."""
         client.force_login(event_staff)
 
-        response = client.get(reverse("chair_grid"), {"event": other_event.pk})
+        response = client.get(reverse("staffing_grid"), {"event": other_event.pk})
 
-        assert response.context["chair_items"] == []
+        assert response.context["grid_items"] == []
         assert other_talk.title.encode() not in response.content
 
-    def test_can_claim_a_talk_on_their_event(
+    def test_their_duties_are_listed(
         self,
         client: Client,
         event_staff: CustomUser,
         staffed_talk: Talk,
     ) -> None:
-        """Volunteering as chair works on the staffed event."""
+        """A duty on the staffed event shows in their own list above the grid."""
+        # Tomorrow, so it is still to come whatever time the suite runs at.
+        staffed_talk.start_time += timedelta(days=1)
+        staffed_talk.save()
+        Assignment.objects.create(
+            talk=staffed_talk, role=_chair_role(staffed_talk), user=event_staff
+        )
         client.force_login(event_staff)
 
-        client.post(reverse("toggle_session_chair", kwargs={"talk_id": staffed_talk.pk}))
+        response = client.get(reverse("staffing_grid"))
 
-        staffed_talk.refresh_from_db()
-        assert staffed_talk.session_chair == event_staff
+        assert [item.duty.obj for item in response.context["my_duties"]] == [staffed_talk]
 
-    def test_a_chair_role_left_on_another_event_does_not_block(
+    def test_a_duty_left_on_another_event_does_not_block(
         self,
         client: Client,
+        admin_user: CustomUser,
         event_staff: CustomUser,
         staffed_talk: Talk,
         other_talk: Talk,
     ) -> None:
         """
-        A talk they still chair on an event they no longer moderate is not a conflict.
+        A talk they still staff on an event they no longer moderate is not a conflict.
 
-        They cannot open or release that talk, so blocking on it would leave them stuck, and the
-        message would name a talk outside their events.
+        They cannot open that talk, so blocking on it would leave them stuck, and the message would
+        name a talk outside their events.
         """
-        other_talk.session_chair = event_staff
-        other_talk.save()
-        client.force_login(event_staff)
+        Assignment.objects.create(talk=other_talk, role=_chair_role(other_talk), user=event_staff)
+        client.force_login(admin_user)
 
-        response = client.post(
-            reverse("toggle_session_chair", kwargs={"talk_id": staffed_talk.pk}),
-            follow=True,
-        )
+        client.post(_chair_url("assign", staffed_talk), {"user_id": event_staff.pk})
 
-        staffed_talk.refresh_from_db()
-        assert staffed_talk.session_chair == event_staff
-        assert other_talk.title.encode() not in response.content
+        assert _chairs(staffed_talk) == [event_staff]
 
-    def test_cannot_claim_a_talk_on_another_event(
+    def test_cannot_ask_for_or_rank_a_talk_on_another_event(
         self,
         client: Client,
         event_staff: CustomUser,
         other_talk: Talk,
     ) -> None:
-        """A talk of an event they only attend cannot be chaired."""
+        """A talk of an event they only attend is not theirs to help in."""
         client.force_login(event_staff)
+        role = StaffRole.objects.get(event=other_talk.event, name="Session Chair")
 
-        response = client.post(
-            reverse("toggle_session_chair", kwargs={"talk_id": other_talk.pk}),
+        asked = client.post(reverse("staffing_ask", args=["talk", other_talk.pk, role.pk]))
+        ranked = client.post(
+            reverse("staffing_choice", args=["talk", other_talk.pk]), {"choice": "1"}
         )
 
-        assert response.status_code == HTTPStatus.NOT_FOUND
-        other_talk.refresh_from_db()
-        assert other_talk.session_chair is None
+        assert asked.status_code == HTTPStatus.NOT_FOUND
+        assert ranked.status_code == HTTPStatus.NOT_FOUND
 
     def test_attendee_cannot_open_the_grid(self, client: Client, staffed_event: Event) -> None:
         """Someone who moderates nothing is still turned away."""
@@ -457,7 +498,7 @@ class TestChairGrid:
         attendee.events.add(staffed_event)
         client.force_login(attendee)
 
-        assert client.get(reverse("chair_grid")).status_code == HTTPStatus.FORBIDDEN
+        assert client.get(reverse("staffing_grid")).status_code == HTTPStatus.FORBIDDEN
 
 
 @pytest.mark.django_db
@@ -471,10 +512,10 @@ class TestAdminAssignment:
         staffed_event: Event,
         other_event: Event,
     ) -> None:
-        """The chair dropdown offers event staff on the staffed event and not on the other one."""
-        assert event_staff in _get_available_chairs(admin_user, staffed_event.pk)
-        assert event_staff not in _get_available_chairs(admin_user, other_event.pk)
-        assert event_staff in _get_available_chairs(admin_user, None)
+        """The slot picker offers event staff on the staffed event and not on the other one."""
+        assert event_staff in event_volunteers(admin_user, staffed_event.pk)
+        assert event_staff not in event_volunteers(admin_user, other_event.pk)
+        assert event_staff in event_volunteers(admin_user, None)
 
     def test_admin_can_assign_event_staff_on_their_event(
         self,
@@ -486,13 +527,9 @@ class TestAdminAssignment:
         """Assigning event staff to a talk of their event succeeds."""
         client.force_login(admin_user)
 
-        client.post(
-            reverse("toggle_session_chair", kwargs={"talk_id": staffed_talk.pk}),
-            {"chair_user_id": event_staff.pk},
-        )
+        client.post(_chair_url("assign", staffed_talk), {"user_id": event_staff.pk})
 
-        staffed_talk.refresh_from_db()
-        assert staffed_talk.session_chair == event_staff
+        assert _chairs(staffed_talk) == [event_staff]
 
     def test_admin_cannot_assign_event_staff_on_another_event(
         self,
@@ -510,15 +547,14 @@ class TestAdminAssignment:
         client.force_login(admin_user)
 
         response = client.post(
-            reverse("toggle_session_chair", kwargs={"talk_id": other_talk.pk}),
-            {"chair_user_id": event_staff.pk},
+            _chair_url("assign", other_talk),
+            {"user_id": event_staff.pk},
             follow=True,
         )
 
         errors = [str(message) for message in response.context["messages"]]
-        assert errors == ["eventstaff@example.com is not staff for this talk's event."]
-        other_talk.refresh_from_db()
-        assert other_talk.session_chair is None
+        assert errors == ["eventstaff@example.com is not staff for this event."]
+        assert _chairs(other_talk) == []
 
     def test_admin_cannot_assign_a_plain_attendee(
         self,
@@ -531,29 +567,26 @@ class TestAdminAssignment:
         attendee.events.add(staffed_talk.event)
         client.force_login(admin_user)
 
-        response = client.post(
-            reverse("toggle_session_chair", kwargs={"talk_id": staffed_talk.pk}),
-            {"chair_user_id": attendee.pk},
-        )
+        response = client.post(_chair_url("assign", staffed_talk), {"user_id": attendee.pk})
 
         assert response.status_code == HTTPStatus.FORBIDDEN
 
 
 @pytest.mark.django_db
 class TestChairLinks:
-    """The links to the chair grid are offered to event staff too."""
+    """The links to the staffing grid are offered to event staff too."""
 
     def test_header_and_profile_link_to_the_grid(
         self,
         client: Client,
         event_staff: CustomUser,
     ) -> None:
-        """Event staff find the chair grid in the header and on the profile page."""
+        """Event staff find the staffing grid in the header, the tab bar, and the profile page."""
         client.force_login(event_staff)
 
         response = client.get(reverse("user_profile"))
 
-        assert response.content.count(reverse("chair_grid").encode()) == 2  # noqa: PLR2004
+        assert response.content.count(reverse("staffing_grid").encode()) == 3  # noqa: PLR2004
 
     def test_attendee_gets_no_link(self, client: Client) -> None:
         """A plain attendee is not shown a link that would only refuse them."""
@@ -561,4 +594,4 @@ class TestChairLinks:
 
         response = client.get(reverse("user_profile"))
 
-        assert reverse("chair_grid").encode() not in response.content
+        assert reverse("staffing_grid").encode() not in response.content

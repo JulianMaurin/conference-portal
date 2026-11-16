@@ -291,9 +291,9 @@ class TestTalkPartialSaveKeepsDerivedFields:
         """
         A partial save writes back only the derived columns it recomputed, not every one it holds.
 
-        The chair toggle saves ``session_chair`` on a talk it loaded moments earlier. If an admin
-        pasted a recording link in between, writing all derived columns from that copy would put the
-        old, empty link back.
+        A view may save one field on a talk it loaded moments earlier. If an admin pasted a
+        recording link in between, writing all derived columns from that copy would put the old,
+        empty link back.
         """
         talk = baker.make(
             Talk,

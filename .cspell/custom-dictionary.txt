@@ -262,6 +262,8 @@ socialaccount
 sociallogin
 sonarlint
 sqlite
+staffable
+staffrole
 staticfiles
 stringformat
 striptags
@@ -305,6 +307,7 @@ venv
 viewports
 vimeocdn
 virtualenv
+volunteerprofile
 webp
 wolfi
 worktree

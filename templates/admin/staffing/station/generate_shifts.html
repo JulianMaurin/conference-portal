@@ -1,0 +1,27 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    › <a href="{% url 'admin:staffing_station_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+    › <a href="{% url 'admin:staffing_station_change' station.pk %}">{{ station.name }}</a>
+    › {{ title }}
+  </div>
+{% endblock breadcrumbs %}
+{% block content %}
+  {% if not has_roles %}
+    <p class="errornote">
+      {% translate "This event has no shift roles yet. Add one on the event's page, with the scope “Shifts at a station”, then come back here." %}
+    </p>
+  {% endif %}
+  <p>
+    {% translate "Creates shifts of the given length one after another, from the start time to the end time. Each shift needs the number of people given for each role. You can change every shift afterwards." %}
+  </p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="submit"
+           value="{% translate 'Create the shifts' %}"
+           class="default">
+  </form>
+{% endblock content %}

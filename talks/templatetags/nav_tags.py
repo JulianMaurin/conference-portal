@@ -92,6 +92,18 @@ def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[Nav
             NavItem(_("Schedule"), reverse("schedule"), "calendar", view_name == "schedule"),
         ]
 
+    if getattr(request.user, "moderates_any_event", False):
+        # Volunteers work from their phones during the event, so their pages get a tab of their
+        # own. Everyone else keeps five tabs.
+        items.append(
+            NavItem(
+                _("Staffing"),
+                reverse("staffing_grid"),
+                "check-circle",
+                view_name.startswith("staffing_"),
+            ),
+        )
+
     if authenticated:
         items += [
             NavItem(

@@ -1,0 +1,24 @@
+{% load i18n %}
+{% load svg_tags %}
+{% comment %}
+  Phone-only switch between the single-column agenda and the room grid, the same control as on
+  the schedule. From md up the grid is what shows anyway, so the switch is hidden there. Needs
+  schedule_layout, which is "grid" when the visitor asked for the grid at every width.
+{% endcomment %}
+<div class="flex justify-end mb-3 md:hidden">
+  {% translate "Schedule layout" as layout_label %}
+  <nav class="segmented" aria-label="{{ layout_label }}">
+    <a href="{% querystring view=None %}"
+       class="segmented-item"
+       {% if schedule_layout != "grid" %}aria-current="page"{% endif %}>
+      {% svg 'bars-3' "h-4 w-4" %}
+      {% translate "Agenda" %}
+    </a>
+    <a href="{% querystring view='grid' %}"
+       class="segmented-item"
+       {% if schedule_layout == "grid" %}aria-current="page"{% endif %}>
+      {% svg 'table-cells' "h-4 w-4" %}
+      {% translate "Grid" %}
+    </a>
+  </nav>
+</div>
