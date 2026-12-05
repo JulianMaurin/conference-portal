@@ -27,7 +27,7 @@
       <a href="{% url 'home' %}" class="btn-primary">{% trans "Return to Homepage" %}</a>
       <button type="button"
               class="go-back-button btn-outline-primary"
-              onclick="window.history.back();">{% trans "Go Back" %}</button>
+              data-action="history-back">{% trans "Go Back" %}</button>
     </div>
     <div class="mt-8 border-t border-weak pt-8 w-full max-w-2xl">
       <h3 class="text-xl font-semibold text-label mb-4 text-center">{% trans "You might be looking for:" %}</h3>

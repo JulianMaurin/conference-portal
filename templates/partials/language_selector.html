@@ -15,7 +15,7 @@ JavaScript is disabled.
   <label for="language-select" class="sr-only">{% trans "Language" %}</label>
   <select id="language-select"
           name="language"
-          onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()"
+          data-autosubmit="request"
           class="bg-transparent border border-white/40 rounded-md px-2 py-1 text-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/50">
     {% for language in languages %}
       <option value="{{ language.code }}"

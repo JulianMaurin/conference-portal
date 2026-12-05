@@ -15,8 +15,7 @@
                 hx-include="#comment"
                 hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-vals='{"score": "{{ forloop.counter }}"}'
-                title="{{ rate_label }}"
-                onmouseenter="document.querySelectorAll('#star-buttons button').forEach((b, j) => { const s = b.querySelector('svg'); if (j < {{ forloop.counter }}) { s.style.color = '#facc15'; s.style.transform = 'scale(1.25)'; } else { s.style.color = ''; s.style.transform = ''; } })">
+                title="{{ rate_label }}">
           <span class="sr-only">{{ rate_label }}</span>
           {% if user_rating and forloop.counter <= user_rating.score %}
             {% svg 'star' "h-6 w-6 text-yellow-400 fill-current transition-transform" %}
@@ -26,19 +25,6 @@
         </button>
       {% endfor %}
     </fieldset>
-    {# Attach the hover-reset listener via JS so the non-interactive fieldset does not carry an inline handler (Sonar Web:S6847). #}
-    <script>
-      (function () {
-        var group = document.getElementById('star-buttons');
-        if (!group) return;
-        group.addEventListener('mouseleave', function () {
-          group.querySelectorAll('button svg').forEach(function (s) {
-            s.style.color = '';
-            s.style.transform = '';
-          });
-        });
-      })();
-    </script>
     {% if user_rating %}<span class="text-sm text-muted">{{ user_rating.score }}/5</span>{% endif %}
     {% if user_rating %}
       {% translate "Remove your rating?" as remove_rating_confirm %}
@@ -61,9 +47,7 @@
       <button type="button"
               class="edit-btn text-blue-500 hover:underline text-sm"
               {% if show_comment_form %}hidden{% endif %}
-              onclick="{const w=this.closest('#rating-widget'); w.querySelector('.comment-preview').hidden=true; this.hidden=true; w.querySelector('.comment-form').hidden=false;}">
-        {% trans "Edit" %}
-      </button>
+              data-rating-edit>{% trans "Edit" %}</button>
     {% endif %}
   </div>
   {% if user_rating %}
@@ -85,18 +69,19 @@
               <button type="button"
                       class="text-gray-400 hover:text-red-500 transition-colors rounded-full hover:bg-red-50 p-0.5"
                       title="{{ close_label }}"
-                      onclick="{const w=this.closest('#rating-widget'), p=w.querySelector('.comment-preview'), e=w.querySelector('.edit-btn'); w.querySelector('.comment-form').hidden=true; if(p) p.hidden=false; if(e) e.hidden=false; w.querySelector('textarea').value='{{ user_rating.comment|escapejs }}';}">
-                {% svg 'x-mark' "h-4 w-4" %}
-              </button>
+                      data-rating-cancel>{% svg 'x-mark' "h-4 w-4" %}</button>
             </div>
             {% translate "Share your thoughts about this talk..." as comment_placeholder %}
+            {# The same translated "{n} / 2000 characters" as below, with a placeholder site.js fills in. #}
+            {% blocktrans with n="__N__" asvar counter_template %}{{ n }} / 2000 characters{% endblocktrans %}
             <textarea id="comment"
                       name="comment"
                       rows="2"
                       maxlength="2000"
                       class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                       placeholder="{{ comment_placeholder }}"
-                      oninput="this.nextElementSibling.textContent = (2000 - this.value.length) + ' characters remaining'">{{ draft_comment|default:user_rating.comment }}</textarea>
+                      data-saved="{{ user_rating.comment }}"
+                      data-counter-template="{{ counter_template }}">{{ draft_comment|default:user_rating.comment }}</textarea>
             <div class="text-xs text-subtle mt-1">
               {% with cl=draft_comment|default:user_rating.comment %}
                 {% blocktrans with n=cl|length %}{{ n }} / 2000 characters{% endblocktrans %}

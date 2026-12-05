@@ -1,0 +1,206 @@
+/*
+ * Page behavior that used to sit in inline scripts and in on* attributes.
+ *
+ * The Content-Security-Policy allows no inline script except a few with the nonce in full pages,
+ * and a nonce cannot cover an on* attribute or a script inside an HTMX fragment (the fragment's
+ * nonce is not the page's). So everything here is attached once, by event delegation on the
+ * document, which also keeps it working after HTMX swaps markup in.
+ */
+(function () {
+  'use strict';
+
+  // ── Forms that submit themselves ────────────────────────────────────────────────────────────
+  // data-autosubmit submits the control's form on change. data-autosubmit="request" goes through
+  // requestSubmit, so validation and HTMX see it; plain data-autosubmit is a normal submit.
+  document.addEventListener('change', function (event) {
+    var control = event.target.closest && event.target.closest('[data-autosubmit]');
+    if (!control || !control.form) { return; }
+    if (control.dataset.autosubmit === 'request' && control.form.requestSubmit) {
+      control.form.requestSubmit();
+    } else {
+      control.form.submit();
+    }
+  });
+
+  // ── Buttons on the error pages ──────────────────────────────────────────────────────────────
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('[data-action]');
+    if (!button) { return; }
+    if (button.dataset.action === 'history-back') {
+      globalThis.history.back();
+    } else if (button.dataset.action === 'reload') {
+      globalThis.location.reload();
+    }
+  });
+
+  // ── Rating widget ───────────────────────────────────────────────────────────────────────────
+  // Hovering a star previews that score: it and the stars before it light up.
+  function paintStars(group, upTo) {
+    group.querySelectorAll('button').forEach(function (button, index) {
+      var star = button.querySelector('svg');
+      if (!star) { return; }
+      var lit = index <= upTo;
+      star.style.color = lit ? '#facc15' : '';
+      star.style.transform = lit ? 'scale(1.25)' : '';
+    });
+  }
+
+  document.addEventListener('mouseover', function (event) {
+    var button = event.target.closest && event.target.closest('#star-buttons button');
+    if (!button) { return; }
+    var group = button.closest('#star-buttons');
+    paintStars(group, Array.prototype.indexOf.call(group.querySelectorAll('button'), button));
+  });
+
+  document.addEventListener('mouseout', function (event) {
+    var group = event.target.closest && event.target.closest('#star-buttons');
+    if (group && !group.contains(event.relatedTarget)) { paintStars(group, -1); }
+  });
+
+  // "Edit" opens the comment form; "Close" hides it again and restores the saved comment.
+  document.addEventListener('click', function (event) {
+    var selector = '[data-rating-edit], [data-rating-cancel]';
+    var button = event.target.closest && event.target.closest(selector);
+    if (!button) { return; }
+    var widget = button.closest('#rating-widget');
+    if (!widget) { return; }
+    var preview = widget.querySelector('.comment-preview');
+    var edit = widget.querySelector('.edit-btn');
+    var form = widget.querySelector('.comment-form');
+    var opening = button.hasAttribute('data-rating-edit');
+    if (preview) { preview.hidden = opening; }
+    if (edit) { edit.hidden = opening; }
+    if (form) { form.hidden = !opening; }
+    if (!opening) {
+      var textarea = widget.querySelector('textarea[data-saved]');
+      if (textarea) { textarea.value = textarea.dataset.saved; }
+    }
+  });
+
+  // The comment counter. The template is the translated "{n} / 2000 characters" with a
+  // placeholder, so the live count reads the same as the one rendered on the server.
+  document.addEventListener('input', function (event) {
+    var field = event.target;
+    if (!field.dataset || !field.dataset.counterTemplate) { return; }
+    var counter = field.nextElementSibling;
+    if (counter) {
+      var count = String(field.value.length);
+      counter.textContent = field.dataset.counterTemplate.replace('__N__', count);
+    }
+  });
+
+  // ── Q&A ─────────────────────────────────────────────────────────────────────────────────────
+  // A browser may restore a draft into the question box after a reload; start empty instead, so
+  // the same question is not sent twice by accident.
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('textarea[data-clear-on-load]').forEach(function (field) {
+      field.value = '';
+    });
+  });
+
+  // The success fragment marks the form it belongs to; reset it so the next question starts blank.
+  document.body.addEventListener('htmx:afterSwap', function () {
+    document.querySelectorAll('[data-reset-form]').forEach(function (marker) {
+      var form = document.getElementById(marker.dataset.resetForm);
+      if (form) { form.reset(); }
+      marker.removeAttribute('data-reset-form');
+    });
+  });
+
+  // A Turnstile token is single-use, so after any submit, accepted or rejected, the widget has to
+  // be reset or the next question fails with "timeout-or-duplicate". A no-op without the captcha.
+  document.body.addEventListener('htmx:afterRequest', function (event) {
+    if (event.detail.elt && event.detail.elt.id === 'question-form' && globalThis.turnstile) {
+      globalThis.turnstile.reset('#qa-turnstile');
+    }
+  });
+
+  // ── HTMX error fragments ────────────────────────────────────────────────────────────────────
+  // HTMX discards the body of a 4xx response by default, so a server-rendered error message never
+  // reaches the page and the form appears to do nothing. Swap the ones that carry a fragment meant
+  // for the page. Keyed on the header rather than on the status code: keyed on the code, every
+  // htmx control would swap whatever a 4xx returned (Django's full 404 page into a bookmark
+  // button, the CSRF failure page into the rating widget). Only views that send this header built
+  // a body worth showing, and they send HX-Retarget/HX-Reswap/HX-Reselect with it.
+  document.body.addEventListener('htmx:beforeSwap', function (event) {
+    var xhr = event.detail.xhr;
+    if (xhr.status >= 400 && xhr.status < 500 && xhr.getResponseHeader('HX-Qa-Error')) {
+      event.detail.shouldSwap = true;
+      event.detail.isError = false;
+    }
+  });
+
+  // ── Filter panels ───────────────────────────────────────────────────────────────────────────
+  // Marked up closed, which is right on a phone: six open dropdowns push the results off the
+  // screen. From md up there is room for them in a row, so open them there.
+  if (globalThis.matchMedia('(min-width: 48rem)').matches) {
+    document.querySelectorAll('details[data-filters]').forEach(function (panel) {
+      panel.open = true;
+    });
+  }
+
+  // ── Theme toggle ────────────────────────────────────────────────────────────────────────────
+  // The class is set before first paint by the small script with the nonce in the page head.
+  // Reading or writing localStorage throws where storage is blocked (Safari with cookies blocked,
+  // some private modes), so both are guarded: the theme still applies, only the memory of it is
+  // lost.
+  (function () {
+    var toggle = document.getElementById('theme-toggle');
+    var iconLight = document.getElementById('theme-icon-light');
+    var iconDark = document.getElementById('theme-icon-dark');
+    var html = document.documentElement;
+    if (!toggle || !iconLight || !iconDark) { return; }
+
+    function storedTheme() {
+      try { return localStorage.getItem('theme'); } catch (err) { return null; }
+    }
+
+    function storeTheme(value) {
+      try { localStorage.setItem('theme', value); } catch (err) { /* storage unavailable */ }
+    }
+
+    function updateIcons() {
+      var isDark = html.classList.contains('dark');
+      iconLight.classList.toggle('hidden', !isDark);
+      iconDark.classList.toggle('hidden', isDark);
+    }
+
+    updateIcons();
+
+    toggle.addEventListener('click', function () {
+      html.classList.add('theme-transition');
+      html.classList.toggle('dark');
+      storeTheme(html.classList.contains('dark') ? 'dark' : 'light');
+      updateIcons();
+      setTimeout(function () { html.classList.remove('theme-transition'); }, 300);
+    });
+
+    // Follow the system theme while no explicit choice is stored.
+    var systemDark = globalThis.matchMedia('(prefers-color-scheme: dark)');
+    systemDark.addEventListener('change', function (event) {
+      if (!storedTheme()) {
+        html.classList.toggle('dark', event.matches);
+        updateIcons();
+      }
+    });
+  })();
+
+  // ── Staffing grid ───────────────────────────────────────────────────────────────────────────
+  // Highlight every cell of a block while any of its talks is hovered.
+  function setBlockHover(block, on) {
+    if (!block) { return; }
+    document.querySelectorAll('.chair-cell[data-block="' + block + '"]').forEach(function (cell) {
+      cell.classList.toggle('chair-block-hover', on);
+    });
+  }
+
+  document.addEventListener('mouseover', function (event) {
+    var cell = event.target.closest && event.target.closest('.chair-cell[data-block]');
+    if (cell) { setBlockHover(cell.getAttribute('data-block'), true); }
+  });
+
+  document.addEventListener('mouseout', function (event) {
+    var cell = event.target.closest && event.target.closest('.chair-cell[data-block]');
+    if (cell) { setBlockHover(cell.getAttribute('data-block'), false); }
+  });
+})();

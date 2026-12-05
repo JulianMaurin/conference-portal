@@ -30,10 +30,7 @@
     {# ── Event filter ──────────────────────────────────────── #}
     <form method="get" class="mb-4 card-compact inline-flex">
       <label class="sr-only" for="event-filter">{% translate "Filter by event" %}</label>
-      <select id="event-filter"
-              name="event"
-              class="form-select"
-              onchange="this.form.submit()">
+      <select id="event-filter" name="event" class="form-select" data-autosubmit>
         <option value="all">{% trans "All Events" %}</option>
         {% for event in events %}
           <option value="{{ event.id }}"
@@ -58,24 +55,4 @@
     .dark .chair-cell.chair-mine { background-color: rgba(59, 130, 246, 0.22); }
     .dark .chair-cell.chair-block-hover { background-color: rgba(59, 130, 246, 0.12); }
   </style>
-  <script>
-    // Highlight every cell of a block when hovering any of its talks. Uses event delegation so it
-    // keeps working after HTMX swaps the table in place.
-    (function () {
-      function setBlockHover(block, on) {
-        if (!block) return;
-        document
-          .querySelectorAll('.chair-cell[data-block="' + block + '"]')
-          .forEach(function (el) { el.classList.toggle('chair-block-hover', on); });
-      }
-      document.addEventListener('mouseover', function (e) {
-        var cell = e.target.closest && e.target.closest('.chair-cell[data-block]');
-        if (cell) setBlockHover(cell.getAttribute('data-block'), true);
-      });
-      document.addEventListener('mouseout', function (e) {
-        var cell = e.target.closest && e.target.closest('.chair-cell[data-block]');
-        if (cell) setBlockHover(cell.getAttribute('data-block'), false);
-      });
-    })();
-  </script>
 {% endblock content %}

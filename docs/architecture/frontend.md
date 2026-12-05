@@ -6,9 +6,19 @@ icon: lucide/palette
 
 The frontend is server-rendered Django templates styled with Tailwind CSS and made interactive with
 HTMX. There is no JavaScript build step and no SPA framework: pages are HTML, and small fragments
-are swapped in over the wire. The hand-written JavaScript is limited to three small scripts: the
-dark-mode toggle and the filter-panel opener (both inline in `base.html`) and the bookmark store for
-logged-out visitors (`static/js/saved-talks.js`).
+are swapped in over the wire. The hand-written JavaScript is limited to a few small scripts:
+`static/js/site.js` for page behavior (the dark-mode toggle, the filter-panel opener, forms that
+submit on change, the rating widget, and the Q&A form), the bookmark store for logged-out visitors
+(`static/js/saved-talks.js`), and the video player hooks on the talk page.
+
+!!! warning "No inline event handlers, and inline scripts need the nonce"
+
+    The Content-Security-Policy (`SECURE_CSP` in `event_talks/settings.py`) runs an inline script only
+    when it carries the response's nonce, and never runs an `onclick=`-style attribute or `eval()`.
+    Write `<script nonce="{{ csp_nonce }}">` for a script in a full page. For anything else, add a
+    `data-` attribute and handle it in `static/js/site.js` by event delegation. A script inside an HTMX
+    fragment cannot work at all, because the fragment's nonce is not the page's, so htmx is configured
+    not to run them. `event_talks/tests/test_csp.py` scans the templates for both mistakes.
 
 ## Tailwind CSS v4
 
@@ -120,7 +130,7 @@ both shapes and CSS picks one:
 - The multi-event stats panel is a table from `sm` up and one block per event below it.
 
 **Filters collapse.** The talk list and the schedule put their filters in a `<details data-filters>`
-disclosure that is marked up closed, and a script in `base.html` opens it from `md` up. Closed by
+disclosure that is marked up closed, and `static/js/site.js` opens it from `md` up. Closed by
 default rather than open-and-closed-by-script, so a phone does not paint the long version and
 reflow. The summary carries a marker when a filter is applied, so a closed panel cannot filter the
 list silently.
@@ -137,7 +147,8 @@ Templates live under
 Django's cached loader. The structure:
 
 - `base.html` - the shell every page extends: the `<head>`, the top navigation, the content block,
-    the footer (built from the `brand_*` context variables), and the dark-mode script.
+    the footer (built from the `brand_*` context variables), and the script that sets the theme
+    before first paint (the one inline script there, with the CSP nonce).
 - `home.html`, `404.html`, `500.html` - top-level pages.
 - `partials/` - cross-app fragments (`bottom_nav.html`, `event_selector.html`, `alert_error.html`,
     `useful_link_card.html`, `language_selector.html`).
@@ -169,14 +180,15 @@ same way, using the event's `logo_svg_name`.
 ## Dark mode
 
 Dark mode is class-based: the `dark` class on `<html>` flips every `dark:` Tailwind variant. The
-toggle logic is inline in
-[`base.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/base.html):
+logic is split in two places:
 
-- A small script in `<head>` runs before first paint, reading the saved preference from
-    `localStorage` (or the OS `prefers-color-scheme`) and adding the `dark` class immediately. This
-    prevents a flash of the wrong theme.
-- The toggle button swaps a sun/moon icon, toggles the class, persists the choice to `localStorage`,
-    and adds a short transition class for a smooth fade.
+- A small inline script in the `<head>` of
+    [`base.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/base.html)
+    (with the CSP nonce) runs before first paint, reading the saved preference from `localStorage`
+    (or the OS `prefers-color-scheme`) and adding the `dark` class immediately. This prevents a
+    flash of the wrong theme.
+- The toggle button, handled in `static/js/site.js`, swaps a sun/moon icon, toggles the class,
+    persists the choice to `localStorage`, and adds a short transition class for a smooth fade.
 - When no explicit preference is stored, the page follows live OS theme changes.
 
 The stylesheet declares the variant with `@variant dark (&:where(.dark, .dark *))` and includes dark

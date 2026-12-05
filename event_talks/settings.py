@@ -12,6 +12,7 @@ import environ
 import sentry_sdk
 import structlog
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 from django.utils.translation import gettext_lazy as _
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
@@ -235,6 +236,44 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", defa
 # Default off: preload-list submission is a near-irreversible commitment, so opt in
 # explicitly per environment (see docker/.env) rather than defaulting it on.
 SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=False)
+# https://docs.djangoproject.com/en/dev/ref/settings/#secure-csp
+# Set here rather than in nginx, because only Django can give each response its own nonce. Scripts
+# come from this site, the video players and Cloudflare Turnstile; an inline script runs only with
+# the nonce, and no inline handler or eval() runs at all. That is what makes an injected <script>
+# or onerror= attribute inert. Styles keep 'unsafe-inline': the templates use style attributes,
+# and an injected style cannot run code.
+# The players' own sites, needed in several directives; each written once.
+_CSP_PLAYER_SITES = ["vimeo.com", "*.vimeo.com", "youtube.com", "*.youtube.com"]
+_CSP_VIDEO_HOSTS = [*_CSP_PLAYER_SITES, "*.vimeocdn.com", "*.ytimg.com"]
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [
+        CSP.SELF,
+        CSP.NONCE,
+        *_CSP_VIDEO_HOSTS,
+        "*.googlevideo.com",
+        "challenges.cloudflare.com",
+    ],
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE, "*.vimeocdn.com", "*.ytimg.com"],
+    "img-src": [CSP.SELF, "data:", *_CSP_VIDEO_HOSTS, "*.ggpht.com"],
+    "font-src": [CSP.SELF, "data:"],
+    "connect-src": [CSP.SELF, *_CSP_PLAYER_SITES],
+    "frame-src": [
+        CSP.SELF,
+        *_CSP_PLAYER_SITES,
+        "youtube-nocookie.com",
+        "*.youtube-nocookie.com",
+        # Talk transcriptions.
+        "speech.phont.ai",
+        "challenges.cloudflare.com",
+    ],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    # No form-action: browsers apply it to the redirect after a submit too, and the Discord login
+    # posts here and is then redirected to discord.com.
+    "frame-ancestors": [CSP.NONE],
+}
+
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-samesite
 SESSION_COOKIE_SAMESITE = "Lax"
 # https://docs.djangoproject.com/en/dev/ref/settings/#csrf-cookie-samesite
@@ -467,6 +506,8 @@ AUTH_PASSWORD_VALIDATORS = [
 # https://docs.djangoproject.com/en/dev/ref/settings/#middleware
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Sends SECURE_CSP with a fresh nonce per response (see SECURITY above).
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Per the Django docs, sits after SessionMiddleware and before CommonMiddleware. Picks the
     # active language from the language cookie, then the Accept-Language header.
@@ -574,6 +615,8 @@ TEMPLATES = [
                 "django.template.context_processors.static",
                 "django.template.context_processors.tz",
                 "django.contrib.messages.context_processors.messages",
+                # ``csp_nonce`` for the few inline scripts that must stay inline.
+                "django.template.context_processors.csp",
                 "event_talks.context_processors.branding",
             ],
         },

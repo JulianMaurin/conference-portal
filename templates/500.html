@@ -1,47 +1,59 @@
-{% extends "base.html" %}
+{% load static %}
 {% load i18n %}
-{% block title %}
-  {% blocktrans with title=brand_title %}Server Error - {{ title }}{% endblocktrans %}
-{% endblock title %}
-{% block meta_description %}
-  {% blocktrans with description=brand_meta_description %}Server error - {{ description }}{% endblocktrans %}
-{% endblock meta_description %}
-{% block content %}
-  <div class="flex flex-col items-center justify-center py-12">
-    <div class="mb-8">
-      <div class="text-center">
-        <div class="text-8xl font-bold text-brand-red relative">
-          500
-          <div class="absolute -top-8 -right-8 transform rotate-12">
-            <span class="text-4xl">⚠️</span>
+{% comment %}
+  Self-contained on purpose. Django's default handler500 renders this template with an empty
+  context and no request, so context processors never run. Extending base.html broke that: its
+  bottom_nav tag reads the request and raised, which turned the error page itself into a bare
+  server error. It also had no CSP nonce, so its inline script was blocked. Keep this page to
+  static files, url tags and translations, which all work without a request.
+{% endcomment %}
+{% get_current_language as LANGUAGE_CODE %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="{% static 'images/favicon.ico' %}" />
+    <link rel="stylesheet" href="{% static 'css/tailwind.min.css' %}" />
+    <script src="{% static 'js/site.js' %}" defer></script>
+    <title>{% trans "Server Error" %}</title>
+  </head>
+  <body class="min-h-screen flex flex-col">
+    <main class="container mx-auto px-4 py-8 grow">
+      <div class="flex flex-col items-center justify-center py-12">
+        <div class="mb-8">
+          <div class="text-center">
+            <div class="text-8xl font-bold text-brand-red relative">
+              500
+              <div class="absolute -top-8 -right-8 transform rotate-12">
+                <span class="text-4xl">⚠️</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h1 class="text-3xl font-semibold text-heading mb-8">{% trans "Server Error" %}</h1>
+        <div class="mb-8 text-center max-w-2xl">
+          <p class="text-xl text-muted mb-4">{% trans "Oops! Something went wrong on our end." %}</p>
+          <p class="text-lg text-subtle mb-4">
+            {% trans "Our team has been notified of this issue and we're working to fix it." %}
+          </p>
+          <p class="text-lg text-subtle">{% trans "Please try again later or navigate to a different page." %}</p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-4 mb-12">
+          <a href="{% url 'home' %}" class="btn-primary">{% trans "Return to Homepage" %}</a>
+          <button type="button"
+                  class="try-again-button btn-outline-primary"
+                  data-action="reload">{% trans "Try Again" %}</button>
+        </div>
+        <div class="mt-8 border-t border-weak pt-8 w-full max-w-2xl">
+          <h2 class="text-xl font-semibold text-label mb-4 text-center">{% trans "You can still visit:" %}</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {% url 'talk_list' as talk_list_url %}
+            {% include "partials/useful_link_card.html" with url=talk_list_url icon="📝" label=_("List of Talks") %}
           </div>
         </div>
       </div>
-    </div>
-    <h2 class="text-3xl font-semibold text-heading mb-8">{% trans "Server Error" %}</h2>
-    <div class="mb-8 text-center max-w-2xl">
-      <p class="text-xl text-muted mb-4">{% trans "Oops! Something went wrong on our end." %}</p>
-      <p class="text-lg text-subtle mb-4">{% trans "Our team has been notified of this issue and we're working to fix it." %}</p>
-      <p class="text-lg text-subtle">{% trans "Please try again later or navigate to a different page." %}</p>
-    </div>
-    <div class="flex flex-col sm:flex-row gap-4 mb-12">
-      <a href="{% url 'home' %}" class="btn-primary">{% trans "Return to Homepage" %}</a>
-      <button type="button"
-              class="try-again-button btn-outline-primary"
-              onclick="window.location.reload();">{% trans "Try Again" %}</button>
-    </div>
-    <div class="mt-8 border-t border-weak pt-8 w-full max-w-2xl">
-      <h3 class="text-xl font-semibold text-label mb-4 text-center">{% trans "You can still visit:" %}</h3>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {% url 'talk_list' as talk_list_url %}
-        {% include "partials/useful_link_card.html" with url=talk_list_url icon="📝" label=_("List of Talks") %}
-        {% include "partials/useful_link_card.html" with url=brand_main_website_url icon="🌐" label=_("Main Website") %}
-        {% include "partials/useful_link_card.html" with url=brand_venue_url icon="🏢" label=_("Venue Information") %}
-        {% include "partials/useful_link_card.html" with url=pretalx_schedule_url icon="📅" label=_("Event Schedule") %}
-        {% include "partials/useful_link_card.html" with url=brand_imprint_url icon="📄" label=_("Imprint") %}
-        {% include "partials/useful_link_card.html" with url=brand_code_of_conduct_url icon="🤝" label=_("Code of Conduct") %}
-        {% include "partials/useful_link_card.html" with url=brand_privacy_policy_url icon="🔒" label=_("Privacy Policy") %}
-      </div>
-    </div>
-  </div>
-{% endblock content %}
+    </main>
+  </body>
+</html>

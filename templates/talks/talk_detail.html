@@ -228,7 +228,7 @@
   </div>
   {% if talk.get_video_link and talk.video_provider.lower == "vimeo" %}
     <script src="https://player.vimeo.com/api/player.js"></script>
-    <script>
+    <script nonce="{{ csp_nonce }}">
     document.addEventListener('DOMContentLoaded', function() {
       const iframe = document.querySelector('#video-iframe');
 
@@ -254,7 +254,7 @@
   {% endif %}
   {% if talk.get_video_link and talk.video_provider.lower == "youtube" %}
     <script src="https://www.youtube.com/iframe_api"></script>
-    <script defer>
+    <script nonce="{{ csp_nonce }}">
       document.addEventListener('DOMContentLoaded', function() {
         const iframe = document.querySelector('#video-iframe');
 

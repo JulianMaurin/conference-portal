@@ -38,7 +38,7 @@
         <select id="event-filter"
                 name="event"
                 class="form-select w-full md:w-auto"
-                onchange="this.form.submit()">
+                data-autosubmit>
           <option value="all">{% trans "All Events" %}</option>
           {% for event in events %}
             <option value="{{ event.id }}"
@@ -58,7 +58,7 @@
           <select id="type-filter"
                   name="presentation_type"
                   class="form-select w-full md:w-auto"
-                  onchange="this.form.submit()">
+                  data-autosubmit>
             <option value="">{% trans "All Types" %}</option>
             {% for type_value, type_label in presentation_types %}
               <option value="{{ type_value }}"
@@ -69,7 +69,7 @@
           <select id="track-filter"
                   name="track"
                   class="form-select w-full md:w-60 truncate"
-                  onchange="this.form.submit()">
+                  data-autosubmit>
             <option value="">{% trans "All Tracks" %}</option>
             {% for track in tracks %}
               <option value="{{ track }}"
@@ -87,7 +87,7 @@
                      name="whole_word"
                      value="1"
                      {% if search_whole_word %}checked{% endif %}
-                     onchange="this.form.submit()" />
+                     data-autosubmit />
               <span>{% trans "Whole word" %}</span>
             </label>
             <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
@@ -95,7 +95,7 @@
                      name="case_sensitive"
                      value="1"
                      {% if search_case_sensitive %}checked{% endif %}
-                     onchange="this.form.submit()" />
+                     data-autosubmit />
               <span>{% trans "Case sensitive" %}</span>
             </label>
           </fieldset>
@@ -106,7 +106,7 @@
                      name="saved"
                      value="1"
                      {% if filter_saved == "1" %}checked{% endif %}
-                     onchange="this.form.submit()" />
+                     data-autosubmit />
               {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
               <span>{% trans "Saved only" %}</span>
             </label>

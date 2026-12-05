@@ -63,16 +63,8 @@ server {
     # them here as well sent each one twice on proxied pages, with contradicting values
     # (SAMEORIGIN next to DENY, a hard-coded preload HSTS next to the configured one). nginx only
     # sets headers on the files it serves itself, in the /static/ and /media/ blocks below.
-    # ── Content-Security-Policy ───────────────────────────────────────────────────────────────────
-    set $csp "default-src 'self';";
-    set $csp "${csp} script-src 'self' 'unsafe-inline' 'unsafe-eval' vimeo.com *.vimeo.com *.vimeocdn.com youtube.com *.youtube.com *.ytimg.com *.googlevideo.com *.newrelic.com *.nr-data.net;";
-    set $csp "${csp} style-src 'self' 'unsafe-inline' *.vimeocdn.com *.ytimg.com;";
-    set $csp "${csp} img-src 'self' data: vimeo.com *.vimeo.com *.vimeocdn.com youtube.com *.youtube.com *.ytimg.com *.ggpht.com;";
-    set $csp "${csp} font-src 'self' data:;";
-    set $csp "${csp} connect-src 'self' vimeo.com *.vimeo.com youtube.com *.youtube.com *.googlevideo.com;";
-    set $csp "${csp} frame-src 'self' vimeo.com *.vimeo.com player.vimeo.com *.player.vimeo.com youtube.com www.youtube.com youtube-nocookie.com speech.phont.ai;";
-    set $csp "${csp} child-src 'self' vimeo.com *.vimeo.com *.vimeocdn.com youtube.com *.youtube.com speech.phont.ai;";
-    add_header Content-Security-Policy $csp;
+    # The Content-Security-Policy for pages comes from Django (SECURE_CSP in settings.py), because
+    # only Django can give each response the nonce its inline scripts need.
 
     # ── Compression ───────────────────────────────────────────────────────────────────────────────
     gzip on;

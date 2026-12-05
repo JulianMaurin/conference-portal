@@ -1,0 +1,71 @@
+"""
+The Content-Security-Policy, and the templates' side of keeping it strict.
+
+The policy lets an inline script run only with the nonce of its response and allows no inline event
+handler or eval() at all. The template scans below fail the moment someone adds an onclick= or a
+script without the nonce, which the browser would otherwise block silently in production.
+"""
+
+import re
+from http import HTTPStatus
+from pathlib import Path
+
+import pytest
+from django.conf import settings
+from django.test import Client, override_settings
+from django.urls import reverse
+
+
+TEMPLATES = sorted(Path(settings.BASE_DIR, "templates").rglob("*.html"))
+#: An inline event handler attribute, such as onclick= or onchange=.
+HANDLER_RE = re.compile(r"\son[a-z]+\s*=\s*[\"']", re.IGNORECASE)
+#: A script tag without a src, that is, an inline script.
+INLINE_SCRIPT_RE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.IGNORECASE)
+
+
+def _script_src(header: str) -> str:
+    """Return the script-src directive of a CSP header."""
+    return next(part for part in header.split(";") if part.strip().startswith("script-src"))
+
+
+@pytest.mark.parametrize("template", TEMPLATES, ids=lambda path: str(path.name))
+def test_templates_have_no_inline_event_handlers(template: Path) -> None:
+    """A nonce cannot cover an on* attribute, so the browser would block it."""
+    assert not HANDLER_RE.search(template.read_text()), f"{template} has an on* handler"
+
+
+@pytest.mark.parametrize("template", TEMPLATES, ids=lambda path: str(path.name))
+def test_inline_scripts_carry_the_nonce(template: Path) -> None:
+    """Every inline script names the nonce; any other one would be blocked."""
+    for tag in INLINE_SCRIPT_RE.findall(template.read_text()):
+        assert 'nonce="{{ csp_nonce }}"' in tag, f"{template}: {tag}"
+
+
+@pytest.mark.django_db
+def test_page_script_runs_with_the_header_nonce(client: Client) -> None:
+    """The nonce in the header is the one the page's inline script carries."""
+    response = client.get(reverse("home"))
+    header = response.headers["Content-Security-Policy"]
+    nonce = re.search(r"'nonce-([^']+)'", header)
+
+    assert nonce is not None
+    assert f'nonce="{nonce.group(1)}"' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_script_src_allows_no_inline_code_or_eval(client: Client) -> None:
+    """Without these two, an injected script tag or onerror= attribute does not run."""
+    script_src = _script_src(client.get(reverse("home")).headers["Content-Security-Policy"])
+
+    assert "'unsafe-inline'" not in script_src
+    assert "'unsafe-eval'" not in script_src
+
+
+@pytest.mark.django_db
+@override_settings(DEBUG=False)
+def test_not_found_page_has_the_policy(client: Client) -> None:
+    """The site's own 404 page is covered too, not only the views."""
+    response = client.get("/this-page-does-not-exist/")
+
+    assert response.status_code == HTTPStatus.NOT_FOUND
+    assert "script-src" in response.headers["Content-Security-Policy"]

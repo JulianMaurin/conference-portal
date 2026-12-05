@@ -16,7 +16,13 @@
           content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     {# Tints the browser UI to match the header on Android and installed web apps. #}
     <meta name="theme-color" content="#3778be" />
-    <script>
+    {# Eval off: no template uses hx-on, js: values or trigger filters, the only htmx features #}
+    {# that need it, so the CSP can leave unsafe-eval out. Script tags in swapped fragments #}
+    {# are off too: a fragment's nonce is not the page's, so they could never run anyway. #}
+    <meta name="htmx-config"
+          content='{"allowEval": false, "allowScriptTags": false}' />
+    {# The one inline script that must stay: it has to run before first paint. #}
+    <script nonce="{{ csp_nonce }}">
       // Prevent flash of wrong theme: runs synchronously before first paint.
       // localStorage throws rather than returning null where storage is blocked, so read it
       // defensively and fall back to the system preference.
@@ -61,6 +67,7 @@
     <script src="{% static 'js/htmx.min.js' %}" defer></script>
     <script src="{% static 'js/idiomorph-ext.min.js' %}" defer></script>
     <script src="{% static 'js/saved-talks.js' %}" defer></script>
+    <script src="{% static 'js/site.js' %}" defer></script>
     {% block extra_head %}
     {% endblock extra_head %}
   </head>
@@ -224,92 +231,5 @@
       </div>
     </footer>
     {% bottom_nav %}
-    <script>
-      // HTMX discards the body of a 4xx response by default, so a server-rendered error message
-      // never reaches the page and the form appears to do nothing. Opt into swapping the ones
-      // that carry a fragment meant for the page, and mark them handled so HTMX does not also
-      // treat them as transport errors.
-      //
-      // Keyed on the header rather than on the status code. Keyed on the code, EVERY htmx
-      // control on the site would swap whatever a 4xx happened to return: Django's full 404
-      // page into a bookmark button, the CSRF failure page into the rating widget after a
-      // token rotation, a bare 403 into the staffing grid. Only views that send this header have
-      // built a body worth showing, and they send HX-Retarget/HX-Reswap/HX-Reselect with it so
-      // it lands somewhere sensible.
-      //
-      // Registered on document.body, so load order relative to the deferred htmx script does
-      // not matter.
-      document.body.addEventListener('htmx:beforeSwap', function(evt) {
-        var xhr = evt.detail.xhr;
-        var status = xhr.status;
-        if (status >= 400 && status < 500 && xhr.getResponseHeader('HX-Qa-Error')) {
-          evt.detail.shouldSwap = true;
-          evt.detail.isError = false;
-        }
-      });
-    </script>
-    <script>
-      // Filter blocks are marked up closed. On a phone that is what they should be: six
-      // dropdowns open by default push the results themselves off the screen. From md up there
-      // is room to lay them out in a row and no reason to hide them, so open them here.
-      //
-      // Closed-by-default rather than open-and-closed-by-script, so a phone never paints the
-      // long version first and then reflows. The one cost is that a desktop visitor without
-      // JavaScript has to click "Filters" once, and on the talk list the filters need JavaScript
-      // to apply at all.
-      (function() {
-        if (!globalThis.matchMedia('(min-width: 48rem)').matches) { return; }
-        for (const panel of document.querySelectorAll('details[data-filters]')) {
-          panel.open = true;
-        }
-      })();
-    </script>
-    <script>
-      // Reading or writing localStorage throws, it does not return null, when storage is blocked
-      // (Safari with all cookies blocked, some private modes, an embedded webview). Unguarded,
-      // the write below aborted the click handler between toggling the class and updating the
-      // icons, leaving a dark page with a moon icon and a toggle that only worked every other
-      // press. saved-talks.js already wraps its own access for the same reason.
-      (function() {
-        var toggle = document.getElementById('theme-toggle');
-        var iconLight = document.getElementById('theme-icon-light');
-        var iconDark = document.getElementById('theme-icon-dark');
-        var html = document.documentElement;
-
-        function storedTheme() {
-          try { return localStorage.getItem('theme'); } catch (err) { return null; }
-        }
-
-        function storeTheme(value) {
-          // The theme still applies for this page view; only the memory of it is lost.
-          try { localStorage.setItem('theme', value); } catch (err) { /* storage unavailable */ }
-        }
-
-        function updateIcons() {
-          var isDark = html.classList.contains('dark');
-          iconLight.classList.toggle('hidden', !isDark);
-          iconDark.classList.toggle('hidden', isDark);
-        }
-
-        updateIcons();
-
-        toggle.addEventListener('click', function() {
-          html.classList.add('theme-transition');
-          html.classList.toggle('dark');
-          var isDark = html.classList.contains('dark');
-          storeTheme(isDark ? 'dark' : 'light');
-          updateIcons();
-          setTimeout(function() { html.classList.remove('theme-transition'); }, 300);
-        });
-
-        // Listen for system theme changes when no explicit preference is stored
-        globalThis.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
-          if (!storedTheme()) {
-            html.classList.toggle('dark', e.matches);
-            updateIcons();
-          }
-        });
-      })();
-    </script>
   </body>
 </html>
