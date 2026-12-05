@@ -304,6 +304,23 @@ class TestApplyGuards:
         with pytest.raises(ValueError, match="already applied"):
             apply_change(change)
 
+    def test_stale_copy_of_an_applied_row_is_refused(self) -> None:
+        """A second admin's copy, loaded before the first apply, must not apply the row again."""
+        event = _make_event()
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="X",
+            kind=PendingPretalxChange.Kind.CREATE,
+            pretalx_payload={"title": "Once", "pretalx_link": "https://p.com/evt/talk/X"},
+        )
+        stale = PendingPretalxChange.objects.get(pk=change.pk)
+        apply_change(change)
+
+        with pytest.raises(ValueError, match="already applied"):
+            apply_change(stale)
+
+        assert Talk.objects.filter(event=event).count() == 1
+
 
 class TestApplyCreateRefusesDuplicates:
     """A CREATE for a talk that already exists is refused instead of making a second copy."""

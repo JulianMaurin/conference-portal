@@ -53,13 +53,17 @@ def apply_change(
     Returns the affected :class:`~talks.models.Talk` (or ``None`` for DELETE). Wrapped in a single
     transaction so a partial failure leaves nothing applied and the pending row untouched. A
     VANISHED row is a warning, not a change, so applying it raises and leaves it open.
-    """
-    if not change.is_pending:
-        msg = f"Pending change {change.pk} is already applied or dismissed."
-        raise ValueError(msg)
 
+    The row is locked and read again before the check. Two admins applying the same row at once, or
+    a detect run refreshing it meanwhile, would otherwise each act on their own stale copy, and a
+    CREATE applied twice makes two talks.
+    """
     talk: Talk | None = None
     with transaction.atomic():
+        change.refresh_from_db(from_queryset=PendingPretalxChange.objects.select_for_update())
+        if not change.is_pending:
+            msg = f"Pending change {change.pk} is already applied or dismissed."
+            raise ValueError(msg)
         match change.kind:
             case PendingPretalxChange.Kind.CREATE:
                 talk = _apply_create(change)
