@@ -543,9 +543,13 @@ def apply_run(run: AllocationRun, user: CustomUser | None) -> AllocationRun:
     exists once this one is applied.
     """
     with transaction.atomic():
-        run = AllocationRun.objects.select_for_update().select_related("event").get(pk=run.pk)
-        # Taken before the check, so no other change can slip in between check and write.
+        # The event lock comes first, before the run's own row, and before the check, so no other
+        # change can slip in between check and write. Every writer takes the event lock first.
+        # Locking the run first would let two admins applying two previews deadlock: each holds
+        # its own run, one waits for the event, and the other waits for the first run's row when
+        # it discards the other previews.
         services.lock_staffing(run.event_id)
+        run = AllocationRun.objects.select_for_update().select_related("event").get(pk=run.pk)
         if run.status != AllocationRun.Status.PREVIEW or is_stale(run):
             raise RunNotApplicableError
 

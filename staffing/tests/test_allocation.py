@@ -502,6 +502,28 @@ class TestPreviewAndApply:
         second.refresh_from_db()
         assert second.status == AllocationRun.Status.DISCARDED
 
+    def test_event_lock_is_taken_before_the_run_row(
+        self,
+        event: Event,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        talk: Talk,
+        declare: Declare,
+    ) -> None:
+        """Two previews applied at once would deadlock if each locked its own run first."""
+        declare(moderator, talk)
+        run = _run(event, admin_user)
+        calls = mock.Mock()
+        lock_run = AllocationRun.objects.select_for_update
+        calls.lock_run.side_effect = lock_run
+        with (
+            mock.patch("staffing.allocation.services.lock_staffing", calls.lock_event),
+            mock.patch.object(AllocationRun.objects, "select_for_update", calls.lock_run),
+        ):
+            allocation.apply_run(run, admin_user)
+
+        assert [name for name, *_ in calls.mock_calls][:2] == ["lock_event", "lock_run"]
+
     def test_discard(
         self,
         event: Event,
