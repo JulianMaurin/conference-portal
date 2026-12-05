@@ -160,18 +160,21 @@ ids the user holds in the configured guild. It then maps those ids back to role 
 Role-based permission grants are **additive**: the adapter only ever promotes a user from `False` to
 `True`. It never removes `is_staff` or `is_superuser`, so permissions granted manually or by an
 earlier login are preserved. Permissions are applied on signup, when linking Discord to an existing
-email account, and when merging a duplicate account, but not on every subsequent login of an
-already-linked account.
+email account, when a signed-in user connects Discord on the connections page, and when merging a
+duplicate account. They are not applied on every later login of an already-linked account.
 
 ### Linking and merging accounts
 
 - **Connect to an existing account.** If the Discord email is verified and already matches a
     registered `EmailAddress`, the Discord login is connected to that existing user instead of
-    creating a duplicate.
+    creating a duplicate. A verified address wins. An unverified address counts only when it is the
+    account's own email. That is an account the login form created, whose code was never entered.
+    The sign-in then marks the email verified, because Discord has verified it.
 - **Merge a duplicate.** If an authenticated user (with an API-validated email) connects a Discord
     account that already belongs to a different orphan account, the orphan's events are transferred,
     the social account is reassigned, and the orphan user is deleted.
-- **Default event.** Discord logins are linked to `DEFAULT_EVENT` when it is configured.
+- **Default event.** Discord logins, and Discord accounts connected on the connections page, are
+    linked to `DEFAULT_EVENT` when it is configured.
 - **Inactive accounts.** Deactivated users never have permissions flipped or event links added via
     Discord, mirroring the email-code path. If the Discord email matches a deactivated account, the
     sign-in stops with the `inactive` error.
