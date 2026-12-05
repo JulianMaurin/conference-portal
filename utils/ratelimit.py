@@ -134,7 +134,10 @@ def refund(scope: str, identity: str, rule: RateLimit) -> None:
     """
     key = _bucket_key(scope, identity, rule.window_seconds)
     try:
-        cache.decr(key)
+        if int(cache.decr(key)) < 0:
+            # Guard against double-refunding a zero bucket into negative counts, which would hand
+            # out free extra allowance.
+            cache.set(key, 0, timeout=rule.window_seconds)
     except ValueError:
         # The window rolled over before the refund. There is nothing to give back, and seeding
         # the new window with -1 would hand out a free extra question.
