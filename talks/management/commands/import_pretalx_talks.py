@@ -17,6 +17,7 @@ from talks.management.commands._pretalx.events import (
     split_pretalx_url,
 )
 from talks.management.commands._pretalx.images import TalkImageGenerator
+from talks.management.commands._pretalx.lock import event_import_lock
 from talks.management.commands._pretalx.mixins import ProcessingMixin
 from talks.management.commands._pretalx.types import VerbosityLevel
 
@@ -148,6 +149,14 @@ class Command(ProcessingMixin, BaseCommand):
             msg = "No event slug: pass --event-slug or --pretalx-event-url, or set DEFAULT_EVENT."
             raise CommandError(msg)
 
+        with event_import_lock(event_slug) as acquired:
+            if not acquired:
+                msg = f"Another Pretalx import of event '{event_slug}' is running. Try again later."
+                raise CommandError(msg)
+            self._import_event(event_slug, ctx, options)
+
+    def _import_event(self, event_slug: str, ctx: ImportContext, options: dict[str, Any]) -> None:
+        """Import the talks of *event_slug*; the caller holds the event's import lock."""
         event_obj, created = get_or_create_event(event_slug, ctx)
 
         pretalx_event_url = resolve_pretalx_url(
