@@ -54,7 +54,8 @@ def is_volunteer_for(user: CustomUser, event: Event) -> bool:
     member of the event. Otherwise everyone with staff status, which a Discord role can grant, could
     read the roster of any public event and take spots at a conference they do not attend.
     """
-    if not getattr(user, "is_authenticated", False):
+    # A deactivated account cannot log in, so it must not be given duties either.
+    if not getattr(user, "is_authenticated", False) or not user.is_active:
         return False
     if user.is_superuser or event.pk in user.staff_event_ids:
         return True
@@ -101,11 +102,12 @@ def volunteers_of(event_id: int) -> list[CustomUser]:
 
     Superusers are always included (they have implicit access to all events). Users with staff
     status must be members of the event, and users who are staff for particular events must be staff
-    for this one.
+    for this one. Deactivated accounts are left out, so they are neither offered for a slot nor
+    planned by the automatic allocation.
     """
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
     in_scope = Q(is_staff=True, events__id=event_id) | Q(staff_events__id=event_id)
-    qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope)
+    qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope, is_active=True)
     return list(qs.order_by("display_name", "email").distinct())
 
 
@@ -121,5 +123,5 @@ def event_volunteers(viewer: CustomUser, event_id: int | None) -> list[CustomUse
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
     accessible = viewer.visible_events()
     in_scope = Q(is_staff=True, events__in=accessible) | Q(staff_events__in=accessible)
-    qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope)
+    qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope, is_active=True)
     return list(qs.order_by("display_name", "email").distinct())

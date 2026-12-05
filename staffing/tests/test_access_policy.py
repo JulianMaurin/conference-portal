@@ -15,6 +15,7 @@ from model_bakery import baker
 
 from events.models import Event
 from staffing import urls as staffing_urls
+from staffing.access import event_volunteers, is_volunteer_for, volunteers_of
 from staffing.models import AllocationRun, Ask, Assignment, StaffRole, VolunteerProfile
 from talks.models import Talk
 from users.models import CustomUser
@@ -72,3 +73,26 @@ def test_staffing_url_is_closed_to_anonymous(client: Client, url_name: str, meth
 
     assert response.status_code == HTTPStatus.FOUND, f"{url_name} did not redirect"
     assert "/accounts/login/" in response.headers.get("Location", "")
+
+
+@pytest.mark.django_db
+class TestDeactivatedAccounts:
+    """A deactivated account cannot log in, so it is never offered or given a duty."""
+
+    def test_left_out_of_the_volunteer_lists(
+        self, event: Event, moderator: CustomUser, other_moderator: CustomUser
+    ) -> None:
+        """Neither the slot picker nor the allocation sees a deactivated volunteer."""
+        other_moderator.is_active = False
+        other_moderator.save(update_fields=["is_active"])
+
+        assert moderator in volunteers_of(event.pk)
+        assert other_moderator not in volunteers_of(event.pk)
+        assert other_moderator not in event_volunteers(moderator, None)
+
+    def test_not_a_volunteer_for_the_event(self, event: Event, moderator: CustomUser) -> None:
+        """A forged assignee that was deactivated fails the volunteer check."""
+        assert is_volunteer_for(moderator, event)
+        moderator.is_active = False
+        moderator.save(update_fields=["is_active"])
+        assert not is_volunteer_for(moderator, event)
