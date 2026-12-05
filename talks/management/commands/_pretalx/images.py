@@ -580,7 +580,8 @@ class TalkImageGenerator:
             buf.getbuffer().nbytes,
             None,
         )
-        talk.save()
+        # Write only the card, so a field an admin edited since the talk was loaded survives.
+        talk.save(update_fields=["image", "updated_at"])
         if old_name and old_name != talk.image.name:
             storage = talk.image.storage
             transaction.on_commit(lambda: storage.delete(old_name))

@@ -274,3 +274,15 @@ class TestSaveReplacesThePreviousCard:
         talk.refresh_from_db()
         assert Path(talk.image.path) == old_path
         assert old_path.exists()
+
+    def test_only_the_image_is_written(self, tmp_path: Path, settings: Settings) -> None:
+        settings.MEDIA_ROOT = tmp_path
+        talk = baker.make(Talk, event__slug="cards", title="Old title")
+        Talk.objects.filter(pk=talk.pk).update(title="Edited in the admin")
+        ctx = ImportContext(verbosity=VerbosityLevel.NORMAL, log_fn=lambda *_args, **_kw: None)
+
+        TalkImageGenerator._save_image_to_talk(talk, Image.new("RGB", (8, 8)), "jpeg", ctx)
+
+        talk.refresh_from_db()
+        assert talk.title == "Edited in the admin"
+        assert talk.image
