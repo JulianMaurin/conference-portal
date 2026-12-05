@@ -32,6 +32,7 @@ from talks.management.commands._pretalx.submission import SubmissionData
 from talks.management.commands._pretalx.talks import (
     add_speakers_to_talk,
     create_talk,
+    find_talk_for_submission,
     update_talk,
 )
 from talks.management.commands._pretalx.types import VerbosityLevel
@@ -308,13 +309,7 @@ class ProcessingMixin(LoggingMixin):
         pending change for the submission is closed as obsolete.
         """
         data = SubmissionData(submission, ctx.pretalx_event_url)
-        # Scope the match to the event being imported: pretalx_link already embeds the event
-        # slug so a cross-event collision is implausible, but matching within ctx.event_obj
-        # keeps a stray duplicate link from one event ever resolving against another's talk.
-        existing_talk = Talk.objects.filter(
-            event=ctx.event_obj,
-            pretalx_link=data.pretalx_link,
-        ).first()
+        existing_talk = find_talk_for_submission(data, ctx)
 
         # Delete cancelled talks
         if submission.state not in (State.confirmed, State.accepted):

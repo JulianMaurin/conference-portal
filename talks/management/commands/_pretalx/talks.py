@@ -10,6 +10,7 @@ from talks.management.commands._pretalx.rooms import get_or_create_room
 from talks.management.commands._pretalx.speakers import get_or_create_speaker
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import Talk
+from talks.utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
@@ -75,6 +76,38 @@ def map_presentation_type(
         return Talk.PresentationType.TALK
 
     return mapped
+
+
+# ------------------------------------------------------------------
+# Talk lookup
+# ------------------------------------------------------------------
+
+
+def find_talk_for_submission(data: SubmissionData, ctx: ImportContext) -> Talk | None:
+    """
+    Return the local talk for the submission in *data*, matched by its Pretalx code.
+
+    Matching on the full ``pretalx_link`` broke whenever the URL changed (http to https, a custom
+    domain, a different ``--pretalx-event-url``): no talk matched and every one was created again.
+    The submission code is the stable part, and it is unique within a Pretalx event, so the lookup
+    is the code scoped to the event being imported. The caller then rewrites the stored link.
+
+    Earlier URL changes may already have left duplicates behind. The talk whose link is exactly the
+    current one wins, otherwise the oldest; either way the duplicates are logged for an admin.
+    """
+    matches = list(
+        Talk.objects.filter(pretalx_code_q(data.code), event=ctx.event_obj).order_by("pk"),
+    )
+    if not matches:
+        return None
+    if len(matches) > 1:
+        ctx.log(
+            f"Several talks share Pretalx code {data.code} (ids "
+            f"{', '.join(str(talk.pk) for talk in matches)}); syncing only one of them",
+            VerbosityLevel.NORMAL,
+            "WARNING",
+        )
+    return next((talk for talk in matches if talk.pretalx_link == data.pretalx_link), matches[0])
 
 
 # ------------------------------------------------------------------
@@ -146,6 +179,9 @@ def _diff_talk_fields(
         # ``save()`` replaces an empty track with a default, so compare against that default.
         "track": data.track or Talk.default_track_for(presentation_type),
         "presentation_type": presentation_type,
+        # Talks are matched by code, not by link, so a changed Pretalx URL shows up here and the
+        # stored link follows it instead of pointing at the old address forever.
+        "pretalx_link": data.pretalx_link,
     }
     if data.duration:
         candidates["duration"] = data.duration

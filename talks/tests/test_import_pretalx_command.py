@@ -34,7 +34,11 @@ from talks.management.commands._pretalx.submission import (
     submission_is_announcement,
     submission_is_lightning_talk,
 )
-from talks.management.commands._pretalx.talks import map_presentation_type, update_talk
+from talks.management.commands._pretalx.talks import (
+    find_talk_for_submission,
+    map_presentation_type,
+    update_talk,
+)
 from talks.management.commands._pretalx.types import LogFn, VerbosityLevel
 from talks.management.commands._pretalx.validation import is_valid_submission
 from talks.management.commands.import_pretalx_talks import Command
@@ -1365,6 +1369,142 @@ class TestDetectOnlyMode:
         command._process_single_submission(mock_submission, ctx)
 
         assert PendingPretalxChange.objects.count() == 1
+
+
+@pytest.mark.django_db
+class TestMatchBySubmissionCode:
+    """Existing talks are found by Pretalx code within the event, not by the full link."""
+
+    OLD_URL = "http://pretalx.example.org/evt"
+    NEW_URL = "https://pretalx.com/evt"
+
+    def test_changed_url_updates_the_talk_and_its_link(
+        self,
+        command: Command,
+        mock_submission: Submission,
+    ) -> None:
+        """A new Pretalx URL updates the existing talk instead of creating a second one."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        talk = baker.make(
+            Talk,
+            title=mock_submission.title,
+            event=event,
+            pretalx_link=f"{self.OLD_URL}/talk/{mock_submission.code}",
+        )
+        ctx = _ctx(skip_images=True, pretalx_event_url=self.NEW_URL, event_obj=event)
+
+        result = command._process_single_submission(mock_submission, ctx)
+
+        assert result == "updated"
+        assert Talk.objects.count() == 1
+        talk.refresh_from_db()
+        assert talk.pretalx_link == f"{self.NEW_URL}/talk/{mock_submission.code}"
+
+    def test_detect_only_records_the_link_change_as_update(
+        self,
+        command: Command,
+        mock_submission: Submission,
+    ) -> None:
+        """In detect-only mode the URL change is a reviewable UPDATE, never a CREATE."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        old_link = f"{self.OLD_URL}/talk/{mock_submission.code}"
+        talk = baker.make(Talk, event=event, pretalx_link=old_link)
+        ctx = _ctx(
+            detect_only=True,
+            skip_images=True,
+            pretalx_event_url=self.NEW_URL,
+            event_obj=event,
+        )
+
+        command._process_single_submission(mock_submission, ctx)
+
+        change = PendingPretalxChange.objects.get()
+        assert change.kind == PendingPretalxChange.Kind.UPDATE
+        assert change.talk == talk
+        assert change.field_diffs["pretalx_link"] == {
+            "old": old_link,
+            "new": f"{self.NEW_URL}/talk/{mock_submission.code}",
+        }
+
+    def test_same_code_in_another_event_is_not_matched(
+        self,
+        command: Command,
+        mock_submission: Submission,
+    ) -> None:
+        """The code is only unique within an event, so another event's talk stays untouched."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        other_event = Event.objects.create(slug="other", name="Other", year=2098)
+        other_talk = baker.make(
+            Talk,
+            title="Other Event Talk",
+            event=other_event,
+            pretalx_link=f"https://pretalx.com/other/talk/{mock_submission.code}",
+        )
+        ctx = _ctx(
+            detect_only=True,
+            skip_images=True,
+            pretalx_event_url=self.NEW_URL,
+            event_obj=event,
+        )
+
+        command._process_single_submission(mock_submission, ctx)
+
+        change = PendingPretalxChange.objects.get()
+        assert change.kind == PendingPretalxChange.Kind.CREATE
+        other_talk.refresh_from_db()
+        assert other_talk.title == "Other Event Talk"
+
+    def test_code_is_matched_as_a_whole_path_segment(
+        self,
+        command: Command,
+        mock_submission: Submission,
+    ) -> None:
+        """A talk whose code merely ends with the submission code is a different talk."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        baker.make(
+            Talk,
+            event=event,
+            pretalx_link=f"{self.NEW_URL}/talk/X{mock_submission.code}",
+        )
+        ctx = _ctx(
+            detect_only=True,
+            skip_images=True,
+            pretalx_event_url=self.NEW_URL,
+            event_obj=event,
+        )
+
+        command._process_single_submission(mock_submission, ctx)
+
+        assert PendingPretalxChange.objects.get().kind == PendingPretalxChange.Kind.CREATE
+
+    def test_duplicates_prefer_the_exact_link_and_are_logged(
+        self,
+        mock_submission: Submission,
+    ) -> None:
+        """Duplicates left by an earlier URL change resolve to the current link, with a warning."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        baker.make(Talk, event=event, pretalx_link=f"{self.OLD_URL}/talk/{mock_submission.code}")
+        current = baker.make(
+            Talk,
+            event=event,
+            pretalx_link=f"{self.NEW_URL}/talk/{mock_submission.code}",
+        )
+        messages: list[str] = []
+
+        def _capture(
+            message: str,
+            verbosity: VerbosityLevel,
+            min_level: VerbosityLevel,
+            style: str | None = None,
+        ) -> None:
+            """Collect log lines so the duplicate warning can be asserted."""
+            messages.append(message)
+
+        ctx = _ctx(log_fn=_capture, pretalx_event_url=self.NEW_URL, event_obj=event)
+        data = SubmissionData(mock_submission, self.NEW_URL)
+
+        assert find_talk_for_submission(data, ctx) == current
+        assert any("Several talks share Pretalx code" in line for line in messages)
 
 
 @pytest.mark.django_db

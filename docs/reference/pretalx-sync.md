@@ -44,6 +44,17 @@ Other flags (`--event-slug`, `--event-name`, `--pretalx-event-url`, `--api-token
 
 ## Change detection
 
+A submission maps to the local `Talk` of the same event whose `pretalx_link` ends in the submission
+code (the last path segment, as in `.../talk/ABC123`). The rest of the URL does not matter, so a
+switch from http to https, a custom domain, or a different `--pretalx-event-url` updates the
+existing talks instead of creating every talk again. The stored `pretalx_link` is then rewritten to
+the new URL like any other changed field (in `--detect-only` mode it shows up as a `pretalx_link`
+diff to apply).
+
+If an earlier URL change already left two talks with the same code in one event, the talk whose link
+is exactly the current one is synced (otherwise the oldest), and the run logs a warning naming both
+so an admin can delete the stale copy.
+
 The importer compares each Pretalx submission against the local `Talk` it maps to:
 
 - If every field already matches, the row is reported as **unchanged**. Nothing is written,

@@ -37,6 +37,7 @@ _DIRECT_TALK_FIELDS: frozenset[str] = frozenset(
         "track",
         "presentation_type",
         "external_image_url",
+        "pretalx_link",
     },
 )
 

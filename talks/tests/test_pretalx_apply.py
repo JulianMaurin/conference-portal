@@ -128,6 +128,30 @@ class TestApplyUpdate:
         # Description was a manual local edit; not in the diff, so it survives.
         assert talk.description == "Manual description (not from Pretalx)"
 
+    def test_pretalx_link_diff_is_applied(self) -> None:
+        """A changed Pretalx URL recorded by detect-only moves the stored link on apply."""
+        event = _make_event()
+        talk = baker.make(Talk, event=event, pretalx_link="http://old.example/evt/talk/UPD010")
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="UPD010",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs={
+                "pretalx_link": {
+                    "old": "http://old.example/evt/talk/UPD010",
+                    "new": "https://new.example/evt/talk/UPD010",
+                },
+            },
+            speaker_diffs={"added": [], "removed": []},
+            pretalx_payload={"speakers": []},
+        )
+
+        apply_change(change)
+
+        talk.refresh_from_db()
+        assert talk.pretalx_link == "https://new.example/evt/talk/UPD010"
+
     def test_room_diff_resolves_existing_room(self) -> None:
         """An old-shape room-name diff (no pretalx id) resolves the room within the event."""
         event = _make_event()
