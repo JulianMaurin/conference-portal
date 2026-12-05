@@ -124,6 +124,14 @@ The rate limits keep both a per-IP and a per-account bucket, which is why
 (`ACCOUNT_EMAIL_VERIFICATION = "mandatory"`), and account enumeration protection is on
 (`ACCOUNT_PREVENT_ENUMERATION = True`).
 
+!!! warning "Open question: the authorization check reveals who has a ticket"
+
+    allauth's enumeration protection does not cover the
+    [authorization check](#authorization-before-a-code-is-sent), because that check runs before allauth.
+    An authorized email gets "check your inbox", and any other email gets an error. So anyone can learn
+    whether an address holds a ticket for an event. The comment at the check in `users/views.py`
+    describes the usual fix and its cost. The decision is still open.
+
 ## Discord OAuth
 
 Discord is an optional second way to log in, intended for attendees and volunteers who are members

@@ -103,6 +103,21 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         adapter.set_selected_event(event)
 
         # Check if the email is authorized
+        # OPEN QUESTION (account enumeration), left for the maintainers to decide:
+        #
+        # This answer differs by email. An authorized email gets "check your inbox", any other
+        # email gets the error below. So anyone can type an address and learn whether it holds a
+        # ticket for the selected event (or has an account there). That is an enumeration leak:
+        # it confirms that a person attends, and gives a phishing mail a credible hook. allauth's
+        # ACCOUNT_PREVENT_ENUMERATION does not cover this check, because it runs before allauth.
+        # The rate limits slow it down but do not close it.
+        #
+        # The usual fix is one answer for every email: always say "If this email can sign in, we
+        # sent it a code". An unauthorized email then gets a short mail ("this address has no
+        # ticket for this event; buy one or use the address you bought it with") instead of an error
+        # on the page. The cost: a person who typed the wrong address waits for a mail instead of
+        # seeing the error at once, and every attempt sends a mail. For a public event the leak
+        # is moot, since every address is accepted there.
         if not adapter.is_email_authorized(email):
             logger.warning("Unauthorized access attempt", email=email_hash)
             form.add_error("email", _("This email is not authorized for access."))
