@@ -77,3 +77,24 @@ def backfill_room_events(
             f"re-run the migration. Offenders (pk, name, event_ids): {cross_event!r}"
         )
         raise RuntimeError(msg)
+
+
+#: Slug of the event created for a database from before events existed, when DEFAULT_EVENT is unset.
+FALLBACK_EVENT_SLUG = "default-event"
+
+
+def ensure_an_event(
+    *, event_model: Any, needed: bool, slug: str, log: Callable[[str], None]
+) -> None:
+    """
+    Create an event named *slug* when *needed* and the database has no event at all.
+
+    A database from before the Event model has rooms and talks but no event, so the backfills had
+    nothing to assign and migration 0027 failed on the NULLs they left. Every room and talk of such
+    a database belongs to the one conference it served, so one event holds them all. Its name and
+    slug are *slug*; its branding is filled in in the admin afterwards.
+    """
+    if not needed or event_model.objects.exists():
+        return
+    event_model.objects.create(name=slug, slug=slug)
+    log(f"No event existed; created '{slug}' for the existing rooms and talks.")

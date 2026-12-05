@@ -16,7 +16,7 @@ from model_bakery import baker
 
 from events.models import Event
 from talks.models import Room, Talk
-from talks.room_backfill import backfill_room_events
+from talks.room_backfill import backfill_room_events, ensure_an_event
 
 
 class _FakeEvent:
@@ -161,3 +161,36 @@ class TestBackfillRoomEvents:
             .distinct(),
         )
         assert ids == [event.pk]
+
+
+@pytest.mark.django_db
+class TestEnsureAnEvent:
+    """A database from before events existed gets the one event its rooms and talks need."""
+
+    def test_creates_the_event_when_rooms_need_one_and_none_exists(self) -> None:
+        """Without it, the backfills leave NULLs and migration 0027 fails on them."""
+        messages: list[str] = []
+
+        ensure_an_event(event_model=Event, needed=True, slug="pydata-2025", log=messages.append)
+
+        event = Event.objects.get()
+        assert (event.slug, event.name) == ("pydata-2025", "pydata-2025")
+        assert "created 'pydata-2025'" in messages[0]
+
+    def test_an_existing_event_is_used_instead(self) -> None:
+        """The usual upgrade: an admin created the event, and the backfills pick it."""
+        baker.make(Event, slug="pyconde-2025")
+
+        ensure_an_event(event_model=Event, needed=True, slug="other", log=_ignore)
+
+        assert list(Event.objects.values_list("slug", flat=True)) == ["pyconde-2025"]
+
+    def test_a_database_with_nothing_to_assign_gets_no_event(self) -> None:
+        """A fresh database has no rooms or talks, so no placeholder event appears in it."""
+        ensure_an_event(event_model=Event, needed=False, slug="x", log=_ignore)
+
+        assert not Event.objects.exists()
+
+
+def _ignore(_message: str) -> None:
+    """Drop a log line the test does not look at."""
