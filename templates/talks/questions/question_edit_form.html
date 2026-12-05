@@ -6,7 +6,8 @@
         hx-post="{% url 'question_edit' object.id %}"
         hx-vals='{"status_filter":"{{ status_filter }}"}'
         hx-target="#question-list"
-        hx-swap="outerHTML">
+        hx-swap="outerHTML"
+        data-editing-form>
     {% csrf_token %}
     {% comment %}
       Spell out both consequences before they commit, not after. An edit resets the votes and
@@ -27,9 +28,10 @@
       </p>
     </div>
     <div class="mb-4">
-      <label for="id_content" class="block text-label mb-2">{% translate "Your question" %}</label>
+      <label for="edit-question-content-{{ object.id }}"
+             class="block text-label mb-2">{% translate "Your question" %}</label>
       <textarea name="content"
-                id="id_content"
+                id="edit-question-content-{{ object.id }}"
                 rows="3"
                 class="w-full px-3 py-2 border rounded-md focus:outline-none focus-ring-primary"
                 required>{{ object.content }}</textarea>

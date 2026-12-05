@@ -136,15 +136,34 @@
     }
   });
 
-  // ── Polls in hidden tabs ────────────────────────────────────────────────────────────────────
+  // ── Polls in hidden tabs and active inline forms ────────────────────────────────────────────
   // A list left open in a background tab refreshed itself every few minutes for nobody. An element
   // marked data-poll-when-visible skips its poll while the tab is hidden, and polls once (its
   // poll-now trigger) when the tab is shown again, so a returning reader never waits out a whole
-  // interval with stale live badges.
+  // interval with stale live badges. Elements marked data-poll-pause-while-editing also skip
+  // their poll while an inline edit form, open details panel, or focused text input is inside
+  // them so a periodic outerMorph never wipes unsaved edits or answers.
+  function hasActiveInlineForm(container) {
+    if (!container.querySelector) { return false; }
+    if (container.querySelector('form[data-editing-form], details[open]')) {
+      return true;
+    }
+    var active = document.activeElement;
+    return Boolean(
+      active &&
+        container.contains(active) &&
+        (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
+    );
+  }
   document.body.addEventListener('htmx:before:request', function (event) {
     var source = event.target;
-    if (document.hidden && source.hasAttribute && source.hasAttribute('data-poll-when-visible')) {
+    if (!source || !source.hasAttribute) { return; }
+    if (document.hidden && source.hasAttribute('data-poll-when-visible')) {
       source.dataset.pollSkipped = 'true';
+      event.preventDefault();
+      return;
+    }
+    if (source.hasAttribute('data-poll-pause-while-editing') && hasActiveInlineForm(source)) {
       event.preventDefault();
     }
   });

@@ -109,7 +109,9 @@ class TestQuestionListView:
         url = reverse("talk_questions", args=[talk.pk])
         response = client.get(url)
         content = response.content.decode()
-        assert 'hx-trigger="every 10s"' in content
+        assert 'hx-trigger="every 10s, poll-now"' in content
+        assert "data-poll-when-visible" in content
+        assert "data-poll-pause-while-editing" in content
         assert 'hx-swap="outerMorph"' in content
         # The poll gets the fragment, which is the list itself, so nothing needs selecting.
         assert "hx-select" not in content

@@ -4,9 +4,11 @@
 <div id="question-list"
      class="space-y-6"
      hx-get="{% url 'talk_questions' talk.id %}{% if status_filter and status_filter != 'all' %}?status_filter={{ status_filter }}{% endif %}"
-     hx-trigger="every 10s"
+     hx-trigger="every 10s, poll-now"
      hx-target="#question-list"
-     hx-swap="outerMorph">
+     hx-swap="outerMorph"
+     data-poll-when-visible
+     data-poll-pause-while-editing>
   <div class="flex items-center justify-between mb-4">
     <h2 class="text-xl font-semibold">
       {% if questions %}
