@@ -44,7 +44,13 @@ from .models import (
 )
 from .models_qa import Answer, Question
 from .search import SearchOptions
-from .utils import get_talk_by_id_or_pretalx, parse_iso_date, pretalx_code_q, wants_htmx_fragment
+from .utils import (
+    find_conflicting_talk_ids,
+    get_talk_by_id_or_pretalx,
+    parse_iso_date,
+    pretalx_code_q,
+    wants_htmx_fragment,
+)
 from .views_qa import is_moderator
 
 
@@ -437,6 +443,18 @@ class TalkListView(ListView[Talk]):
         rendered_talks = list(page_obj.object_list if page_obj else context.get("talks", []))
         prefetch_streamings(rendered_talks)
         unlock_video_access(rendered_talks, self.request.user)
+        saved_talk_ids: set[int] = context.get("saved_talk_ids", set())
+        if len(saved_talk_ids) > 1 and rendered_talks:
+            # Check conflicts across all of the viewer's saved talks in the selected event scope,
+            # not only the currently filtered list, so filtering by room or track never hides an
+            # overlap. Intersect with rendered talks so the banner reflects conflicts visible here.
+            all_saved = self._apply_event_filter(
+                Talk.objects.accessible_to(self.request.user).filter(pk__in=saved_talk_ids),
+            ).only("id", "start_time", "duration")
+            rendered_ids = {t.pk for t in rendered_talks}
+            context["conflicting_talk_ids"] = find_conflicting_talk_ids(all_saved) & rendered_ids
+        else:
+            context["conflicting_talk_ids"] = set()
 
         return context
 

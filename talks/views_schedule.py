@@ -12,7 +12,7 @@ from events.session import ALL_EVENTS, event_param, events_visible_to, resolve_d
 from .grid_utils import build_grid_slices, build_time_labels, grid_line_name
 from .models import Room, SavedTalk, Talk
 from .search import SearchOptions
-from .utils import parse_iso_date
+from .utils import find_conflicting_talk_ids, parse_iso_date
 
 
 if TYPE_CHECKING:
@@ -247,10 +247,11 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
             event_id=selected_event_id,
         )
 
-    # Saved talk IDs for bookmark icons
+    # Saved talk IDs for bookmark icons and schedule conflict detection
     saved_talk_ids: set[int] = set()
     if request.user.is_authenticated:
         saved_talk_ids = SavedTalk.talk_ids_for(cast("CustomUser", request.user))
+    conflicting_talk_ids = find_conflicting_talk_ids(t for t in talks if t.pk in saved_talk_ids)
 
     # Filters -----------------------------------------------------------------
     search = SearchOptions.from_request(request)
@@ -291,6 +292,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         "time_labels": time_labels,
         "talks": talks,
         "saved_talk_ids": saved_talk_ids,
+        "conflicting_talk_ids": conflicting_talk_ids,
         "search_query": search.query,
         "search_whole_word": search.whole_word,
         "search_case_sensitive": search.case_sensitive,
