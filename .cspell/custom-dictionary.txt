@@ -61,6 +61,7 @@ bothify
 bradlc
 browsable
 buildx
+caplog
 cffi
 chainguard
 charliermarsh

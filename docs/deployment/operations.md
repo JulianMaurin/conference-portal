@@ -98,6 +98,9 @@ mounted logs volume) and rotated daily by a `TimedRotatingFileHandler` at midnig
 | `error.log`  | `ERROR`+ from requests, security, DB, and app loggers | 90 daily files |
 | `auth.log`   | The `auth` logger (`INFO`+)                           | 90 daily files |
 
+Each line written while a request runs carries a `request_id` and the user's `user_id`, so you can
+find all lines of one request with a single search. The client IP address is not logged.
+
 !!! info "Emails are hashed in logs"
 
     When `LOG_EMAIL_HASH` is true (the default), email addresses are hashed before they reach the logs,

@@ -544,6 +544,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Binds a request_id and the user's id to every log line written while the request runs, so
+    # the lines of one request can be found together. After AuthenticationMiddleware, which it
+    # needs for the user id.
+    "django_structlog.middlewares.RequestMiddleware",
     # After AuthenticationMiddleware: overrides the LocaleMiddleware's language choice with the
     # logged-in user's saved preference (request.user must be available).
     "users.middleware.UserLanguageMiddleware",
@@ -887,6 +891,12 @@ structlog.configure(
     logger_factory=structlog.stdlib.LoggerFactory(),
     cache_logger_on_first_use=True,
 )
+
+# django-structlog's request middleware (see MIDDLEWARE). Client IP addresses are personal data and
+# stay out of the logs, like email addresses (see LOG_EMAIL_HASH). A 4xx is an ordinary answer, a
+# 404 or a failed form, so it logs at INFO, below the root logger's WARNING, like a 2xx.
+DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = False
+DJANGO_STRUCTLOG_STATUS_4XX_LOG_LEVEL = logging.INFO
 
 # --------------------------------------------------------------------------------------------------
 # Markdownify
