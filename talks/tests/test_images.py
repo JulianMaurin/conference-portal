@@ -286,3 +286,25 @@ class TestSaveReplacesThePreviousCard:
         talk.refresh_from_db()
         assert talk.title == "Edited in the admin"
         assert talk.image
+
+    def test_custom_upload_is_not_deleted_on_rebuild(
+        self,
+        tmp_path: Path,
+        settings: Settings,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        """Rebuilding an unlocked talk must not delete a pre-existing custom-named upload."""
+        settings.MEDIA_ROOT = tmp_path
+        custom_dir = tmp_path / "talk_images" / "cards"
+        custom_dir.mkdir(parents=True)
+        custom_file = custom_dir / "custom_banner.png"
+        custom_file.write_bytes(b"custom-image-bytes")
+
+        talk = baker.make(Talk, event__slug="cards", image="talk_images/cards/custom_banner.png")
+        ctx = ImportContext(verbosity=VerbosityLevel.NORMAL, log_fn=lambda *_args, **_kw: None)
+
+        with django_capture_on_commit_callbacks(execute=True):
+            TalkImageGenerator._save_image_to_talk(talk, Image.new("RGB", (8, 8)), "jpeg", ctx)
+
+        assert custom_file.exists()
+        assert Path(talk.image.path).exists()

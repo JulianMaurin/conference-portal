@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 
+from talks.management.commands._pretalx.images import clear_generated_card
 from talks.models import (
     FAR_FUTURE,
     PendingPretalxChange,
@@ -129,12 +130,32 @@ def _apply_create(change: PendingPretalxChange) -> Talk:
     return talk
 
 
+#: Speaker profile fields that are rendered onto a talk's generated social card.
+_VISUAL_SPEAKER_FIELDS: frozenset[str] = frozenset({"name", "avatar"})
+
+
+def _has_visual_change(
+    updated_fields: list[str],
+    speaker_diffs: dict[str, list[dict[str, Any]]],
+) -> bool:
+    """Return ``True`` when the applied diff changes anything drawn on a social card."""
+    if "title" in updated_fields:
+        return True
+    if speaker_diffs.get("added") or speaker_diffs.get("removed"):
+        return True
+    return any(
+        _VISUAL_SPEAKER_FIELDS & set(sp.get("fields", ()))
+        for sp in speaker_diffs.get("updated", [])
+    )
+
+
 def _apply_update(change: PendingPretalxChange) -> Talk:
     """
     Apply ``field_diffs`` and ``speaker_diffs`` onto *change.talk*.
 
     Only fields recorded in ``field_diffs`` are touched, so any manual local edits to *other* fields
-    are preserved.
+    are preserved. When the diff alters text or speaker imagery shown on the generated social card,
+    any stale unlocked generated card is cleared so the next import rebuilds it.
     """
     talk: Talk | None = change.talk
     if talk is None:
@@ -149,6 +170,8 @@ def _apply_update(change: PendingPretalxChange) -> Talk:
         talk.save(update_fields=[*updated_fields, "updated_at"])
 
     _sync_speakers(talk, change.speaker_diffs, change.pretalx_payload or {})
+    if _has_visual_change(updated_fields, change.speaker_diffs):
+        clear_generated_card(talk)
     return talk
 
 

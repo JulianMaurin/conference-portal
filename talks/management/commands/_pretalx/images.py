@@ -124,6 +124,35 @@ _CARD_COLORS: dict[str, _CardColors] = {
 
 _DEFAULT_CARD_COLORS: _CardColors = {"title": _WHITE, "speaker": _WHITE, "code": _WHITE}
 
+#: Filenames produced by ``_save_image_to_talk`` (``talk_<pk>.<ext>`` plus Django's optional
+#: random collision suffix). Used to guard deletion so a pre-existing custom upload from before
+#: ``image_locked`` existed is never removed from storage.
+_GENERATED_CARD_RE = re.compile(r"^talk_\d+(?:_[A-Za-z0-9]+)?\.(?:webp|jpeg)$")
+
+
+def is_generated_card_name(name: str) -> bool:
+    """Return ``True`` when *name*'s basename matches a generator-produced social card."""
+    return bool(name) and bool(_GENERATED_CARD_RE.match(Path(name).name))
+
+
+def clear_generated_card(talk: Talk) -> bool:
+    """
+    Clear a stale generated social card on *talk* so the next import rebuilds it.
+
+    Leaves locked images and non-generated custom uploads untouched. Deletes the old generated file
+    only after the surrounding transaction commits.
+    """
+    if talk.image_locked or not talk.image:
+        return False
+    old_name = talk.image.name or ""
+    if not is_generated_card_name(old_name):
+        return False
+    storage = talk.image.storage
+    talk.image = ""
+    talk.save(update_fields=["image", "updated_at"])
+    transaction.on_commit(lambda: storage.delete(old_name))
+    return True
+
 
 # ------------------------------------------------------------------
 # Template / image freshness helpers
@@ -582,7 +611,7 @@ class TalkImageGenerator:
         )
         # Write only the card, so a field an admin edited since the talk was loaded survives.
         talk.save(update_fields=["image", "updated_at"])
-        if old_name and old_name != talk.image.name:
+        if old_name and old_name != talk.image.name and is_generated_card_name(old_name):
             storage = talk.image.storage
             transaction.on_commit(lambda: storage.delete(old_name))
 

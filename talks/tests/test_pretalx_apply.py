@@ -444,6 +444,62 @@ class TestSpeakerProfileChanges:
         speaker.refresh_from_db()
         assert speaker.name == "New Name"
 
+    def test_visual_update_clears_unlocked_generated_card(self) -> None:
+        """Applying a title change clears a stale unlocked generated card for rebuild."""
+        talk, _ = self._talk_with_speaker()
+        talk.image = f"talk_images/{talk.event.slug}/talk_{talk.pk}.webp"
+        talk.save(update_fields=["image"])
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="VIS1",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs={"title": {"old": talk.title, "new": "Renamed Talk"}},
+        )
+
+        apply_change(change)
+
+        talk.refresh_from_db()
+        assert talk.title == "Renamed Talk"
+        assert not talk.image
+
+    def test_visual_update_preserves_locked_or_custom_image(self) -> None:
+        """Locked images and non-generated custom uploads survive applied title changes."""
+        talk, _ = self._talk_with_speaker()
+        talk.image = f"talk_images/{talk.event.slug}/talk_{talk.pk}.webp"
+        talk.image_locked = True
+        talk.save(update_fields=["image", "image_locked"])
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="VIS2",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs={"title": {"old": talk.title, "new": "Renamed Again"}},
+        )
+
+        apply_change(change)
+
+        talk.refresh_from_db()
+        assert talk.image.name == f"talk_images/{talk.event.slug}/talk_{talk.pk}.webp"
+
+    def test_non_visual_update_keeps_generated_card(self) -> None:
+        """Changing only abstract does not invalidate the generated social card."""
+        talk, _ = self._talk_with_speaker()
+        talk.image = f"talk_images/{talk.event.slug}/talk_{talk.pk}.webp"
+        talk.save(update_fields=["image"])
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="ABS001",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs={"abstract": {"old": "", "new": "Updated abstract"}},
+        )
+
+        apply_change(change)
+
+        talk.refresh_from_db()
+        assert talk.image.name == f"talk_images/{talk.event.slug}/talk_{talk.pk}.webp"
+
 
 def _make_event_two() -> Event:
     """Return a second event, for a change that must not collide with the first one's talks."""
