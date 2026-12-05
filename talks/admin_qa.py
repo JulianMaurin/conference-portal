@@ -157,12 +157,13 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
 
     @admin.action(description=_("Mark selected questions as answered"))
     def mark_as_answered(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
-        """Mark selected questions as answered."""
+        """Mark selected questions as answered, clearing any auto-flag like ``mark_as_answered``."""
         self._bulk_set_status(
             request,
             queryset,
             Question.Status.ANSWERED,
             _("%(count)d question(s) have been marked as answered."),
+            clear_flag=True,
         )
 
     @admin.action(description=_("Approve selected questions"))

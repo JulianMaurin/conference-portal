@@ -177,9 +177,16 @@ class Question(models.Model):
         return self.votes.filter(user=user).exists()
 
     def mark_as_answered(self) -> None:
-        """Mark the question as answered."""
+        """
+        Mark the question as answered, clearing any auto-flag.
+
+        Only a moderator can do this, and on a held question it publishes it, so it settles the
+        matter the way ``approve()`` does. Keeping the ``flag_reason`` left a published question
+        reading as flagged and approved at the same time.
+        """
         self.status = self.Status.ANSWERED
-        self.save(update_fields=["status", "updated_at"])
+        self.flag_reason = ""
+        self.save(update_fields=["status", "flag_reason", "updated_at"])
 
     def mark_as_pending(self, reason: str = "") -> None:
         """

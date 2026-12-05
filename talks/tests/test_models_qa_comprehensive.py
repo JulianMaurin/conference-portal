@@ -161,6 +161,13 @@ class TestQuestionModel:
         q.refresh_from_db()
         assert q.status == Question.Status.ANSWERED
 
+    def test_mark_as_answered_clears_the_flag(self) -> None:
+        """A moderator answering a held question settles it, like approving does."""
+        q = baker.make(Question, status=Question.Status.PENDING, flag_reason="link")
+        q.mark_as_answered()
+        q.refresh_from_db()
+        assert (q.status, q.flag_reason) == (Question.Status.ANSWERED, "")
+
     def test_reject(self) -> None:
         """Transition an approved question to REJECTED status."""
         q = baker.make(Question, status=Question.Status.APPROVED)

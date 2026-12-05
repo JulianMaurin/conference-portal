@@ -549,7 +549,7 @@ class TestQuestionAdmin:
     def test_mark_as_answered_action(self, rf: RequestFactory, admin_user: CustomUser) -> None:
         """Bulk mark-as-answered action sets selected questions to ANSWERED status."""
         admin = QuestionAdmin(Question, site)
-        q = baker.make(Question, status=Question.Status.APPROVED)
+        q = baker.make(Question, status=Question.Status.PENDING, flag_reason="link")
         request = rf.post("/")
         request.user = admin_user
         from django.contrib.messages.storage.fallback import FallbackStorage
@@ -559,6 +559,8 @@ class TestQuestionAdmin:
         admin.mark_as_answered(request, Question.objects.filter(pk=q.pk))
         q.refresh_from_db()
         assert q.status == Question.Status.ANSWERED
+        # Same rule as the model method: the moderator's decision clears the auto-flag.
+        assert q.flag_reason == ""
 
     def test_approve_questions_action(self, rf: RequestFactory, admin_user: CustomUser) -> None:
         """Bulk approve action sets previously rejected questions back to APPROVED."""
