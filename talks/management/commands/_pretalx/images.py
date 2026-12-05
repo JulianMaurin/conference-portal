@@ -12,13 +12,16 @@ import re
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
+from urllib.parse import quote_plus
 
+import httpx2
 from django.conf import settings
 from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.db import transaction
 from matplotlib import font_manager
 from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 from pilmoji import Pilmoji  # type: ignore[attr-defined]
+from pilmoji.source import BaseSource
 
 from talks.management.commands._pretalx.avatars import (
     download_avatar_bytes_sync,
@@ -128,6 +131,82 @@ _DEFAULT_CARD_COLORS: _CardColors = {"title": _WHITE, "speaker": _WHITE, "code":
 #: random collision suffix). Used to guard deletion so a pre-existing custom upload from before
 #: ``image_locked`` existed is never removed from storage.
 _GENERATED_CARD_RE = re.compile(r"^talk_\d+(?:_[A-Za-z0-9]+)?\.(?:webp|jpeg)$")
+
+#: Twemoji images, from the CDN that pilmoji's default source uses.
+_EMOJI_URL = "https://emojicdn.elk.sh/{}?style=twitter"
+
+#: A slow emoji CDN must not hold up an import, or an admin request, for longer than this.
+_EMOJI_TIMEOUT_SECONDS = 5.0
+
+#: A Twemoji PNG is a few kilobytes. Anything far larger is not one, and is not kept in memory.
+_MAX_EMOJI_BYTES = 256 * 1024
+
+#: Emoji images fetched so far in this process. A Pilmoji instance only caches for its own life.
+_EMOJI_IMAGES: dict[str, bytes] = {}
+
+
+def _fetch_emoji(emoji: str) -> bytes | None:
+    """
+    Download the image for *emoji*, or return None if the CDN fails or sends no usable image.
+
+    A body over the size cap, or an image Pillow refuses as a decompression bomb, counts as no
+    image. The bomb error is not an OSError, and uncaught it would break the card.
+    """
+    url = _EMOJI_URL.format(quote_plus(emoji))
+    try:
+        with httpx2.stream("GET", url, timeout=_EMOJI_TIMEOUT_SECONDS) as response:
+            response.raise_for_status()
+            content = _read_capped(response, _MAX_EMOJI_BYTES)
+        if content is None:
+            return None
+        Image.open(BytesIO(content)).verify()
+    except httpx2.HTTPError, OSError, Image.DecompressionBombError:
+        return None
+    return content
+
+
+def _read_capped(response: httpx2.Response, limit: int) -> bytes | None:
+    """
+    Return the body of a streamed *response*, or None as soon as it grows past *limit* bytes.
+
+    Reading chunk by chunk stops a huge body before it is held in memory. Content-Length is not
+    trusted for this: a chunked response has none, and a server can understate it.
+    """
+    body = bytearray()
+    for chunk in response.iter_bytes():
+        body += chunk
+        if len(body) > limit:
+            return None
+    return bytes(body)
+
+
+class _EmojiSource(BaseSource):
+    """
+    Twemoji images for one social card, fetched with a timeout.
+
+    Pilmoji's own source calls the CDN with no timeout, and its timeout error is not caught, so a
+    stalled CDN could hang card generation or break it. Here every failure gives None, and Pilmoji
+    then draws the font's own glyph. An emoji that failed is not asked for again in the same card,
+    so a stalled CDN costs one timeout per emoji, not one for every word the title wrap measures.
+    """
+
+    def __init__(self) -> None:
+        self._failed: set[str] = set()
+
+    def get_emoji(self, emoji: str, /) -> BytesIO | None:
+        """Return the image for *emoji* from the process cache or the CDN, or None."""
+        data = _EMOJI_IMAGES.get(emoji)
+        if data is None and emoji not in self._failed:
+            data = _fetch_emoji(emoji)
+            if data is None:
+                self._failed.add(emoji)
+            else:
+                _EMOJI_IMAGES[emoji] = data
+        return None if data is None else BytesIO(data)
+
+    def get_discord_emoji(self, _emoji_id: int, /) -> BytesIO | None:
+        """Return None: talk titles hold no Discord emoji, so there is nothing to fetch."""
+        return None
 
 
 def is_generated_card_name(name: str) -> bool:
@@ -510,12 +589,13 @@ class TalkImageGenerator:
         fill: _RGB = _WHITE,
     ) -> None:
         """Draw wrapped title text aligned to bottom of the safe area."""
-        title_lines = self._wrap_text(title, fonts, full_width)
+        source = _EmojiSource()
+        title_lines = self._wrap_text(title, fonts, full_width, source)
         line_height = int(_TITLE_LINE_HEIGHT * scale)
         margin_x = int(_MARGIN_X * scale)
         title_block_height = len(title_lines[:_MAX_TITLE_LINES]) * line_height
         title_y = int(_TITLE_BOTTOM_Y * scale) - title_block_height
-        with Pilmoji(canvas) as pilmoji:
+        with Pilmoji(canvas, source=source) as pilmoji:
             for line in title_lines[:_MAX_TITLE_LINES]:
                 pilmoji.text((margin_x, title_y), line, fill, fonts["title"])
                 title_y += line_height
@@ -525,6 +605,7 @@ class TalkImageGenerator:
         text: str,
         fonts: dict[str, ImageFont.FreeTypeFont],
         max_width: int,
+        source: _EmojiSource,
     ) -> list[str]:
         """Greedy word-wrap within *max_width* using Pilmoji-based measurement."""
         words = text.split()
@@ -533,7 +614,7 @@ class TalkImageGenerator:
 
         for word in words:
             trial = " ".join([*current, word])
-            width = self._pilmoji_text_width(trial, fonts["title"], max_width)
+            width = self._pilmoji_text_width(trial, fonts["title"], max_width, source)
             if width <= max_width:
                 current.append(word)
             else:
@@ -550,12 +631,13 @@ class TalkImageGenerator:
         text: str,
         font: ImageFont.FreeTypeFont,
         max_width: int,
+        source: _EmojiSource,
     ) -> int:
         """Measure rendered width by drawing with Pilmoji on a temporary image."""
         canvas_w = max(64, max_width * 2)
         canvas_h = max(64, int(font.size * 2))
         img = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-        with Pilmoji(img) as pilmoji:
+        with Pilmoji(img, source=source) as pilmoji:
             pilmoji.text((0, 0), text, (255, 255, 255), font)
         bbox = img.getbbox()
         return 0 if bbox is None else bbox[2]

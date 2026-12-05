@@ -96,6 +96,7 @@ elif
 elmah
 elts
 emailaddress
+emojicdn
 enablejsapi
 endblocktrans
 endblocktranslate
@@ -121,6 +122,7 @@ gaweng
 gcwv
 getbbox
 getbuffer
+getcolors
 getdata
 getpixel
 ggpht
@@ -169,6 +171,7 @@ makemigrations
 manylinux
 markdownify
 matplotlib
+maxcolors
 maxlength
 maxmemory
 mdformat

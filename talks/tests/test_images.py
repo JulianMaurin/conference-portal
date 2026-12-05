@@ -2,10 +2,13 @@
 
 # ruff: noqa: D102, PLR2004
 
+from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
+import httpx
+import httpx2
 import pytest
 from django.db import transaction
 from model_bakery import baker
@@ -15,19 +18,23 @@ from talks.management.commands._pretalx.context import ImportContext
 from talks.management.commands._pretalx.images import (
     _AVATAR_SS_FACTOR,
     _DESIGN_WIDTH,
+    _EMOJI_TIMEOUT_SECONDS,
     _FONT_SIZE_SUBTITLE,
     _FONT_SIZE_TITLE,
+    _MAX_EMOJI_BYTES,
     _OUTPUT_HEIGHT,
     _OUTPUT_WIDTH,
     TalkImageGenerator,
+    _fetch_emoji,
 )
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import Talk
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
+    import respx
     from pytest_django import Settings
 
 
@@ -308,3 +315,103 @@ class TestSaveReplacesThePreviousCard:
 
         assert custom_file.exists()
         assert Path(talk.image.path).exists()
+
+
+class TestEmojiInTitles:
+    """Emoji images come from a CDN, which must never hang or break the card."""
+
+    TITLE = "Snakes 🐍 everywhere: a 🐍 talk about many small snakes"
+
+    @pytest.fixture(autouse=True)
+    def _empty_emoji_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("talks.management.commands._pretalx.images._EMOJI_IMAGES", {})
+
+    def _draw(self) -> Image.Image:
+        canvas = Image.new("RGB", (_DESIGN_WIDTH, 1080))
+        TalkImageGenerator()._draw_title_block(
+            canvas=canvas,
+            title=self.TITLE,
+            fonts=TalkImageGenerator._load_fonts(),
+            full_width=_DESIGN_WIDTH - 120,
+        )
+        return canvas
+
+    def test_a_stalled_cdn_is_asked_once_with_a_timeout(self, httpx2_mock: respx.Router) -> None:
+        """The title wrap measures every word, but a failed emoji is fetched only once per card."""
+        stalled = httpx2.ReadTimeout("stalled")
+        route = httpx2_mock.get(host="emojicdn.elk.sh").mock(side_effect=stalled)
+
+        canvas = self._draw()
+
+        assert canvas.getbbox() is not None
+        assert route.call_count == 1
+        timeout = route.calls.last.request.extensions["timeout"]
+        assert timeout["read"] == _EMOJI_TIMEOUT_SECONDS
+
+    def test_a_fetched_emoji_is_drawn_and_reused_by_the_next_card(
+        self, httpx2_mock: respx.Router
+    ) -> None:
+        """One download serves every word of this card and every later card in the process."""
+        png = BytesIO()
+        Image.new("RGBA", (72, 72), (255, 0, 0, 255)).save(png, "PNG")
+        route = httpx2_mock.get(host="emojicdn.elk.sh").respond(content=png.getvalue())
+
+        first = self._draw()
+        self._draw()
+
+        assert route.call_count == 1
+        colors = first.getcolors(maxcolors=1 << 24) or []
+        assert any(rgb == (255, 0, 0) for _, rgb in colors), "the emoji image was not drawn"
+
+    @pytest.mark.parametrize(
+        "response",
+        [httpx.Response(404), httpx.Response(200, content=b"Service unavailable, try later")],
+    )
+    def test_a_missing_or_broken_image_falls_back_to_the_glyph(
+        self, httpx2_mock: respx.Router, response: httpx.Response
+    ) -> None:
+        """A 404 or a body that is not an image gives a card with the font's own glyph."""
+        httpx2_mock.get(host="emojicdn.elk.sh").mock(return_value=response)
+
+        canvas = self._draw()
+
+        assert canvas.getbbox() is not None
+
+    def test_an_oversized_body_is_not_read_past_the_cap(self, httpx2_mock: respx.Router) -> None:
+        """
+        The download stops soon after the cap, so a huge body is never held in memory.
+
+        The body has no Content-Length, as a chunked response would not, so only the reading loop
+        can stop it.
+        """
+        chunk = b"x" * (64 * 1024)
+        sent: list[int] = []
+
+        def body() -> Iterator[bytes]:
+            for _ in range(100):
+                sent.append(len(chunk))
+                yield chunk
+
+        httpx2_mock.get(host="emojicdn.elk.sh").mock(
+            return_value=httpx.Response(200, content=body())
+        )
+
+        assert _fetch_emoji("🐍") is None
+        assert sum(sent) <= _MAX_EMOJI_BYTES + len(chunk)
+
+    def test_an_oversized_or_bomb_image_is_not_used(
+        self, httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A huge body, or an image Pillow refuses as a bomb, falls back to the glyph."""
+        png = BytesIO()
+        Image.new("RGBA", (72, 72), (255, 0, 0, 255)).save(png, "PNG")
+        httpx2_mock.get(host="emojicdn.elk.sh").mock(
+            side_effect=[
+                httpx.Response(200, content=b"x" * (_MAX_EMOJI_BYTES + 1)),
+                httpx.Response(200, content=png.getvalue()),
+            ],
+        )
+        monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)  # so 72 x 72 counts as a bomb
+
+        assert _fetch_emoji("🐍") is None
+        assert _fetch_emoji("🐍") is None
