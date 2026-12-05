@@ -18,6 +18,8 @@ from model_bakery import baker
 from events.models import Event
 from talks.models import Talk
 from talks.models_qa import Question
+from talks.models_rating import AttendeeCalendarToken
+from talks.views_ical import sign_saved_calendar_token
 from users.models import CustomUser
 
 
@@ -44,6 +46,8 @@ CLOSED_ENDPOINTS = [
     ("toggle_save_talk", "talk", "post"),
     ("merge_saved_talks", "none", "post"),
     ("saved_talks_ical", "none", "get"),
+    ("saved_talks_feed_rotate", "none", "post"),
+    ("saved_talks_feed_revoke", "none", "post"),
     ("chair_grid", "none", "get"),
 ]
 
@@ -56,6 +60,7 @@ OPEN_ENDPOINTS = [
     ("dashboard_stats", "none"),
     ("talk_detail", "pk"),
     ("talk_ical", "pk"),
+    ("saved_talks_feed", "signed_token"),
     # Answers with a redirect to the talk rather than a body, so the assertion below checks
     # where it sends the visitor rather than the status alone.
     ("talk_redirect", "talk"),
@@ -122,6 +127,10 @@ def test_endpoint_is_open_to_anonymous(
         url = reverse(url_name, kwargs={"pk": public_talk.pk})
     elif kwarg_kind == "talk":
         url = reverse(url_name, kwargs={"talk_id": public_talk.pk})
+    elif kwarg_kind == "signed_token":
+        subscriber = baker.make(CustomUser, email="subscriber@example.com", is_active=True)
+        token_row = AttendeeCalendarToken.objects.create(user=subscriber)
+        url = reverse(url_name, kwargs={"signed_token": sign_saved_calendar_token(token_row)})
     else:
         url = reverse(url_name)
 

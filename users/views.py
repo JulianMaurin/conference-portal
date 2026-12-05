@@ -26,6 +26,7 @@ from django.views.i18n import set_language as django_set_language
 
 from events.models import Event
 from events.session import set_selected_event_slug
+from talks.views_ical import signed_saved_feed_url
 from users.adapters_social import DISCORD_PROVIDER
 from users.pending_access import remember_login_access
 from users.validators import validate_display_name
@@ -252,10 +253,22 @@ def profile_view(request: HttpRequest) -> HttpResponse:
         or _("Anonymous")
     )
     has_discord = SocialAccount.objects.filter(user=user, provider=DISCORD_PROVIDER).exists()
+    saved_feed_url = signed_saved_feed_url(request, user)
+    saved_webcal_url = (
+        saved_feed_url.replace("https://", "webcal://", 1).replace("http://", "webcal://", 1)
+        if saved_feed_url
+        else ""
+    )
     return render(
         request,
         "users/profile.html",
-        {"form": form, "qa_display_name": qa_display_name, "has_discord": has_discord},
+        {
+            "form": form,
+            "qa_display_name": qa_display_name,
+            "has_discord": has_discord,
+            "saved_feed_url": saved_feed_url,
+            "saved_webcal_url": saved_webcal_url,
+        },
     )
 
 

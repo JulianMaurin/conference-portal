@@ -22,7 +22,13 @@ from .views import (
     talk_redirect_view,
     upcoming_talks,
 )
-from .views_ical import saved_talks_ical_view, talk_ical_view
+from .views_ical import (
+    saved_talks_feed_revoke_view,
+    saved_talks_feed_rotate_view,
+    saved_talks_feed_view,
+    saved_talks_ical_view,
+    talk_ical_view,
+)
 from .views_qa import (
     QuestionCreateView,
     QuestionListView,
@@ -58,6 +64,13 @@ urlpatterns = [
     path("<int:talk_id>/save/", toggle_save_talk, name="toggle_save_talk"),
     path("saved/merge/", merge_saved_talks, name="merge_saved_talks"),
     path("saved/calendar.ics", saved_talks_ical_view, name="saved_talks_ical"),
+    path(
+        "saved/feed/<str:signed_token>.ics",
+        login_not_required(saved_talks_feed_view),
+        name="saved_talks_feed",
+    ),
+    path("saved/feed/rotate/", saved_talks_feed_rotate_view, name="saved_talks_feed_rotate"),
+    path("saved/feed/revoke/", saved_talks_feed_revoke_view, name="saved_talks_feed_revoke"),
     path("<str:talk_id>/", login_not_required(talk_redirect_view), name="talk_redirect"),
     # Q&A URLs
     path("<int:talk_id>/questions/", QuestionListView.as_view(), name="talk_questions"),

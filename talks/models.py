@@ -1339,6 +1339,7 @@ from talks.models_rating import (  # noqa: E402
     COMMENT_MAX_LENGTH,
     MAX_RATING_SCORE,
     MIN_RATING_SCORE,
+    AttendeeCalendarToken,
     Rating,
     SavedTalk,
 )
@@ -1360,6 +1361,7 @@ __all__ = [
     "MAX_TRACK_NAME_LENGTH",
     "MIN_RATING_SCORE",
     "TIMING_MARGIN",
+    "AttendeeCalendarToken",
     "PendingPretalxChange",
     "Rating",
     "RatingStats",

@@ -339,6 +339,7 @@ viewports
 vimeocdn
 virtualenv
 volunteerprofile
+webcal
 webp
 wolfi
 worktree

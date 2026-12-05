@@ -6,6 +6,7 @@ other. Uses the string reference ``"talks.Talk"`` for the foreign key so there i
 with ``talks.models``.
 """
 
+import secrets
 from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
@@ -130,3 +131,47 @@ class SavedTalk(models.Model):
         row of a talk list, which is why a ``set`` (not a queryset) is returned.
         """
         return set(cls.objects.filter(user=user).values_list("talk_id", flat=True))
+
+
+def _new_attendee_calendar_token() -> str:
+    """Generate a high-entropy URL-safe secret for an attendee's subscribed calendar feed."""
+    return secrets.token_urlsafe(32)
+
+
+class AttendeeCalendarToken(models.Model):
+    """
+    Revocable per-user token backing the signed saved-talks iCalendar subscription feed.
+
+    Calendar clients poll ``webcal://`` / ``https://`` feeds without session cookies, so the URL
+    carries a Django-signed payload containing ``user_id`` and this token. Rotating or deleting the
+    row invalidates any previously issued subscription link immediately.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="saved_calendar_token",
+    )
+    token = models.CharField(
+        max_length=64,
+        unique=True,
+        default=_new_attendee_calendar_token,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    rotated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Metadata for AttendeeCalendarToken."""
+
+        verbose_name = _("Attendee calendar token")
+        verbose_name_plural = _("Attendee calendar tokens")
+
+    def __str__(self) -> str:
+        """Return the owning user."""
+        return f"Saved-talks calendar token for {self.user}"
+
+    def rotate(self) -> str:
+        """Replace the token in place, revoking any previously signed subscription link."""
+        self.token = _new_attendee_calendar_token()
+        self.save(update_fields=["token", "rotated_at"])
+        return self.token
