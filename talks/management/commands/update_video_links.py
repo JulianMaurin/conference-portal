@@ -1,18 +1,25 @@
 """
 Management command for updating the video links with rough cuts from Vimeo.
 
-Assumes the video name is in the format {pretalx_id}{SEPARATOR}{title}.
+Assumes the video name is in the format {pretalx_id}{SEPARATOR}{title}. Only talks of one event are
+matched (``--event-slug``, default ``DEFAULT_EVENT``), and a link that is already set is kept unless
+``--overwrite`` is passed, since it may have been set by hand.
 """
 
 from itertools import chain
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 
+from talks.management.commands._event_scope import resolve_event
 from talks.models import Talk
+
+
+if TYPE_CHECKING:
+    from events.models import Event
 
 
 SEPARATOR = "-"
@@ -40,6 +47,18 @@ class Command(BaseCommand):
             type=str,
             default=settings.VIMEO_PROJECT_IDS,
             help="Vimeo project IDS (comma-separated)",
+        )
+        parser.add_argument(
+            "--event-slug",
+            type=str,
+            default=getattr(settings, "DEFAULT_EVENT", ""),
+            help="Only update talks of this event (default: DEFAULT_EVENT). Pass an empty "
+            "string to match talks of every event.",
+        )
+        parser.add_argument(
+            "--overwrite",
+            action="store_true",
+            help="Replace video links that are already set, instead of keeping them",
         )
         parser.add_argument(
             "--dry-run",
@@ -84,24 +103,43 @@ class Command(BaseCommand):
             ),
         )
 
-    def update_video_links(self, vimeo_data: dict[str, str]) -> None:
-        """Update video links in the database."""
+    def update_video_links(
+        self,
+        vimeo_data: dict[str, str],
+        event: Event | None = None,
+        *,
+        overwrite: bool = False,
+    ) -> None:
+        """
+        Point each talk of *event* named in *vimeo_data* at its Vimeo recording.
+
+        A talk that already has a different link keeps it unless *overwrite* is set. That link may
+        have been set by hand, for example to a better cut, and a re-run must not undo it.
+        """
         for name, video_link in vimeo_data.items():
             pretalx_id = name.split(SEPARATOR)[0].strip()
             if not pretalx_id:
                 continue
-            talk = self._find_talk(pretalx_id)
-            if talk:
-                talk.video_link = video_link
-                talk.video_start_time = 0
-                self.stdout.write(self.style.NOTICE(f"Updating talk: {talk.title}"))
-                talk.save()
-            else:
+            talk = self._find_talk(pretalx_id, event)
+            if talk is None:
                 self.stdout.write(
                     self.style.WARNING(f"Talk not found for pretalx ID: {pretalx_id}"),
                 )
+            elif talk.video_link == video_link:
+                continue
+            elif talk.video_link and not overwrite:
+                self.stdout.write(
+                    self.style.NOTICE(
+                        f"Keeping existing link on talk: {talk.title} (--overwrite replaces it)",
+                    ),
+                )
+            else:
+                talk.video_link = video_link
+                talk.video_start_time = 0
+                self.stdout.write(self.style.NOTICE(f"Updating talk: {talk.title}"))
+                talk.save(update_fields=["video_link", "video_start_time", "updated_at"])
 
-    def _find_talk(self, pretalx_id: str) -> Talk | None:
+    def _find_talk(self, pretalx_id: str, event: Event | None = None) -> Talk | None:
         """
         Return the unique talk whose Pretalx code equals *pretalx_id*, or None.
 
@@ -109,13 +147,13 @@ class Command(BaseCommand):
         ``Talk.pretalx_code``. A bare substring match would let a short code (e.g. "ABC") clobber
         the recording link of a talk whose code merely starts with it ("ABCDEF"), or any talk whose
         URL happens to contain the string. On an ambiguous match we skip rather than silently
-        overwrite an arbitrary ``.first()``.
+        overwrite an arbitrary ``.first()``. With an *event*, only its talks are candidates, since
+        the same code can exist in another event's Pretalx.
         """
-        candidates = [
-            talk
-            for talk in Talk.objects.filter(pretalx_link__contains=pretalx_id)
-            if talk.pretalx_code == pretalx_id
-        ]
+        talks = Talk.objects.filter(pretalx_link__contains=pretalx_id)
+        if event is not None:
+            talks = talks.filter(event=event)
+        candidates = [talk for talk in talks if talk.pretalx_code == pretalx_id]
         if len(candidates) > 1:
             self.stdout.write(
                 self.style.WARNING(
@@ -138,6 +176,9 @@ class Command(BaseCommand):
         vimeo_access_token = options["vimeo_access_token"]
         vimeo_project_ids = options["vimeo_project_ids"]
         dry_run = options.get("dry_run", False)
+        event = resolve_event(options.get("event_slug", ""))
+        scope = f"event '{event.slug}'" if event else "all events"
+        self.stdout.write(f"Matching talks of {scope}")
 
         try:
             if dry_run:
@@ -151,7 +192,11 @@ class Command(BaseCommand):
                 return
 
             with transaction.atomic():
-                self.update_video_links(vimeo_data)
+                self.update_video_links(
+                    vimeo_data,
+                    event,
+                    overwrite=options.get("overwrite", False),
+                )
             self.stdout.write(self.style.SUCCESS("Successfully updated video links"))
 
         except Exception as e:

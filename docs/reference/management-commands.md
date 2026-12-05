@@ -240,17 +240,18 @@ Pretalx code.
 ### Purpose
 
 - List all videos in one or more Vimeo project folders (paginated, 100 per page).
-- Match each video to a talk. The match assumes the video name starts with the Pretalx code,
-    followed by a `-` separator and the title (`{pretalx_code}-{title}`).
+- Match each video to a talk of one event. The match assumes the video name starts with the Pretalx
+    code, followed by a `-` separator and the title (`{pretalx_code}-{title}`).
 - Set the matched talk's `video_link` to the Vimeo player embed URL and reset `video_start_time` to
-    `0`.
+    `0`. A talk that already has a different link keeps it unless `--overwrite` is passed.
 
 ### Usage
 
 ```bash
 uv run python manage.py update_video_links \
   --vimeo-access-token TOKEN \
-  --vimeo-project-ids 123,456
+  --vimeo-project-ids 123,456 \
+  --event-slug pyconde-pydata-2026
 ```
 
 The Vimeo folders are listed first, then the talk updates run inside a single transaction, so the
@@ -261,15 +262,26 @@ paginated API walk does not hold a transaction open while it runs.
     The Pretalx code is parsed from the part of the video name before the first `-`. A candidate talk is
     only updated when its `pretalx_code` matches that prefix exactly, so a short code does not clobber a
     talk whose code merely starts with the same characters. When more than one talk matches a code, the
-    command skips it with a warning rather than overwriting an arbitrary one.
+    command skips it with a warning rather than overwriting an arbitrary one. Only talks of the
+    `--event-slug` event are candidates, so a code that also exists in another year's Pretalx does not
+    count as a second match.
+
+!!! note "Links already on a talk are kept"
+
+    A link may have been set by hand, for example to a better cut or a YouTube upload, so a talk that
+    already has a different `video_link` is left alone and reported as kept. Pass `--overwrite` to
+    replace those links with the Vimeo ones. A talk that already points at the same video is not written
+    again.
 
 ### Flags
 
-| Flag                   | Default                      | What it does                                      |
-| ---------------------- | ---------------------------- | ------------------------------------------------- |
-| `--vimeo-access-token` | `VIMEO_ACCESS_TOKEN` setting | Vimeo access token.                               |
-| `--vimeo-project-ids`  | `VIMEO_PROJECT_IDS` setting  | Comma-separated list of Vimeo project IDs.        |
-| `--dry-run`            | off                          | Fetch and count videos without updating any talk. |
+| Flag                   | Default                      | What it does                                              |
+| ---------------------- | ---------------------------- | --------------------------------------------------------- |
+| `--vimeo-access-token` | `VIMEO_ACCESS_TOKEN` setting | Vimeo access token.                                       |
+| `--vimeo-project-ids`  | `VIMEO_PROJECT_IDS` setting  | Comma-separated list of Vimeo project IDs.                |
+| `--event-slug`         | `DEFAULT_EVENT` setting      | Only match talks of this event. `''` matches every event. |
+| `--overwrite`          | off                          | Replace video links that are already set.                 |
+| `--dry-run`            | off                          | Fetch and count videos without updating any talk.         |
 
 ### Required configuration
 
@@ -289,6 +301,12 @@ Yes. `--dry-run` fetches the videos and reports how many it found, but does not 
     uv run python manage.py update_video_links \
       --vimeo-access-token "$VIMEO_ACCESS_TOKEN" \
       --vimeo-project-ids 123,456
+    ```
+
+=== "Replace links set earlier"
+
+    ```bash
+    uv run python manage.py update_video_links --event-slug pyconde-pydata-2026 --overwrite
     ```
 
 === "Preview the fetch"

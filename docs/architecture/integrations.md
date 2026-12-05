@@ -78,8 +78,10 @@ token, paginates through each configured project folder, and reads each video's 
 `player_embed_url`. The command expects the video name to start with the Pretalx code, in the form
 `{pretalx_id}-{title}`, and matches it to the talk whose `pretalx_code` equals that prefix. The
 match is exact, not a substring, and an ambiguous match is skipped rather than risk overwriting the
-wrong talk's link. Configuration: `VIMEO_ACCESS_TOKEN` and a comma-separated `VIMEO_PROJECT_IDS`.
-Pass `--dry-run` to preview without writing.
+wrong talk's link. Only talks of one event are matched (`--event-slug`, default `DEFAULT_EVENT`),
+and a link already on a talk is kept unless `--overwrite` is passed. Configuration:
+`VIMEO_ACCESS_TOKEN` and a comma-separated `VIMEO_PROJECT_IDS`. Pass `--dry-run` to preview without
+writing.
 
 **YouTube** videos are embedded directly. When a YouTube link is saved on a talk, the model appends
 `enablejsapi=1` to the URL (idempotently) so the embedded player can be controlled from JavaScript.

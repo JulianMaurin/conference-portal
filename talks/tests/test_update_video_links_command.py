@@ -9,8 +9,10 @@ from unittest.mock import MagicMock, patch
 import httpx2
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from model_bakery import baker
 
+from events.models import Event
 from talks.management.commands.update_video_links import Command
 from talks.models import Talk
 
@@ -190,6 +192,56 @@ class TestUpdateVideoLinks:
         assert t1.video_link == "https://vimeo.com/1"
         assert t2.video_link == "https://vimeo.com/2"
 
+    def test_keeps_a_link_set_by_hand(self, command: Command) -> None:
+        """A talk that already has another link keeps it, since it may have been set by hand."""
+        talk = baker.make(
+            Talk,
+            pretalx_link="https://pretalx.com/t/ABC123/",
+            video_link="https://vimeo.com/999",
+            video_start_time=42,
+        )
+        command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"})
+        talk.refresh_from_db()
+        assert (talk.video_link, talk.video_start_time) == ("https://vimeo.com/999", 42)
+        assert "Keeping existing link" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    def test_overwrite_replaces_a_link_set_by_hand(self, command: Command) -> None:
+        """With overwrite, the Vimeo link replaces whatever was there."""
+        talk = baker.make(
+            Talk,
+            pretalx_link="https://pretalx.com/t/ABC123/",
+            video_link="https://vimeo.com/999",
+        )
+        command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"}, overwrite=True)
+        talk.refresh_from_db()
+        assert talk.video_link == "https://vimeo.com/1"
+
+    def test_same_link_is_not_written_again(self, command: Command) -> None:
+        """A talk that already points at the video is left alone, offset included."""
+        talk = baker.make(
+            Talk,
+            pretalx_link="https://pretalx.com/t/ABC123/",
+            video_link="https://vimeo.com/1",
+            video_start_time=5,
+        )
+        command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"})
+        talk.refresh_from_db()
+        assert talk.video_start_time == 5
+        assert "Updating talk" not in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    def test_scoped_to_one_event(self, command: Command) -> None:
+        """The same Pretalx code in another event is neither updated nor counted as ambiguous."""
+        wanted = baker.make(Event, slug="wanted")
+        mine = baker.make(
+            Talk, event=wanted, pretalx_link="https://pretalx.com/t/ABC123/", video_link=""
+        )
+        theirs = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABC123/", video_link="")
+        command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"}, wanted)
+        mine.refresh_from_db()
+        theirs.refresh_from_db()
+        assert mine.video_link == "https://vimeo.com/1"
+        assert theirs.video_link == ""
+
 
 # ---------------------------------------------------------------------------
 # handle (integration)  # noqa: ERA001
@@ -252,3 +304,61 @@ class TestHandleCommand:
                 "--vimeo-access-token=tok",
                 "--vimeo-project-ids=proj1",
             )
+
+    @patch.object(Command, "fetch_vimeo_data")
+    def test_defaults_to_the_configured_event(
+        self,
+        mock_fetch: MagicMock,
+        settings: Any,
+    ) -> None:
+        """Without --event-slug, only talks of DEFAULT_EVENT are matched."""
+        settings.DEFAULT_EVENT = "configured"
+        event = baker.make(Event, slug="configured")
+        mine = baker.make(Talk, event=event, pretalx_link="https://pretalx.com/t/ABC/")
+        other = baker.make(Talk, pretalx_link="https://pretalx.com/t/DEF/", video_link="")
+        mock_fetch.return_value = {
+            "ABC-Talk": "https://vimeo.com/1",
+            "DEF-x": "https://vimeo.com/2",
+        }
+
+        call_command(
+            "update_video_links",
+            "--vimeo-access-token=tok",
+            "--vimeo-project-ids=proj1",
+            stdout=StringIO(),
+        )
+        mine.refresh_from_db()
+        other.refresh_from_db()
+        assert mine.video_link == "https://vimeo.com/1"
+        assert other.video_link == ""
+
+    @patch.object(Command, "fetch_vimeo_data")
+    def test_overwrite_flag(self, mock_fetch: MagicMock) -> None:
+        """--overwrite replaces a link that is already set."""
+        talk = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABC/", video_link="manual")
+        mock_fetch.return_value = {"ABC-Talk": "https://vimeo.com/1"}
+
+        call_command(
+            "update_video_links",
+            "--vimeo-access-token=tok",
+            "--vimeo-project-ids=proj1",
+            "--event-slug=",
+            "--overwrite",
+            stdout=StringIO(),
+        )
+        talk.refresh_from_db()
+        assert talk.video_link == "https://vimeo.com/1"
+
+    def test_unknown_event_aborts(self) -> None:
+        """A slug that matches no event stops the run before anything is fetched."""
+        with (
+            patch.object(Command, "fetch_vimeo_data") as mock_fetch,
+            pytest.raises(CommandError, match="typo"),
+        ):
+            call_command(
+                "update_video_links",
+                "--vimeo-access-token=tok",
+                "--vimeo-project-ids=proj1",
+                "--event-slug=typo",
+            )
+        mock_fetch.assert_not_called()

@@ -14,15 +14,19 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
-from events.models import Event
+from talks.management.commands._event_scope import resolve_event
 from talks.models import Talk
 from utils.url import YOUTUBE_ID_PATTERN, youtube_video_id
+
+
+if TYPE_CHECKING:
+    from events.models import Event
 
 
 # cspell:ignore KFPNUA
@@ -104,24 +108,8 @@ class Command(BaseCommand):
         return {str(code).strip(): str(video_id).strip() for code, video_id in raw.items()}
 
     def resolve_event(self, event_slug: str) -> Event | None:
-        """
-        Return the event to scope the update to, or None for an unscoped update.
-
-        A slug that does not resolve is an operator error (a typo, or an event that was never
-        imported): abort rather than silently widening the update to every event's talks.
-        """
-        event_slug = (event_slug or "").strip()
-        if not event_slug:
-            return None
-
-        event = Event.objects.filter(slug=event_slug).first()
-        if event is None:
-            msg = (
-                f"Event '{event_slug}' not found. Pass an existing --event-slug, or an empty "
-                "one (--event-slug '') to update talks of every event."
-            )
-            raise CommandError(msg)
-        return event
+        """Return the event to scope the update to, or None for an unscoped update."""
+        return resolve_event(event_slug)
 
     def talks_by_code(self, event: Event | None) -> dict[str, list[Talk]]:
         """
