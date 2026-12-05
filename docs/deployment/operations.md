@@ -126,10 +126,11 @@ or if you ever change the mounted volume ownership, re-run the permissions scrip
 container can write media and logs again:
 
 ```bash
-sudo APP_DOMAIN=<target> ./docker/ensure_permissions.sh
+sudo APP_DOMAIN=<target> DEPLOY_USER=<deploy-user> ./docker/ensure_permissions.sh
 ```
 
-This re-owns the media and log directories to 65532 and resets the static directory to nginx
-read-only. See the [UID migration warning](index.md#manual-build-and-run) and the
+This re-owns the media and log directories to 65532 and gives the static directory back to the
+deploy account, readable by nginx, which is what `deploy-event` expects. See the
+[UID migration warning](index.md#manual-build-and-run) and the
 [`ensure_permissions.sh` section](index.md#ensure_permissionssh) on the deployment overview for the
 full explanation of which directory gets which owner and mode.

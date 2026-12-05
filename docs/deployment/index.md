@@ -88,7 +88,7 @@ sudo mkdir -p ${MEDIA_DIR} ${STATIC_DIR} ${LOGS_DIR}
 mv docker/staticfiles/* ${STATIC_DIR}/
 
 # Set permissions for Nginx (www-data) and Django (UID 65532)
-sudo APP_DOMAIN=talks.example.com ./docker/ensure_permissions.sh
+sudo APP_DOMAIN=talks.example.com DEPLOY_USER=<deploy-user> ./docker/ensure_permissions.sh
 
 # Start PostgreSQL and Django
 cd docker
@@ -101,9 +101,9 @@ docker compose up -d
     convention). On a server that was set up before this change, the mounted media and log volumes are
     still owned by 10000, so the new container cannot write to them. Re-run `ensure_permissions.sh` (its
     defaults are now 65532) **before or with** the deploy to re-own them:
-    `sudo APP_DOMAIN=<target> ./docker/ensure_permissions.sh`. The UID is set in `docker/Dockerfile` and
-    mirrored in `ensure_permissions.sh`; there is no security difference between 10000 and 65532, so
-    re-owning to 65532 is simplest.
+    `sudo APP_DOMAIN=<target> DEPLOY_USER=<deploy-user> ./docker/ensure_permissions.sh`. The UID is set
+    in `docker/Dockerfile` and mirrored in `ensure_permissions.sh`; there is no security difference
+    between 10000 and 65532, so re-owning to 65532 is simplest.
 
 ## ensure_permissions.sh
 
@@ -111,16 +111,22 @@ The app container and nginx need different access to the same host directories.
 [`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)
 (run as root on the host) sets that up in one shot:
 
-| Directory    | Default path                            | Owner                       | Access                                                 |
-| ------------ | --------------------------------------- | --------------------------- | ------------------------------------------------------ |
-| Static files | `/var/cache/${APP_DOMAIN}/staticfiles/` | nginx                       | nginx read-only (Django never touches them at runtime) |
-| Media        | `/var/opt/${APP_DOMAIN}/media/`         | Django (65532), nginx group | Django read/write, nginx read                          |
-| Logs         | `/var/log/${APP_DOMAIN}/`               | Django (65532)              | Django read/write only                                 |
+| Directory    | Default path                            | Owner                       | Access                                              |
+| ------------ | --------------------------------------- | --------------------------- | --------------------------------------------------- |
+| Static files | `/var/cache/${APP_DOMAIN}/staticfiles/` | deploy account, nginx group | deploy account read/write, nginx read (`755`/`644`) |
+| Media        | `/var/opt/${APP_DOMAIN}/media/`         | Django (65532), nginx group | Django read/write, nginx read                       |
+| Logs         | `/var/log/${APP_DOMAIN}/`               | Django (65532)              | Django read/write only                              |
 
 Everything is overridable via environment variables: `APP_DOMAIN`, `MEDIA_DIR`, `LOGS_DIR`,
-`STATIC_DIR`, `NGINX_UID`/`NGINX_GID` (auto-detected from the `nginx` or `www-data` user, falling
-back to 33), and `DJANGO_UID`/`DJANGO_GID` (default 65532). When `DEFAULT_EVENT` is set, the script
-also pre-creates the event's `talk_images/` subdirectory under media.
+`STATIC_DIR`, `NGINX_GID` (auto-detected from the `nginx` or `www-data` user, falling back to 33),
+`DJANGO_UID`/`DJANGO_GID` (default 65532), and `DEPLOY_USER` (default: the user who ran `sudo`).
+
+The static directory belongs to the deploy account because `deploy-event` writes the assets into it
+without sudo, with the same `755`/`644` modes (see
+[CI/CD](ci-cd.md#5-ownership-so-the-deploy-needs-no-sudo)). The app container never mounts it: the
+`staticfiles.json` manifest it needs is in the image. The script refuses to run when it cannot tell
+who the deploy account is, rather than guess `root`. When `DEFAULT_EVENT` is set, the script also
+pre-creates the event's `talk_images/` subdirectory under media.
 
 ## Environment files
 

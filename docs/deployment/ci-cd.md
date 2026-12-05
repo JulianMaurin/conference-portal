@@ -144,6 +144,9 @@ ssh <server> '
 ```
 
 The deploy account writes the assets; nginx (`www-data`) reads them via the group/other bits.
+`ensure_permissions.sh` sets the same owner and modes when run with `DEPLOY_USER=<deploy-user>`, so
+it is safe to run it again later. Do not hand the directory to `www-data`: the next deploy then
+fails, because `deploy-event` cannot write to it.
 
 ### 6. GitHub environment + secrets
 

@@ -15,28 +15,37 @@ MEDIA_DIR="${MEDIA_DIR:-/var/opt/${APP_DOMAIN}/media/}"
 LOGS_DIR="${LOGS_DIR:-/var/log/${APP_DOMAIN}/}"
 STATIC_DIR="${STATIC_DIR:-/var/cache/${APP_DOMAIN}/staticfiles/}"
 
-# Resolve default Nginx UID/GID from the nginx or www-data user
-_default_nginx_uid=33
+# Resolve the default Nginx GID from the nginx or www-data user
 _default_nginx_gid=33
 for _u in nginx www-data; do
     if id "$_u" >/dev/null 2>&1; then
-        _default_nginx_uid="$(id -u "$_u")"
         _default_nginx_gid="$(id -g "$_u")"
         break
     fi
 done
 
 # UIDs/GIDs (can be overridden via env)
-NGINX_UID="${NGINX_UID:-$_default_nginx_uid}"
 NGINX_GID="${NGINX_GID:-$_default_nginx_gid}"
 DJANGO_UID="${DJANGO_UID:-65532}"
 DJANGO_GID="${DJANGO_GID:-65532}"
 
-# Static files: Nginx needs read only
+# The account that runs deploy-event. It writes the static files without sudo, so it must own
+# them. Defaults to whoever called sudo, which is right when the deploy account runs this script.
+DEPLOY_USER="${DEPLOY_USER:-${SUDO_USER:-}}"
+if [[ -z "${DEPLOY_USER}" || "${DEPLOY_USER}" == "root" ]]; then
+    echo "Set DEPLOY_USER to the account that runs deploy-event (it owns the static files)" >&2
+    exit 1
+fi
+id "${DEPLOY_USER}" >/dev/null || { echo "No such user: ${DEPLOY_USER}" >&2; exit 1; }
+
+# Static files: the deploy account writes them, nginx reads them, and the app container never
+# mounts them (the manifest it needs is baked into the image). The owner and modes match what
+# deploy-event's rsync (--chmod=D755,F644) sets, so running this script does not break the next
+# deploy. Making nginx the owner, as this script used to, left the deploy account unable to write.
 mkdir -p "${STATIC_DIR}" &&
-    chown -R "${NGINX_UID}:${NGINX_GID}" "${STATIC_DIR}" &&
-    chmod -R 400 "${STATIC_DIR}" &&
-    find "${STATIC_DIR}" -type d -print0 | xargs -0 chmod 500
+    chown -R "${DEPLOY_USER}:${NGINX_GID}" "${STATIC_DIR}" &&
+    find "${STATIC_DIR}" -type d -print0 | xargs -0 chmod 755 &&
+    find "${STATIC_DIR}" -type f -print0 | xargs -0 -r chmod 644
 
 # Media: Django needs read and write. Nginx needs read only.
 # DEFAULT_EVENT is optional: pre-create its talk_images subdir only when set. Without this

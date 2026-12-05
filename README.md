@@ -254,7 +254,7 @@ sudo mkdir -p ${MEDIA_DIR} ${STATIC_DIR} ${LOGS_DIR}
 mv docker/staticfiles/* ${STATIC_DIR}/
 
 # Set permissions for Nginx (www-data) and Django (UID 65532)
-sudo APP_DOMAIN=talks.example.com ./docker/ensure_permissions.sh
+sudo APP_DOMAIN=talks.example.com DEPLOY_USER=<deploy-user> ./docker/ensure_permissions.sh
 
 # Start PostgreSQL and Django
 cd docker
@@ -265,9 +265,9 @@ docker compose up -d
 > nonroot convention). On a server that was set up before this change, the mounted media and log
 > volumes are still owned by 10000, so the new container cannot write to them. Re-run
 > `ensure_permissions.sh` (its defaults are now 65532) **before or with** the deploy to re-own them:
-> `sudo APP_DOMAIN=<target> ./docker/ensure_permissions.sh`. (The UID is set in `docker/Dockerfile`
-> and mirrored in `ensure_permissions.sh`; there is no security difference between 10000 and 65532,
-> so re-owning to 65532 is simplest.)
+> `sudo APP_DOMAIN=<target> DEPLOY_USER=<deploy-user> ./docker/ensure_permissions.sh`. (The UID is
+> set in `docker/Dockerfile` and mirrored in `ensure_permissions.sh`; there is no security
+> difference between 10000 and 65532, so re-owning to 65532 is simplest.)
 
 ### Nginx
 
