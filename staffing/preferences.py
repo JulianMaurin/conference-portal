@@ -264,6 +264,11 @@ def set_duty_level(profile: VolunteerProfile, duty: Duty, level: int | None) -> 
     wish = _wish_of(profile, duty)
     if wish.kind == Wish.Kind.ATTEND:
         wish.kind = ""
+    # Picking a level other than "Never" after giving the spot up means the old "declined" no
+    # longer holds, as in ``add_ask``. Left in place, it kept the volunteer out of every automatic
+    # allocation for this duty while the card showed the level they had just picked.
+    if wish.kind == Wish.Kind.DECLINED and level is not None and level != Level.NEVER:
+        wish.kind = ""
     wish.level = level
     _keep(wish)
     if level == Level.NEVER:
@@ -366,8 +371,9 @@ def add_ask(profile: VolunteerProfile, duty: Duty, role: StaffRole) -> list[Duty
     """
     Ask for *role* in *duty*, as the volunteer's last ask that day, and return what it replaced.
 
-    An ask means the volunteer would help here, so it lifts a "Never" on the duty and takes back
-    plans to sit in an audience at the same time, which it returns. Asking twice changes nothing.
+    An ask means the volunteer would help here, so it lifts a "Never" or a "declined" on the duty
+    and takes back plans to sit in an audience at the same time, which it returns. Asking twice
+    changes nothing.
     """
     if Ask.objects.filter(profile=profile, role=role, **duty.filter()).exists():  # type: ignore[misc]
         return []
@@ -381,8 +387,15 @@ def add_ask(profile: VolunteerProfile, duty: Duty, role: StaffRole) -> list[Duty
         wish.kind = ""
         _keep(wish)
     wish = _wish_of(profile, duty)
+    # Asking again after giving the spot up means the old "declined" no longer holds, as in
+    # ``services.take``. Left in place, it kept the volunteer out of every automatic allocation for
+    # this duty while their ask showed as waiting, and they never appeared as a lost ask either.
+    lifted = False
     if wish.level == Level.NEVER:
-        wish.level = None
+        wish.level, lifted = None, True
+    if wish.kind == Wish.Kind.DECLINED:
+        wish.kind, lifted = "", True
+    if lifted:
         _keep(wish)
     # Last of its day: the renumbering below closes the gap.
     Ask.objects.create(profile=profile, talk=duty.talk, shift=duty.shift, role=role, rank=999)

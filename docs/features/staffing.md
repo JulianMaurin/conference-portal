@@ -169,7 +169,8 @@ A volunteer who cannot make a duty gives the spot up with "I can't make it", wit
 reason. The slot is free right away: nobody has to wait for an administrator before another
 volunteer asks for it. The system notes "could not do this", so no later run puts that person back,
 and the superusers see who gave the spot up and why, on the grid and under "Needs your attention",
-while it stays open.
+while it stays open. The note ends when the person asks for the duty again, takes it, or gives it
+Favorite, Happy to, or If needed.
 
 Shortly before a talk or shift starts, waiting for an administrator does not work either. From 30
 minutes before the start until the end, an open slot offers "Take it" instead of "Ask for this". A

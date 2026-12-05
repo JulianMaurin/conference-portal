@@ -294,6 +294,39 @@ class TestAsks:
         assert not Ask.objects.exists()
         assert Wish.objects.get().level == Level.NEVER
 
+    def test_an_ask_lifts_declined(
+        self, profile: VolunteerProfile, talk: Talk, chair_role: StaffRole
+    ) -> None:
+        """Asking again after giving a spot up makes the volunteer a candidate again."""
+        preferences.set_wish(profile, Duty(talk), Wish.Kind.DECLINED)
+
+        preferences.add_ask(profile, Duty(talk), chair_role)
+
+        fit = preferences.declarations([profile], [Duty(talk)]).fit(profile.pk, Duty(talk))
+        assert fit.wants
+        assert fit.is_candidate
+        assert not Wish.objects.filter(kind=Wish.Kind.DECLINED).exists()
+
+    @pytest.mark.parametrize(
+        ("level", "kind"),
+        [
+            (Level.FAVORITE, ""),
+            (Level.HAPPY, ""),
+            (Level.IF_NEEDED, ""),
+            (Level.NEVER, Wish.Kind.DECLINED),
+            (None, Wish.Kind.DECLINED),
+        ],
+    )
+    def test_a_level_other_than_never_lifts_declined(
+        self, profile: VolunteerProfile, talk: Talk, level: int | None, kind: str
+    ) -> None:
+        """Saying they would help after giving a spot up ends the "declined"; "Never" does not."""
+        preferences.set_wish(profile, Duty(talk), Wish.Kind.DECLINED)
+
+        preferences.set_duty_level(profile, Duty(talk), level)
+
+        assert Wish.objects.get().kind == kind
+
 
 class TestFit:
     """What a declaration means for the automatic allocation."""
