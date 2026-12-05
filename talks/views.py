@@ -22,7 +22,13 @@ from django.views.decorators.http import require_safe
 from django.views.generic import DetailView, ListView
 
 from events.models import Event
-from events.session import ALL_EVENTS, event_param, events_visible_to, resolve_default_event
+from events.session import (
+    ALL_EVENTS,
+    event_param,
+    events_visible_to,
+    resolve_default_event,
+    selected_event_id,
+)
 from staffing.access import is_staffing_admin, is_volunteer_for
 from staffing.duties import Duty
 from staffing.services import staffing_for
@@ -342,15 +348,8 @@ class TalkListView(ListView[Talk]):
 
         Defaults to the current event from session/settings.
         """
-        choice = event_param(self.request)
-        if choice == ALL_EVENTS:
-            return queryset
-        if choice is not None:
-            return queryset.filter(event_id=choice)
-        default_event = resolve_default_event(self.request)
-        if default_event:
-            queryset = queryset.filter(event=default_event)
-        return queryset
+        event_id = selected_event_id(self.request)
+        return queryset if event_id is None else queryset.filter(event_id=event_id)
 
     def _apply_list_filters(self, queryset: TalkQuerySet) -> TalkQuerySet:
         """

@@ -51,6 +51,23 @@ def event_param(request: HttpRequest) -> int | Literal["all"] | None:
     return parse_id(raw)
 
 
+def selected_event_id(request: HttpRequest) -> int | None:
+    """
+    Return the id of the event a page is scoped to, or None when it shows every event.
+
+    ``?event=<id>`` picks that event and ``?event=all`` every event; anything else falls back to
+    ``resolve_default_event``. With no default event either, the page shows every event. Whether the
+    id names an event the user may see is still the view's question.
+    """
+    choice = event_param(request)
+    if isinstance(choice, int):
+        return choice
+    if choice == ALL_EVENTS:
+        return None
+    default_event = resolve_default_event(request)
+    return default_event.pk if default_event else None
+
+
 def get_selected_event_slug(request: HttpRequest) -> str:
     """Return the event slug currently saved in the session, or an empty string."""
     slug: str = getattr(request, "session", {}).get(SESSION_EVENT_SLUG_KEY, "")

@@ -18,7 +18,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_safe
 
-from events.session import ALL_EVENTS, event_param, events_visible_to, resolve_default_event
+from events.session import events_visible_to, selected_event_id
 
 from .models import Room, Talk
 from .utils import wants_htmx_fragment
@@ -49,17 +49,6 @@ def _minutes_between(earlier: datetime, later: datetime) -> int:
     """Return whole minutes between *earlier* and *later*, rounded up and floored at 1."""
     seconds = (later - earlier).total_seconds()
     return max(1, ceil(seconds / 60))
-
-
-def _resolve_event_id(request: HttpRequest) -> int | None:
-    """Return the selected event id from ``?event=`` or the default event, or None for all."""
-    choice = event_param(request)
-    if isinstance(choice, int):
-        return choice
-    if choice == ALL_EVENTS:
-        return None
-    default_event = resolve_default_event(request)
-    return default_event.pk if default_event else None
 
 
 def _build_room_signage(room: Room, talks: list[Talk], now: datetime) -> RoomSignage:
@@ -120,7 +109,7 @@ def kiosk_view(request: HttpRequest, room_id: int | None = None) -> HttpResponse
             raise Http404
         talks_qs = talks_qs.filter(room_id=room_id)
     else:
-        event_id = _resolve_event_id(request)
+        event_id = selected_event_id(request)
         if event_id is not None:
             talks_qs = talks_qs.filter(event_id=event_id)
 

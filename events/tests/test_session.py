@@ -11,6 +11,7 @@ from events.session import (
     SESSION_EVENT_SLUG_KEY,
     get_selected_event_slug,
     resolve_default_event,
+    selected_event_id,
     set_selected_event_slug,
 )
 
@@ -165,3 +166,33 @@ class TestResolveDefaultEvent:
         request.user = member
         with override_settings(DEFAULT_EVENT="current"):
             assert resolve_default_event(request) == current
+
+
+@pytest.mark.django_db
+class TestSelectedEventId:
+    """``selected_event_id`` is the one reading of ``?event=`` with the default event behind it."""
+
+    def test_an_explicit_id_wins(self, rf: RequestFactory) -> None:
+        """``?event=<id>`` is taken as it is, even with a default event in place."""
+        baker.make(Event, is_active=True, visibility=_PUBLIC)
+        request = rf.get("/", {"event": "42"})
+        request.session = {}  # type: ignore[assignment]
+        assert selected_event_id(request) == 42  # noqa: PLR2004
+
+    def test_all_means_no_scope(self, rf: RequestFactory) -> None:
+        """``?event=all`` shows every event, so there is no id."""
+        baker.make(Event, is_active=True, visibility=_PUBLIC)
+        request = rf.get("/", {"event": "all"})
+        request.session = {}  # type: ignore[assignment]
+        assert selected_event_id(request) is None
+
+    def test_no_choice_falls_back_to_the_default_event(self, rf: RequestFactory) -> None:
+        """A missing or malformed choice gives the default event."""
+        event = baker.make(Event, is_active=True, visibility=_PUBLIC)
+        request = rf.get("/", {"event": "abc"})
+        request.session = {}  # type: ignore[assignment]
+        assert selected_event_id(request) == event.pk
+
+    def test_no_default_event_means_no_scope(self, rf: RequestFactory) -> None:
+        """With no active event to fall back on, the page shows every event."""
+        assert selected_event_id(_make_request_with_session(rf)) is None

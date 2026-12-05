@@ -7,7 +7,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_safe
 
-from events.session import ALL_EVENTS, event_param, events_visible_to, resolve_default_event
+from events.session import events_visible_to, selected_event_id
 
 from .grid_utils import build_grid_slices, build_time_labels, grid_line_name
 from .models import Room, SavedTalk, Talk
@@ -162,17 +162,6 @@ def _apply_schedule_filters(
     ]
 
 
-def _resolve_selected_event_id(request: HttpRequest) -> int | None:
-    """Return the event id to filter the schedule by, or None for cross-event view."""
-    choice = event_param(request)
-    if isinstance(choice, int):
-        return choice
-    if choice == ALL_EVENTS:
-        return None
-    default_event = resolve_default_event(request)
-    return default_event.pk if default_event else None  # type: ignore[return-value]
-
-
 def _resolve_layout(request: HttpRequest) -> str:
     """
     Return the schedule layout the visitor asked for: ``"grid"`` or ``"agenda"``.
@@ -227,10 +216,10 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
     """
     user = request.user
 
-    selected_event_id = _resolve_selected_event_id(request)
+    event_id = selected_event_id(request)
     available_events = events_visible_to(user)
 
-    available_dates = _get_schedule_dates(user, event_id=selected_event_id)
+    available_dates = _get_schedule_dates(user, event_id=event_id)
     selected_date = _resolve_selected_date(request, available_dates)
 
     # Build grid data ---------------------------------------------------------
@@ -244,7 +233,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         talks, rooms, schedule_items, grid_template_rows, time_labels = _build_schedule_data(
             selected_date,
             user,
-            event_id=selected_event_id,
+            event_id=event_id,
         )
 
     # Saved talk IDs for bookmark icons and schedule conflict detection
@@ -302,7 +291,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
         "selected_track": filter_track,
         "selected_type": filter_type,
         "events": available_events,
-        "selected_event": str(selected_event_id) if selected_event_id else "",
+        "selected_event": str(event_id) if event_id else "",
         "schedule_layout": _resolve_layout(request),
     }
     return render(request, "talks/schedule.html", context)
