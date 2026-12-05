@@ -219,6 +219,23 @@ def test_extra_image_hosts_are_trimmed() -> None:
     assert _settings_in_fresh_process(env, expression) == ["a.example", "b.example"]
 
 
+def test_secret_key_fallbacks_default_to_none() -> None:
+    """Without DJANGO_SECRET_KEY_FALLBACKS, only the current key verifies signatures."""
+    assert _settings_in_fresh_process({}, "s.SECRET_KEY_FALLBACKS") == []
+
+
+def test_secret_key_fallbacks_hold_every_old_key() -> None:
+    """
+    Each comma-separated old key reaches SECRET_KEY_FALLBACKS.
+
+    This is what lets a production key be replaced without logging every user out: sessions signed
+    with the old key keep working while new ones use the new key.
+    """
+    env = {"DJANGO_SECRET_KEY_FALLBACKS": "old-key-one,old-key-two"}
+    expression = "s.SECRET_KEY_FALLBACKS"
+    assert _settings_in_fresh_process(env, expression) == ["old-key-one", "old-key-two"]
+
+
 def test_a_requested_pool_without_its_package_stops_with_a_clear_message() -> None:
     """DJANGO_DB_POOL=True on an install without psycopg_pool must say what is missing."""
     env = {

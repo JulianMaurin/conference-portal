@@ -43,3 +43,23 @@ def test_check_is_registered() -> None:
     """The check runs with every ``manage.py`` command that runs checks, ``migrate`` included."""
     with override_settings(DEBUG=False, SECRET_KEY="unsafe-secret-key"):
         assert "event_talks.E001" in {message.id for message in run_checks()}
+
+
+def test_weak_fallback_key_is_an_error_in_production() -> None:
+    """A fallback key still verifies signatures, so a weak one stops a production start too."""
+    with override_settings(
+        DEBUG=False, SECRET_KEY=STRONG_KEY, SECRET_KEY_FALLBACKS=[STRONG_KEY, "unsafe-secret-key"]
+    ):
+        assert [message.id for message in check_secret_key()] == ["event_talks.E002"]
+
+
+def test_strong_fallback_keys_pass_in_production() -> None:
+    """Rotating to a new key keeps the old strong one as a fallback without complaint."""
+    with override_settings(DEBUG=False, SECRET_KEY=STRONG_KEY, SECRET_KEY_FALLBACKS=[STRONG_KEY]):
+        assert check_secret_key() == []
+
+
+def test_weak_fallback_key_is_fine_with_debug() -> None:
+    """Development may keep any fallback key."""
+    with override_settings(DEBUG=True, SECRET_KEY_FALLBACKS=["unsafe-secret-key"]):
+        assert check_secret_key() == []

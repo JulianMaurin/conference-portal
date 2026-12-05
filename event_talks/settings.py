@@ -218,6 +218,11 @@ INSTALLED_APPS = LOCAL_APPS + THIRD_PARTY_APPS + DJANGO_APPS
 # https://docs.djangoproject.com/en/dev/ref/settings/#secret-key
 # The default below is an obvious dev-only placeholder; the real key is loaded from env in prod.
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="unsafe-secret-key")
+# https://docs.djangoproject.com/en/dev/ref/settings/#secret-key-fallbacks
+# Old keys that still verify signatures (sessions, login codes, password reset links) but never sign
+# anything new. Put the previous key here when rotating DJANGO_SECRET_KEY, so nobody is logged out,
+# and remove it once the old sessions have expired. Comma-separated, so a key must not hold a comma.
+SECRET_KEY_FALLBACKS = env.list("DJANGO_SECRET_KEY_FALLBACKS", default=[])
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 # https://docs.djangoproject.com/en/dev/ref/settings/#session-cookie-httponly

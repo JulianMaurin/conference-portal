@@ -21,6 +21,10 @@ _INSECURE_PREFIX = "django-insecure-"
 #: The same length and variety floor as Django's ``security.W009`` deploy check.
 _MIN_SECRET_KEY_LENGTH = 50
 _MIN_SECRET_KEY_UNIQUE_CHARACTERS = 5
+_NEW_KEY_HINT = (
+    "Set {name} to a long random value, for example the output of "
+    "'python -c \"import secrets; print(secrets.token_urlsafe(64))\"'."
+)
 
 
 def _is_weak_secret_key(key: str) -> bool:
@@ -41,18 +45,29 @@ def check_secret_key(app_configs: Any = None, **kwargs: Any) -> list[CheckMessag
 
     Django only warns about a weak key under ``check --deploy``, which nothing in the deploy runs. A
     production server left on the settings default or the ``docker/.env`` placeholder would sign
-    sessions and login codes with a key anyone can read in this repository.
+    sessions and login codes with a key anyone can read in this repository. Each key in
+    ``SECRET_KEY_FALLBACKS`` still verifies sessions, login codes and feed links, so a weak fallback
+    is refused the same way.
     """
     del app_configs, kwargs
-    if settings.DEBUG or not _is_weak_secret_key(settings.SECRET_KEY):
+    if settings.DEBUG:
         return []
-    return [
-        Error(
-            "DJANGO_SECRET_KEY is a placeholder, a development key, or too short.",
-            hint=(
-                "Set DJANGO_SECRET_KEY to a long random value, for example the output of "
-                "'python -c \"import secrets; print(secrets.token_urlsafe(64))\"'."
-            ),
-            id="event_talks.E001",
+    messages: list[CheckMessage] = []
+    if _is_weak_secret_key(settings.SECRET_KEY):
+        messages.append(
+            Error(
+                "DJANGO_SECRET_KEY is a placeholder, a development key, or too short.",
+                hint=_NEW_KEY_HINT.format(name="DJANGO_SECRET_KEY"),
+                id="event_talks.E001",
+            )
         )
-    ]
+    if any(_is_weak_secret_key(key) for key in settings.SECRET_KEY_FALLBACKS):
+        messages.append(
+            Error(
+                "DJANGO_SECRET_KEY_FALLBACKS holds a placeholder, a development key, or a key that "
+                "is too short.",
+                hint="Remove that key from DJANGO_SECRET_KEY_FALLBACKS: anyone can sign with it.",
+                id="event_talks.E002",
+            )
+        )
+    return messages

@@ -50,26 +50,34 @@ if READ_VARS_FILE:
     development key, or shorter than 50 characters. This also applies to a local Docker Compose run
     built from `docker/.env`: set a real key there first.
 
+    To replace a key without logging everyone out, put the new key in `DJANGO_SECRET_KEY` and the old
+    one in `DJANGO_SECRET_KEY_FALLBACKS`. Django still accepts sessions, login codes, and links signed
+    with the old key, but signs everything new with the new one. When the old sessions expire, remove
+    the old key. If `LOG_EMAIL_HASH_KEY` is empty, also set it to the old key, so the email hashes in
+    the logs stay the same. The check `event_talks.E002` applies the same rules to every fallback key,
+    because a weak fallback key still lets anyone sign a session.
+
 If a variable is unset, `settings.py` uses the value in the "Default" column of the tables below.
 The tables also note where the committed `django-vars.env` uses a different value for local
 development.
 
 ## Core Django
 
-| Variable                 | Default             | Purpose                                                                           |
-| ------------------------ | ------------------- | --------------------------------------------------------------------------------- |
-| `DJANGO_DEBUG`           | `False`             | Debug mode. `django-vars.env` sets `True` for local development.                  |
-| `DJANGO_SECRET_KEY`      | `unsafe-secret-key` | Cryptographic signing key. Must be replaced when `DJANGO_DEBUG` is off.           |
-| `DJANGO_ALLOWED_HOSTS`   | empty               | Comma-separated hosts Django will serve. Dev file sets `localhost,...`.           |
-| `SITE_ID`                | `1`                 | `django.contrib.sites` site id.                                                   |
-| `LANGUAGE_CODE`          | `en`                | Default/source language. One of `settings.LANGUAGES` (`en`, `pt-br`, `de`, `es`). |
-| `TIME_ZONE`              | `Europe/Berlin`     | Project time zone.                                                                |
-| `USE_I18N`               | `True`              | Enable Django translation machinery.                                              |
-| `USE_TZ`                 | `True`              | Store datetimes as timezone-aware UTC.                                            |
-| `LANGUAGE_COOKIE_SECURE` | `True`              | Mark the `django_language` cookie Secure. Set `False` for local dev (no HTTPS).   |
-| `DJANGO_ADMIN_URL`       | `admin/`            | Path prefix for the Django admin site.                                            |
-| `ADMIN_NAMES`            | `Admin`             | Comma-separated admin display names, paired positionally with `ADMIN_EMAILS`.     |
-| `ADMIN_EMAILS`           | `admin@example.com` | Comma-separated admin emails. Used as `ADMINS` / `MANAGERS`.                      |
+| Variable                      | Default             | Purpose                                                                                                   |
+| ----------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
+| `DJANGO_DEBUG`                | `False`             | Debug mode. `django-vars.env` sets `True` for local development.                                          |
+| `DJANGO_SECRET_KEY`           | `unsafe-secret-key` | Cryptographic signing key. Must be replaced when `DJANGO_DEBUG` is off.                                   |
+| `DJANGO_SECRET_KEY_FALLBACKS` | empty               | Comma-separated old keys. Django still accepts sessions and links they signed. Set when rotating the key. |
+| `DJANGO_ALLOWED_HOSTS`        | empty               | Comma-separated hosts Django will serve. Dev file sets `localhost,...`.                                   |
+| `SITE_ID`                     | `1`                 | `django.contrib.sites` site id.                                                                           |
+| `LANGUAGE_CODE`               | `en`                | Default/source language. One of `settings.LANGUAGES` (`en`, `pt-br`, `de`, `es`).                         |
+| `TIME_ZONE`                   | `Europe/Berlin`     | Project time zone.                                                                                        |
+| `USE_I18N`                    | `True`              | Enable Django translation machinery.                                                                      |
+| `USE_TZ`                      | `True`              | Store datetimes as timezone-aware UTC.                                                                    |
+| `LANGUAGE_COOKIE_SECURE`      | `True`              | Mark the `django_language` cookie Secure. Set `False` for local dev (no HTTPS).                           |
+| `DJANGO_ADMIN_URL`            | `admin/`            | Path prefix for the Django admin site.                                                                    |
+| `ADMIN_NAMES`                 | `Admin`             | Comma-separated admin display names, paired positionally with `ADMIN_EMAILS`.                             |
+| `ADMIN_EMAILS`                | `admin@example.com` | Comma-separated admin emails. Used as `ADMINS` / `MANAGERS`.                                              |
 
 Keep the two admin lists the same length: they are paired by position. An address with no matching
 name still becomes an admin, with an empty display name, and startup warns about the mismatch. A
