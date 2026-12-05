@@ -231,6 +231,7 @@ pycqa
 pydantic
 pydata
 pygments
+pymdown
 pymdownx
 pyplot
 pyproject

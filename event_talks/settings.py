@@ -188,7 +188,6 @@ THIRD_PARTY_APPS = [
     "allauth.socialaccount",
     "allauth.socialaccount.providers.discord",
     "django_htmx",
-    "markdownify.apps.MarkdownifyConfig",
     "health_check",
     "anymail",
 ]
@@ -897,40 +896,6 @@ structlog.configure(
 # 404 or a failed form, so it logs at INFO, below the root logger's WARNING, like a 2xx.
 DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = False
 DJANGO_STRUCTLOG_STATUS_4XX_LOG_LEVEL = logging.INFO
-
-# --------------------------------------------------------------------------------------------------
-# Markdownify
-# --------------------------------------------------------------------------------------------------
-MARKDOWNIFY = {
-    "default": {
-        "WHITELIST_TAGS": [
-            "a",
-            "abbr",
-            "acronym",
-            "b",
-            "blockquote",
-            "code",
-            "em",
-            "i",
-            "li",
-            "ol",
-            "p",
-            "pre",
-            "strong",
-            "ul",
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "h5",
-            "h6",
-        ],
-        "MARKDOWN_EXTENSIONS": [
-            "markdown.extensions.extra",
-            "markdown.extensions.fenced_code",
-        ],
-    },
-}
 
 # --------------------------------------------------------------------------------------------------
 # Pretalx

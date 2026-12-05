@@ -2,8 +2,8 @@
 {% load i18n %}
 {% load time_filters %}
 {% load svg_tags %}
-{% load markdownify %}
 {% load rating_tags %}
+{% load markdown_tags %}
 {% block content %}
   <div class="max-w-4xl mx-auto pb-2">
     <!-- Back button -->
@@ -190,7 +190,7 @@
           </details>
         {% endif %}
         <!-- Description -->
-        <div class="prose max-w-none mb-8">{{ talk.description|markdownify }}</div>
+        <div class="prose max-w-none mb-8">{{ talk.description|render_markdown }}</div>
         {# Rating section. Shown only to someone who may rate: logged in, with access to the #}
         {# event, and once the talk has started, since nobody can judge a talk before seeing it. #}
         {% if can_rate %}
