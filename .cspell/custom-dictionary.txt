@@ -291,6 +291,7 @@ smartsymbols
 socialaccount
 sociallogin
 sonarlint
+sqlday
 sqlite
 staffable
 staffrole

@@ -96,22 +96,33 @@ server {
 
     # CMS admin panels, package managers, VCS metadata, and other paths that only appear in
     # automated exploit scanners. Django admin is at /admin/, which none of these patterns match.
-    location ~* ^/(wp-admin|wp-login|wp-content|wp-includes|wordpress|xmlrpc\.php) {
+    # Each name must end at a "/", a "." or the end of the path, so an app path that only starts
+    # with one of these words (an event slug "sqlday", say) still reaches Django.
+    location ~* ^/(wp-admin|wp-login|wp-content|wp-includes|wordpress|xmlrpc)(/|\.|$) {
         return 444;
     }
-    location ~* ^/(phpmyadmin|pma|adminer|dbadmin|myadmin|mysql|sql) {
+    location ~* ^/(phpmyadmin|pma|adminer|dbadmin|myadmin|mysql|sql)(/|\.|$) {
         return 444;
     }
-    location ~* ^/(\.git|\.env|\.svn|\.hg|\.DS_Store|\.well-known/security\.txt) {
+    location ~* ^/(\.git|\.env|\.svn|\.hg|\.DS_Store)(/|\.|$) {
         return 444;
     }
-    location ~* ^/(vendor/|node_modules/|composer\.|package\.json|Gruntfile|Makefile|Rakefile) {
+    location ~* ^/(vendor|node_modules)/ {
         return 444;
     }
-    location ~* ^/(cgi-bin|scripts/|shell|console|setup\.php|install\.php|config\.php) {
+    location ~* ^/(composer|package|Gruntfile|Makefile|Rakefile)(\.(json|lock|js))?$ {
         return 444;
     }
-    location ~* ^/(telescope|_ignition|_profiler|__debug__|debug/default/view|elmah\.axd) {
+    location ~* ^/(cgi-bin|shell|console)(/|\.|$) {
+        return 444;
+    }
+    location ~* ^/(scripts/|setup\.php|install\.php|config\.php) {
+        return 444;
+    }
+    location ~* ^/(telescope|_ignition|_profiler|__debug__|elmah\.axd)(/|$) {
+        return 444;
+    }
+    location ~* ^/debug/default/view {
         return 444;
     }
 

@@ -114,7 +114,9 @@ auth middleware and a DB session lookup):
 - Probe file extensions the app never serves (`.php`, `.env`, `.git`, `.sql`, `.bak`, `.yml`, ...)
     return `444`.
 - Common exploit paths (WordPress, phpMyAdmin, VCS metadata, debug panels, `cgi-bin`, ...) return
-    `444`. Django admin lives at `/admin/`, which none of these patterns match.
+    `444`. Django admin lives at `/admin/`, which none of these patterns match. Each name must end
+    at a `/`, a `.`, or the end of the path. A path that only starts with one of the names, such as
+    an event slug `sqlday`, still reaches Django.
 
 The static and media locations use the `^~` prefix match so legitimate asset URLs win over the regex
 exploit-path patterns and are never tested against them.
