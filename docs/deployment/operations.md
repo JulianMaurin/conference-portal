@@ -90,7 +90,9 @@ long interval.
 
 Logging is structured (`structlog` + `django-structlog`). The console gets a colored, human-readable
 renderer; the files get JSON, one event per line. Files are written under `DJANGO_LOGS_DIR` (the
-mounted logs volume) and rotated daily by a `TimedRotatingFileHandler` at midnight:
+mounted logs volume) and rotated daily at midnight by `SharedTimedRotatingFileHandler`
+(`utils/log_rotation.py`), which coordinates rollovers across uvicorn worker processes with a lock
+file so concurrent workers never clobber rotated archives:
 
 | File         | Contents                                              | Kept           |
 | ------------ | ----------------------------------------------------- | -------------- |

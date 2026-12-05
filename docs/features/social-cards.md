@@ -36,18 +36,20 @@ resampling at the end.
 
 ## Templates and color schemes
 
-Card templates are PNG files stored per event under `media/social_card_templates/<event-slug>/`. The
-generator picks one at random per talk, so a set of talks gets visual variety.
+Organizers can upload background PNG templates directly in Django Admin via the `SocialCardTemplate`
+inline on an `Event`, optionally setting explicit 6-digit hex text colors (`title_color`,
+`speaker_color`, `code_color`) per template. When active `SocialCardTemplate` rows exist for an
+event, `TalkImageGenerator` chooses among them first.
 
-The template filename encodes a color scheme. A file named `social-card-<key>.png` maps to a palette
-that sets the title, speaker-name, and code text colors. The recognized keys are `blue`, `darkblue`,
-`green`, `darkgreen`, `orange`, `yellow`, and `grey`; an unrecognized name falls back to all-white
-text.
+If an event has no active `SocialCardTemplate` rows, the generator falls back to PNG files under
+`MEDIA_ROOT/social_card_templates/<event-slug>/`. The filename then encodes a color scheme:
+`social-card-<key>.png` maps to a built-in palette for `blue`, `darkblue`, `green`, `darkgreen`,
+`orange`, `yellow`, and `grey`; any other filename uses all-white text. Reference sample templates
+live in `assets/sample_media/social_card_templates/` so runtime `media/` stays untracked in Git.
 
-The shipped templates for the default event live in
-`media/social_card_templates/pyconde-pydata-2026/` and cover all seven color keys. An event with a
-template directory but no matching `social-card-*` name (for example a single `talk_template.png`)
-still renders, using the default white palette.
+Events can also upload a `default_talk_image` in Django Admin as a fallback for talks without a
+generated or custom card. Setting `Talk.image_locked` (set automatically when an admin uploads a
+custom image on a talk) prevents Pretalx syncs from overwriting that image.
 
 !!! warning "An event needs at least one template PNG"
 

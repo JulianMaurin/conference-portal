@@ -311,14 +311,14 @@ The app renders talk social cards with a font that you can change.
 
 ## Logging
 
-| Variable                    | Default          | Purpose                                                            |
-| --------------------------- | ---------------- | ------------------------------------------------------------------ |
-| `LOG_LEVEL`                 | `INFO`           | Level for the `event_talks`, `users`, and `talks` loggers.         |
-| `AUTH_LOG_LEVEL`            | `INFO`           | Level for the dedicated `auth` logger (writes to `auth.log`).      |
-| `DJANGO_DATABASE_LOG_LEVEL` | `ERROR`          | Level for `django.db.backends`.                                    |
-| `DJANGO_LOGS_DIR`           | `<project>/logs` | Directory for rotating JSON log files.                             |
-| `LOG_EMAIL_HASH`            | `True`           | Hash email addresses in logs instead of writing them in the clear. |
-| `LOG_EMAIL_HASH_KEY`        | empty            | Key for those hashes. Empty uses `DJANGO_SECRET_KEY`.              |
+| Variable                    | Default          | Purpose                                                                          |
+| --------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| `LOG_LEVEL`                 | `INFO`           | Level for the `event_talks`, `events`, `users`, `talks`, and `staffing` loggers. |
+| `AUTH_LOG_LEVEL`            | `INFO`           | Level for the dedicated `auth` logger (writes to `auth.log`).                    |
+| `DJANGO_DATABASE_LOG_LEVEL` | `ERROR`          | Level for `django.db.backends`.                                                  |
+| `DJANGO_LOGS_DIR`           | `<project>/logs` | Directory for rotating JSON log files.                                           |
+| `LOG_EMAIL_HASH`            | `True`           | Hash email addresses in logs instead of writing them in the clear.               |
+| `LOG_EMAIL_HASH_KEY`        | empty            | Key for those hashes. Empty uses `DJANGO_SECRET_KEY`.                            |
 
 !!! info "Email privacy in logs"
 

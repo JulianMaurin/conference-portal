@@ -338,10 +338,12 @@ The importer is split into small modules under
 | `speakers.py`       | Speaker get-or-create + bulk upsert (returns visual-change set)  |
 | `talks.py`          | `create_talk`, `update_talk` + change detection (`_diff_*`)      |
 | `images.py`         | Social-card generation, template-mtime helpers                   |
+| `lock.py`           | Advisory cache/DB lock preventing concurrent syncs for an event  |
 | `avatars.py`        | Avatar prefetch / disk cache                                     |
 | `pending.py`        | Detect-only: build diff, upsert `PendingPretalxChange` rows      |
 | `apply.py`          | Apply a pending row back onto a live `Talk`                      |
 | `digest.py`         | Build and send the summary email                                 |
+| `types.py`          | Shared verbosity levels and typed sync result structures         |
 | `vanished.py`       | Find local talks whose submission Pretalx no longer returns      |
 | `validation.py`     | Input validation helpers for fetched submission data             |
 

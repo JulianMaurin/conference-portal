@@ -16,17 +16,18 @@ The pages in this section go deeper:
 
 ## Django apps
 
-The project splits its code into four local apps plus the project configuration package. The split
+The project splits its code into five local apps plus the project configuration package. The split
 keeps each concern in one place so authentication code does not leak into talk rendering, and so the
 event-scoping rules live next to the models they protect.
 
-| App / package  | Owns                                                                                                                                                 |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `event_talks/` | Project configuration: settings, root URLconf, ASGI/WSGI entry points.                                                                               |
-| `events/`      | The `Event` model and the per-request event resolution helpers.                                                                                      |
-| `talks/`       | The core domain: talks, speakers, rooms, streamings, ratings, saved talks, Q&A, pending Pretalx changes. Also management commands and template tags. |
-| `users/`       | The custom email-based user, tickets, and authentication adapters.                                                                                   |
-| `utils/`       | Small shared helpers: email hashing/obfuscation and URL query-string editing.                                                                        |
+| App / package  | Owns                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event_talks/` | Project configuration: settings, root URLconf, ASGI/WSGI entry points, branding context processor.                                                             |
+| `events/`      | `Event`, `SocialCardTemplate`, `Announcement`, branding icon generator, dynamic `/site.webmanifest`, `/sw.js`, and per-request event resolution helpers.       |
+| `talks/`       | Talks, speakers, rooms, streamings, ratings, saved talks, calendar feeds, private notes, Q&A, kiosk signage, QR codes, Open Spaces, and Pretalx sync commands. |
+| `staffing/`    | Volunteer roles, stations, shifts, availability, swaps, check-in board, reminders, volunteer calendar feed, and OR-Tools CP-SAT allocation.                    |
+| `users/`       | The custom email-based user, tickets, event access grants, account merge, and authentication adapters.                                                         |
+| `utils/`       | Shared helpers: email hashing/obfuscation, URL query-string editing, iCalendar builder, rate limiter, log rotation, and Django 6 task backend.                 |
 
 !!! note "Settings come from the environment"
 
@@ -79,8 +80,9 @@ appear in clear text in logs, and `url` appends query parameters to URLs (used t
 
 A browser talks to nginx, which terminates TLS, serves static and media files directly, and proxies
 dynamic requests to uvicorn. uvicorn runs the Django ASGI application in several worker processes.
-Django reads and writes its data in SQLite (development) or PostgreSQL (production) and reaches out
-to a handful of external services for content and delivery.
+Django reads and writes its data in SQLite (development) or PostgreSQL 18 (production), shares
+rate-limit counters, branding cache, and OAuth tokens in Redis 8 (production), and reaches out to a
+handful of external services for content and delivery.
 
 ```mermaid
 flowchart TB
@@ -92,12 +94,13 @@ flowchart TB
 
     subgraph app["Application"]
         uvicorn["uvicorn (ASGI, N workers)"]
-        django["Django apps<br/>events / talks / users"]
+        django["Django apps<br/>events / talks / staffing / users"]
     end
 
     subgraph data["Data"]
         sqlite[("SQLite<br/>(dev)")]
         postgres[("PostgreSQL 18<br/>(prod)")]
+        redis[("Redis 8<br/>(shared cache)")]
     end
 
     subgraph external["External services"]
@@ -113,6 +116,7 @@ flowchart TB
     uvicorn <--> django
     django --> sqlite
     django --> postgres
+    django --> redis
     django --> pretalx
     django --> mail
     django --> video
@@ -188,16 +192,18 @@ before instead of failing the page.
 ### Access control
 
 Talks are filtered to the events a user may see. `TalkQuerySet.accessible_to(user)` returns every
-talk for a superuser, and otherwise only talks whose event is in `user.events`. Because every talk
-belongs to an event, there is no event-less escape hatch. `CustomUser.visible_events()` applies the
-same rule to the event list itself: superusers see all active events, regular users see only their
-linked active ones.
+talk for a superuser, and otherwise only non-hidden (`hide=False`) talks on active events where the
+user holds membership (`user.events`), staffs the event (`user.staff_events`), or the event is
+publicly listed (`schedule_only` or `public`). Anonymous visitors see only publicly listed active
+events. Because every talk belongs to an event, there is no event-less escape hatch.
+`CustomUser.visible_events()` and `events.session.events_visible_to(user)` apply the same rule to
+the event list itself.
 
 ## URL routing
 
 The root URLconf
 ([`event_talks/urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/urls.py))
-wires up four entry points plus the health check:
+wires up the main app entry points, PWA endpoints, and health checks:
 
 | Prefix               | Include / view            | Notes                                                                        |
 | -------------------- | ------------------------- | ---------------------------------------------------------------------------- |
@@ -205,11 +211,15 @@ wires up four entry points plus the health check:
 | `accounts/`          | `users.urls`              | Login, logout, profile, account deletion, connected accounts, Discord OAuth. |
 | `talks/`             | `talks.urls`              | Talks, schedule, ratings, saved talks, Q&A.                                  |
 | `staffing/`          | `staffing.urls`           | Staff roles per talk, volunteer availability, automatic allocation.          |
+| `site.webmanifest`   | `site_webmanifest`        | Dynamic per-event Web App Manifest (`application/manifest+json`).            |
+| `sw.js`              | `service_worker`          | Root-scoped offline schedule Service Worker.                                 |
 | \`\` (root)          | `home.html` template view | The dashboard landing page.                                                  |
-| `ht/`                | `HealthCheckView`         | Unauthenticated liveness probe (see below).                                  |
+| `ht/`                | `HealthCheckView`         | Unauthenticated liveness probe (cache, database, disk, memory).              |
+| `ht/storage/`        | `HealthCheckView`         | Staff-only health check adding storage write/read/delete (404 to non-staff). |
 
-A `LoginRequiredMiddleware` protects the whole site by default; public endpoints (home, the login
-flow, the health check) opt out with `login_not_required`.
+A `LoginRequiredMiddleware` protects the whole site by default; public endpoints (home, browsing
+talks, schedule, speakers, and room signage, `/site.webmanifest`, `/sw.js`, the language switcher,
+the login flow, and the `/ht/` liveness check) opt out with `login_not_required`.
 
 ### `accounts/` (users)
 

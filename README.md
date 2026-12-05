@@ -47,6 +47,7 @@ and schedules, hosts live streams and Q&A, and plans which volunteer staffs whic
 | Auth         | [django-allauth] (email codes + Discord OAuth)         |
 | Frontend     | [Tailwind CSS] v4, [HTMX]                              |
 | Database     | SQLite (dev), [PostgreSQL] 18 (prod)                   |
+| Cache        | LocMem (dev), Redis 8 (prod)                           |
 | Email        | [Mailpit] (dev), [Mailgun] (prod) via [django-anymail] |
 | Logging      | [structlog] + [django-structlog]                       |
 | Talks import | [Pretalx] REST API (small in-repo `httpx2` client)     |
@@ -60,15 +61,15 @@ and schedules, hosts live streams and Q&A, and plans which volunteer staffs whic
 ```
 conference-portal/
 ├── event_talks/            # Django project: settings, URLs, ASGI/WSGI
-├── events/                 # Event model and admin
-├── talks/                  # Talks, speakers, rooms, ratings, Q&A, streaming
+├── events/                 # Event branding, announcements, social-card templates, PWA manifest
+├── talks/                  # Talks, speakers, rooms, ratings, Q&A, notes, kiosk, QR, Open Spaces
 │   ├── management/commands/  # import_pretalx_talks, import_livestream_urls,
 │   │                         # update_video_links, update_youtube_links,
 │   │                         # generate_fake_talks
 │   ├── templatetags/         # highlight, ratings, schedule, SVG, time filters
 │   └── tests/
-├── staffing/               # Volunteer roles, stations, shifts, availability, allocation
-│   └── management/commands/  # allocate_staff
+├── staffing/               # Volunteer roles, stations, shifts, check-in, swaps, allocation
+│   └── management/commands/  # allocate_staff, send_staffing_reminders
 ├── users/                  # Custom user model, passwordless login, ticket details, Discord adapter
 │   └── management/commands/  # createuser
 ├── utils/                  # Email hashing, URL helpers

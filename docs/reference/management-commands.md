@@ -4,10 +4,11 @@ icon: lucide/terminal
 
 # Management commands
 
-This project ships six custom Django management commands. Five cover the content pipeline: pulling
+This project ships eight custom Django management commands. Five cover the content pipeline: pulling
 talks and speakers from Pretalx, attaching livestream URLs from a Google Sheet, backfilling
 recorded-video links from Vimeo or from a YouTube ID map, and seeding a development database with
-realistic fake data. The sixth plans the staffing of an event.
+realistic fake data. Two cover volunteer staffing (`allocate_staff` and `send_staffing_reminders`),
+and one (`createuser`) creates passwordless attendee accounts from the CLI.
 
 Run any command through `uv` in development:
 
@@ -22,19 +23,20 @@ python manage.py <command> [flags]
 ```
 
 Every command that imports from an external source (`import_pretalx_talks`,
-`import_livestream_urls`, `update_video_links`, `update_youtube_links`) supports `--dry-run`, which
-fetches and reports but never commits. Use it to preview a run before letting it touch live data.
-The exception is `generate_fake_talks`, which has no `--dry-run` flag because it only seeds a local
-development database.
+`import_livestream_urls`, `update_video_links`, `update_youtube_links`) and
+`send_staffing_reminders` support `--dry-run`, which computes and reports without writing or sending
+email. Use it to preview a run before letting it touch live data.
 
-| Command                                             | Source                     | Writes to                          |
-| --------------------------------------------------- | -------------------------- | ---------------------------------- |
-| [`import_pretalx_talks`](#import_pretalx_talks)     | Pretalx REST API           | Talks, Speakers, Rooms, Events     |
-| [`import_livestream_urls`](#import_livestream_urls) | Google Sheet (xlsx export) | Streamings                         |
-| [`update_video_links`](#update_video_links)         | Vimeo API                  | Talk video links                   |
-| [`update_youtube_links`](#update_youtube_links)     | Local JSON map             | Talk video links                   |
-| [`generate_fake_talks`](#generate_fake_talks)       | Faker (local generator)    | Talks, Speakers, Rooms, Streamings |
-| [`allocate_staff`](#allocate_staff)                 | Volunteer preferences      | Allocation runs, staff assignments |
+| Command                                               | Source                     | Writes to                           |
+| ----------------------------------------------------- | -------------------------- | ----------------------------------- |
+| [`import_pretalx_talks`](#import_pretalx_talks)       | Pretalx REST API           | Talks, Speakers, Rooms, Events      |
+| [`import_livestream_urls`](#import_livestream_urls)   | Google Sheet (xlsx export) | Streamings                          |
+| [`update_video_links`](#update_video_links)           | Vimeo API                  | Talk video links                    |
+| [`update_youtube_links`](#update_youtube_links)       | Local JSON map             | Talk video links                    |
+| [`generate_fake_talks`](#generate_fake_talks)         | Faker (local generator)    | Talks, Speakers, Rooms, Streamings  |
+| [`allocate_staff`](#allocate_staff)                   | Volunteer preferences      | Allocation runs, staff assignments  |
+| [`send_staffing_reminders`](#send_staffing_reminders) | Upcoming assignments       | Reminder emails, `reminder_sent_at` |
+| [`createuser`](#createuser)                           | CLI `--email`              | `CustomUser` (passwordless)         |
 
 !!! info "Where the env defaults come from"
 
@@ -496,12 +498,6 @@ the streamings it replaces on each run, is limited to the target event.
       --event-slug demo-2026 --event-name "Demo 2026"
     ```
 
-## See also
-
-- [Pretalx sync](pretalx-sync.md) for the full importer operator manual.
-- The command sources live under
-    [`talks/management/commands/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands).
-
 ## `allocate_staff`
 
 Plans the staffing of one event from what its volunteers declared. It does the same as the
@@ -510,6 +506,8 @@ Plans the staffing of one event from what its volunteers declared. It does the s
 ### Purpose
 
 - Compute a plan for the open staff slots of an event.
+- Optionally restrict the run to a single day (`--date`) or room (`--room`) while keeping other days
+    or rooms fixed.
 - Store the plan as a preview that a superuser can open and apply on the allocation page.
 - With `--apply`, assign the plan at once.
 
@@ -529,6 +527,8 @@ stay short.
 | `--event`  | required | Slug of the event to plan.                                                          |
 | `--mode`   | `full`   | `full` replaces unlocked automatic assignments. `fill_gaps` keeps every assignment. |
 | `--effort` | `normal` | `quick`, `normal`, or `thorough`: how long to search for a better plan.             |
+| `--date`   | none     | Limit the run to one day (`YYYY-MM-DD`); other days stay fixed.                     |
+| `--room`   | none     | Limit the run to one room name; other rooms stay fixed.                             |
 | `--apply`  | off      | Assign the plan at once. Without it, the plan is stored as a preview.               |
 
 ### Required configuration
@@ -547,8 +547,65 @@ The default is the dry run. Without `--apply`, the command assigns nothing.
     uv run python manage.py allocate_staff --event pyconde-2026
     ```
 
-=== "Fill the gaps and apply"
+=== "Plan one day and apply"
 
     ```bash
-    uv run python manage.py allocate_staff --event pyconde-2026 --mode fill_gaps --apply
+    uv run python manage.py allocate_staff \
+      --event pyconde-2026 --date 2026-04-15 --mode fill_gaps --apply
     ```
+
+## `send_staffing_reminders`
+
+Sends pre-duty reminder emails to assigned volunteers whose talk or shift starts soon. Intended for
+a host cron job (for example, every 5 minutes). Safe to run repeatedly: each assignment is stamped
+with `reminder_sent_at` when claimed so volunteers receive at most one reminder per duty.
+
+### Usage
+
+```bash
+uv run python manage.py send_staffing_reminders
+```
+
+### Flags
+
+| Flag        | Default | What it does                                                      |
+| ----------- | ------- | ----------------------------------------------------------------- |
+| `--event`   | all     | Limit reminders to one active event by slug.                      |
+| `--dry-run` | off     | Count due reminders without sending emails or setting timestamps. |
+
+### Example invocations
+
+=== "Preview due reminders"
+
+    ```bash
+    uv run python manage.py send_staffing_reminders --dry-run
+    ```
+
+=== "Send reminders for one event"
+
+    ```bash
+    uv run python manage.py send_staffing_reminders --event pyconde-pydata-2026
+    ```
+
+## `createuser`
+
+Creates a regular passwordless `CustomUser` account from the command line. Useful for scripting test
+accounts or bootstrapping an attendee without opening Django Admin.
+
+### Usage
+
+```bash
+uv run python manage.py createuser --email attendee@example.com
+```
+
+### Flags
+
+| Flag      | Default  | What it does                               |
+| --------- | -------- | ------------------------------------------ |
+| `--email` | required | Email address for the new regular account. |
+
+## See also
+
+- [Pretalx sync](pretalx-sync.md) for the full importer operator manual.
+- Command sources live under `talks/management/commands/`, `staffing/management/commands/`, and
+    `users/management/commands/`.

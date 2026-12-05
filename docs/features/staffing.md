@@ -418,6 +418,30 @@ not a proof that no other plan fills the spot.
 The preview states one of two results: the plan is proven to be the best one, or it is the best one
 found in the time given. A thorough search can improve the second result a little.
 
+## On-site tools and calendar sync
+
+Several tools support volunteers and organizers while the conference is running:
+
+- **Peer duty swaps (`SwapOffer`)**: an assigned volunteer can offer an upcoming talk or shift to
+    all event volunteers or a specific colleague (`/staffing/assignments/<id>/swap/`). Any eligible
+    volunteer can accept it in one click, transferring the assignment atomically.
+- **On-site check-in board (`/staffing/check-in/`)**: staffing administrators see every duty running
+    now or starting within the chosen lookahead window (30, 60, or 120 minutes), check volunteers in
+    with one HTMX click, and auto-refresh every 30 seconds while the tab is visible.
+- **Live room capacity controls (`/staffing/rooms/<room-id>/capacity/`)**: event volunteers can tap
+    Open, Filling up, or Full on a talk page to surface live room occupancy badges across the
+    schedule, talk list, talk detail, and kiosk displays. Stale flags expire automatically after 90
+    minutes.
+- **Subscribable volunteer calendar feed (`/staffing/calendar/<token>.ics`)**: volunteers can
+    generate, rotate, or revoke a signed iCalendar feed of their assigned duties from the staffing
+    grid.
+- **Pre-duty email reminders (`send_staffing_reminders`)**: a periodic management command emails
+    volunteers shortly before their assigned duty starts and records `reminder_sent_at` so each
+    assignment is reminded at most once.
+- **Scoped allocation runs**: organizers can restrict an allocation run to a single day or room via
+    the allocation UI or `allocate_staff --date YYYY-MM-DD --room "<name>"` while holding all other
+    days and rooms fixed.
+
 ## Running it from the shell
 
 The [`allocate_staff`](../reference/management-commands.md#allocate_staff) command does the same as
