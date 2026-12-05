@@ -11,6 +11,11 @@
       {% svg 'chevron-left' "h-4 w-4 mr-2" %}
       {% trans "Back to Talks" %}
     </a>
+    {# The rating and bookmark views redirect here without JavaScript and queue a message. #}
+    {# No other part of this page shows messages, so they waited for some later page. #}
+    {% for message in messages %}
+      <output class="block {% if message.level_tag == 'error' %}alert-error{% elif message.level_tag == 'warning' %}alert-warning{% elif message.level_tag == 'success' %}alert-success{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
+    {% endfor %}
     <article class="panel">
       {% if talk.get_image_url %}
         {# aspect-video, not aspect-w-16/aspect-h-9: those come from a Tailwind v3 plugin this #}

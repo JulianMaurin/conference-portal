@@ -1121,6 +1121,15 @@ class TestWhoMayRate:
         assert 'id="rating-widget"' not in later_page
         assert 'id="rating-widget"' in started_page
 
+    def test_message_without_javascript_shows_on_talk_page(
+        self, client: Client, user: CustomUser, event: Event
+    ) -> None:
+        """A plain form post redirects to the talk page, which shows the queued message."""
+        talk = _started_talk(event)
+        client.force_login(user)
+        response = client.post(reverse("rate_talk", args=[talk.pk]), {"score": "4"}, follow=True)
+        assert "Your rating has been submitted!" in response.content.decode()
+
 
 @pytest.mark.django_db
 class TestUnscheduledTalksAreNotUpcoming:
