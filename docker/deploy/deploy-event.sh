@@ -69,13 +69,29 @@ ENV_FILE="${COMPOSE_DIR}/.env"
 BACKUP_DIR="${COMPOSE_DIR}/db-backups"
 [[ -f "$ENV_FILE" ]] || die "env file not found: ${ENV_FILE}"
 
+read_env_var() {
+  local key="$1"
+  local val
+  val="$(sed -n "s/^${key}=//p" "$ENV_FILE" | head -n1 | tr -d '\r')"
+  # Read it the way Docker Compose does: a quoted value ends at its closing quote, and an unquoted
+  # one ends before a " #" comment, with trailing blanks dropped. Otherwise CONTAINER_PREFIX=x # note
+  # would name a container "x # note-django".
+  if [[ "$val" =~ ^\"([^\"]*)\" || "$val" =~ ^\'([^\']*)\' ]]; then
+    val="${BASH_REMATCH[1]}"
+  else
+    val="${val%%[[:space:]]#*}"
+    val="${val%"${val##*[![:space:]]}"}"
+  fi
+  printf '%s' "$val"
+}
+
 # Container name = CONTAINER_PREFIX-django (CONTAINER_PREFIX is the domain in each target's .env).
-prefix="$(sed -n 's/^CONTAINER_PREFIX=//p' "$ENV_FILE" | head -n1)"
+prefix="$(read_env_var CONTAINER_PREFIX)"
 [[ -n "$prefix" ]] || prefix="$target"
 container="${prefix}-django"
 
 # Remember the currently-deployed tag so we can roll back on a failed health check.
-prev_tag="$(sed -n 's/^IMAGE_TAG=//p' "$ENV_FILE" | head -n1 || true)"
+prev_tag="$(read_env_var IMAGE_TAG)"
 
 log "deploying ${target} -> ${tag} (previous: ${prev_tag:-none})"
 
@@ -88,7 +104,17 @@ docker pull "${STATIC_IMAGE}:${tag}"
 #     workflow that produced it, so this is what actually ties the running image to reviewed code.
 verify_attestation() {
   local image="$1"
-  gh attestation verify "oci://${image}" \
+  local repo="${image%:*}"
+  local digest
+  # Take the digest recorded for this image's own repository. An image pulled from more than one
+  # registry lists one digest per registry, and the first one may name a different repository.
+  # The match is literal and anchored at the start, so a mirror whose path merely contains this
+  # repository does not count. A locally built image has none, which the check below turns into a
+  # clear error.
+  digest="$(docker image inspect --format '{{join .RepoDigests "\n"}}' "${image}" \
+    | awk -v prefix="${repo}@" 'index($0, prefix) == 1 { print; exit }' || true)"
+  [[ -n "$digest" ]] || die "could not resolve a RepoDigest for ${image} in ${repo}"
+  gh attestation verify "oci://${digest}" \
     --repo "$ATTESTATION_REPO" \
     --signer-workflow "$ATTESTATION_WORKFLOW" \
     --bundle-from-oci
