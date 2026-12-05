@@ -38,13 +38,15 @@ could read the roster of any public event. Every staffing page requires a login.
 | Ask for an open spot                                   | yes       | no        |
 | Rank a duty, plan to watch a talk                      | yes       | yes       |
 | Give up one of their own spots                         | yes       | yes       |
-| Take an open spot shortly before it starts             | yes       | no        |
+| Take an open spot shortly before it starts             | yes       | yes       |
 | Put a person (themselves too) into a spot, or clear it | no        | yes       |
 | Lock an automatic assignment                           | no        | yes       |
 | Run the automatic allocation, apply it, discard it     | no        | yes       |
 | Edit roles, stations, shifts, and settings             | no        | yes       |
 
-A user who is staff for particular events sees only those events. A talk, role, or run of another
+A superuser is a volunteer too. They do not ask for a spot: they put themselves into it directly.
+Shortly before a duty starts, they can also take an open spot from "Open now", like anyone else. A
+user who is staff for particular events sees only those events. A talk, role, or run of another
 event answers with the same 404 as one that does not exist.
 
 ## Roles and slots
