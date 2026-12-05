@@ -457,6 +457,25 @@ class TestPreSocialLogin:
 
     @patch.object(SocialAccountAdapter, "_connect_to_existing_account")
     @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_connecting_discord_never_links_by_email(
+        self,
+        mock_fetch: MagicMock,
+        mock_connect: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """While a logged-in user connects Discord, a matching email elsewhere is not used."""
+        mock_fetch.return_value = {"111"}
+        sl = _make_sociallogin(email="match@test.com", process="connect")
+        request = rf.get("/")
+        request.user = user_model.objects.create_user(email="current@test.com")
+        adapter.pre_social_login(request, sl)
+        mock_connect.assert_not_called()
+
+    @patch.object(SocialAccountAdapter, "_connect_to_existing_account")
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
     def test_new_login_connects_to_existing_email_account(
         self,
         mock_fetch: MagicMock,

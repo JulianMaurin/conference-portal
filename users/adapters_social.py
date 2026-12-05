@@ -166,8 +166,11 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             self._add_default_event(cast("CustomUser", sociallogin.user))
             return
 
-        # Step 3: new social login, connect to an existing email account if possible
-        self._connect_to_existing_account(request, sociallogin)
+        # Step 3: new social login, connect to an existing email account if possible. Not when a
+        # logged-in user is connecting Discord: allauth attaches it to that user, and a match on
+        # the Discord email would attach it to a different account behind their back.
+        if sociallogin.state.get("process") != AuthProcess.CONNECT:
+            self._connect_to_existing_account(request, sociallogin)
 
     @override
     def save_user(
@@ -266,8 +269,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         A verified Discord email is required for this step because we need to trust that the Discord
         user actually owns that address before linking accounts.
 
-        Note: ``sociallogin.connect()`` completes the login and raises ``ImmediateHttpResponse``, so
-        no code after that call will execute when a match is found.
+        ``sociallogin.connect()`` saves the social account on *existing_user* and returns; allauth
+        then logs that user in. Only used for a sign-in, never while a logged-in user connects
+        Discord.
         """
         if not sociallogin.account.extra_data.get("verified", False):
             return  # Cannot trust unverified email for account linking
