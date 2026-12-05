@@ -12,6 +12,7 @@ from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
 from django.utils.translation import gettext_lazy as _
 
+from .emails import promote_primary_email
 from .forms import (
     CustomUserChangeForm,
     RegularUserCreationForm,
@@ -592,26 +593,7 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
         if not user.email:
             return
         try:
-            with transaction.atomic():
-                EmailAddress.objects.filter(user=user, primary=True).exclude(
-                    email__iexact=user.email,
-                ).update(primary=False)
-                existing = EmailAddress.objects.filter(
-                    user=user,
-                    email__iexact=user.email,
-                ).first()
-                if existing is not None:
-                    existing.email = user.email
-                    existing.primary = True
-                    existing.verified = True
-                    existing.save(update_fields=["email", "primary", "verified"])
-                else:
-                    EmailAddress.objects.create(
-                        user=user,
-                        email=user.email,
-                        primary=True,
-                        verified=True,
-                    )
+            promote_primary_email(user, user.email, sync_user_email=False)
         except IntegrityError:
             messages.warning(
                 request,

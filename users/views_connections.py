@@ -36,6 +36,7 @@ from django.views.decorators.http import require_http_methods
 from events.models import Event
 from users.adapters import public_access_suffices
 from users.adapters_social import DISCORD_PROVIDER
+from users.emails import promote_primary_email
 from users.pending_access import PendingAccess
 from utils.email_utils import email_for_log, obfuscate_email
 from utils.ratelimit import RateLimit, claim, seconds_until_reset
@@ -430,26 +431,7 @@ def _finalize_add_email(
     account claiming this address between step one (which checked it was free) and here would raise
     and leave this account with no primary address at all.
     """
-    # Demote any existing primary emails for this user
-    EmailAddress.objects.filter(user=user, primary=True).exclude(email__iexact=email).update(
-        primary=False,
-    )
-
-    # Create or update the EmailAddress record
-    email_obj, created = EmailAddress.objects.get_or_create(
-        user=user,
-        email__iexact=email,
-        defaults={"email": email, "verified": True, "primary": True},
-    )
-    if not created:
-        email_obj.verified = True
-        email_obj.primary = True
-        email_obj.save(update_fields=["verified", "primary"])
-
-    # Update the user's email if it differs
-    if user.email.lower() != email.lower():
-        user.email = email
-        user.save(update_fields=["email"])
+    promote_primary_email(user, email, sync_user_email=True)
 
     if access is not None:
         access.apply(user)
