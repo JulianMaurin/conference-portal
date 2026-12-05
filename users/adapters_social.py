@@ -324,7 +324,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # Per-event staff roles move too, or merging would silently demote a moderator.
         current_user.staff_events.add(*orphan_user.staff_events.all())
 
-        # Tickets, ratings, Q&A, staffing and the rest would cascade away with the orphan.
+        # Tickets, ratings, Q&A, staffing, verified emails, groups and permissions would cascade
+        # away with the orphan.
         move_owned_rows(orphan_user, current_user)
 
         # Move the SocialAccount to the current user.
@@ -335,8 +336,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # Grant Discord-role permissions to the current user (additive only).
         self._grant_role_permissions(current_user, self._matched_roles(sociallogin))
 
-        # Delete the orphan user. What cascades now is its EmailAddress rows and the duplicates
-        # ``move_owned_rows`` left behind.
+        # Delete the orphan user. What cascades now is only what ``move_owned_rows`` left behind:
+        # rows the kept account already had, and email addresses nobody verified.
         orphan_pk: int = orphan_user.pk
         orphan_user.delete()
         return orphan_pk

@@ -8,10 +8,13 @@ cascading foreign key to it would go with it, so each owned row is moved first.
 
 from typing import TYPE_CHECKING
 
+import structlog
+from allauth.account.models import EmailAddress
 from django.contrib.admin.models import LogEntry
 from django.db.models import Exists, OuterRef
+from django.db.models.functions import Lower
 
-from staffing.models import Assignment, GivenUp, VolunteerProfile
+from staffing.models import AllocationRun, Assignment, GivenUp, VolunteerProfile
 from talks.models import Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
@@ -24,6 +27,8 @@ if TYPE_CHECKING:
 
     from users.models import CustomUser
 
+
+logger = structlog.get_logger(__name__)
 
 #: Each row type an account owns, as (model, user field, unique keys). A unique key lists the fields
 #: that, together with the user field, may appear only once. A row whose key the kept account
@@ -48,6 +53,30 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (PendingPretalxChange, "applied_by", ()),
     (PendingPretalxChange, "dismissed_by", ()),
     (LogEntry, "user", ()),
+    # Who set up a staffing assignment or started an allocation run. These are SET_NULL and hidden
+    # from the user's reverse accessors (related_name="+"), so the record lost its author silently.
+    (Assignment, "created_by", ()),
+    (AllocationRun, "created_by", ()),
+)
+
+_USER_MODEL_LABEL = "users.CustomUser"
+
+#: Relations to the user that the merge handles outside ``_OWNED_ROWS``, as (model label, field).
+#: A test walks every relation to the user model and fails on one in neither place, so a new
+#: foreign key cannot be added without deciding what a merge does with it.
+HANDLED_ELSEWHERE: frozenset[tuple[str, str]] = frozenset(
+    {
+        # Re-granted as transfers by the social adapter.
+        ("users.EventAccessGrant", "user"),
+        (_USER_MODEL_LABEL, "events"),
+        (_USER_MODEL_LABEL, "staff_events"),
+        # The Discord login itself is moved by the social adapter.
+        ("socialaccount.SocialAccount", "user"),
+        # Below, in this module.
+        ("account.EmailAddress", "user"),
+        (_USER_MODEL_LABEL, "groups"),
+        (_USER_MODEL_LABEL, "user_permissions"),
+    },
 )
 
 
@@ -65,4 +94,34 @@ def move_owned_rows(orphan: CustomUser, target: CustomUser) -> None:
         for key in unique_keys:
             clash = manager.filter(**{field: target}, **{name: OuterRef(name) for name in key})
             rows = rows.exclude(Exists(clash))
-        rows.update(**{field: target})
+        moved = rows.update(**{field: target})
+        left = manager.filter(**{field: orphan}).count()
+        if left:
+            # These go with the orphan. Say so: a dropped volunteer profile takes its preferences.
+            logger.warning(
+                "Merge left rows behind because the kept account has its own",
+                model=model._meta.label,  # noqa: SLF001
+                field=field,
+                moved=moved,
+                left_behind=left,
+                orphan_pk=orphan.pk,
+                target_pk=target.pk,
+            )
+    _move_verified_emails(orphan, target)
+    target.groups.add(*orphan.groups.all())
+    target.user_permissions.add(*orphan.user_permissions.all())
+
+
+def _move_verified_emails(orphan: CustomUser, target: CustomUser) -> None:
+    """
+    Give *target* the orphan's verified addresses, as non-primary ones.
+
+    The person proved they own both accounts by holding the Discord login, so the addresses stay
+    theirs. Left on the orphan they cascade away with it, and the person could no longer sign in
+    with that address. An address the target already has stays the target's one row, but becomes
+    verified when only the orphan had proved it. Unverified ones are dropped: nobody proved them.
+    """
+    proven = EmailAddress.objects.filter(user=orphan, verified=True).annotate(lower=Lower("email"))
+    held = EmailAddress.objects.filter(user=target).annotate(lower=Lower("email"))
+    held.filter(verified=False, lower__in=proven.values("lower")).update(verified=True)
+    proven.exclude(lower__in=held.values("lower")).update(user=target, primary=False)

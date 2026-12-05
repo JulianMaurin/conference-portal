@@ -5,19 +5,30 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 import pytest
+from allauth.account.models import EmailAddress
+from django.apps import apps
 from django.contrib.admin.models import ADDITION, LogEntry
+from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Model
 from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from staffing.models import Assignment, GivenUp, Shift, StaffRole, Station, VolunteerProfile
+from staffing.models import (
+    AllocationRun,
+    Assignment,
+    GivenUp,
+    Shift,
+    StaffRole,
+    Station,
+    VolunteerProfile,
+)
 from talks.models import Room, Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk
-from users.merge import move_owned_rows
+from users.merge import _OWNED_ROWS, HANDLED_ELSEWHERE, move_owned_rows
 from users.models import CustomUser, Ticket
 
 
@@ -178,3 +189,87 @@ def test_keeps_the_orphans_staff_history(
     assert applied.applied_by_id == target.pk
     assert dismissed.dismissed_by_id == target.pk
     assert entry.user_id == target.pk
+
+
+def test_every_relation_to_the_user_is_handled() -> None:
+    """
+    A new foreign key or many-to-many to the user must be added to the merge on purpose.
+
+    Walks the forward side, so a key declared with related_name="+" (hidden from the user's reverse
+    accessors) is caught too. That is how the staffing ``created_by`` fields were missed.
+    """
+    owned = {(model._meta.label, field) for model, field, _keys in _OWNED_ROWS}
+    relations = {
+        (model._meta.label, field.name)
+        for model in apps.get_models()
+        for field in model._meta.get_fields()
+        if getattr(field, "concrete", False)
+        and field.is_relation
+        and not field.auto_created
+        and field.related_model is CustomUser
+    }
+    relations |= {("users.CustomUser", f.name) for f in CustomUser._meta.many_to_many}
+
+    assert relations - owned - HANDLED_ELSEWHERE == set()
+
+
+def test_staffing_records_keep_their_author(
+    event: Event, orphan: CustomUser, target: CustomUser
+) -> None:
+    """Who created an allocation run survives the merge instead of turning into nobody."""
+    run = baker.make(AllocationRun, event=event, created_by=orphan)
+
+    move_owned_rows(orphan, target)
+    orphan.delete()
+
+    run.refresh_from_db()
+    assert run.created_by == target
+
+
+def test_verified_emails_move_as_secondary_addresses(
+    orphan: CustomUser, target: CustomUser
+) -> None:
+    """The orphan's verified address keeps working for the person; others are dropped."""
+    # create_user already made each account's primary address; mark both verified.
+    EmailAddress.objects.filter(user__in=[orphan, target]).update(verified=True)
+    # Already the target's, in another case: it stays the target's one row, not a second copy.
+    EmailAddress.objects.create(user=orphan, email="Target@Example.com", verified=True)
+    EmailAddress.objects.create(user=orphan, email="unproven@example.com", verified=False)
+
+    move_owned_rows(orphan, target)
+    orphan.delete()
+
+    kept = dict(EmailAddress.objects.filter(user=target).values_list("email", "primary"))
+    assert kept == {"target@example.com": True, "orphan@example.com": False}
+
+
+def test_a_verified_address_verifies_the_targets_unproven_copy(
+    orphan: CustomUser, target: CustomUser
+) -> None:
+    """
+    The orphan proved an address the target only holds unverified: the target's copy is verified.
+
+    Skipping it as already held, as the merge did, dropped the only proof the person had. Logging in
+    by email code with that address then stopped working.
+    """
+    EmailAddress.objects.create(user=target, email="shared@example.com", verified=False)
+    EmailAddress.objects.create(user=orphan, email="Shared@Example.com", verified=True)
+
+    move_owned_rows(orphan, target)
+    orphan.delete()
+
+    shared = EmailAddress.objects.filter(user=target, email__iexact="shared@example.com")
+    assert list(shared.values_list("email", "verified")) == [("shared@example.com", True)]
+
+
+def test_groups_and_permissions_carry_over(orphan: CustomUser, target: CustomUser) -> None:
+    """Rights granted to the orphan by hand are not lost with it."""
+    group = Group.objects.create(name="Moderators")
+    permission = Permission.objects.get(codename="view_talk")
+    orphan.groups.add(group)
+    orphan.user_permissions.add(permission)
+
+    move_owned_rows(orphan, target)
+
+    assert list(target.groups.all()) == [group]
+    assert list(target.user_permissions.all()) == [permission]
