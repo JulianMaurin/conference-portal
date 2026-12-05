@@ -119,6 +119,10 @@ previous git sha and re-verifies that it is healthy. To roll back a healthy-but-
 new tag on the previous good commit. The full rollback procedure (including the direct-SSH
 forced-command path) is in [CI/CD](ci-cd.md#rollback).
 
+A rollback does not undo database migrations. `deploy-event` dumps the database to
+`~/<target>/db-backups/` before every deploy; how to restore that dump, and how to write migrations
+that make it unnecessary, is in [Rollback and migrations](ci-cd.md#rollback-and-migrations).
+
 ## Re-running ensure_permissions.sh after UID changes
 
 The container's Django user is UID **65532**. If a server was set up before the move from UID 10000,

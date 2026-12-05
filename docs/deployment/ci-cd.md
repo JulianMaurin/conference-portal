@@ -79,7 +79,9 @@ built-in `GITHUB_TOKEN` with `packages: write`.
     published this morning must not be able to block a hotfix during the conference. It turns the
     run red, which is a bug report against the base image, not a reason to wait.
 - **Immutable tags + rollback.** Deploys pin the git sha; a failed health check rolls back to the
-    previous tag automatically.
+    previous tag automatically. Only the image goes back: the database keeps the new migrations, and
+    a dump taken just before the deploy is the way back (see
+    [Rollback and migrations](#rollback-and-migrations)).
 
 ______________________________________________________________________
 
@@ -260,7 +262,8 @@ workflow sets a concurrency group per target and does not cancel an in-progress 
 
 A failed health check rolls back automatically: `deploy-event` re-points the target's `.env` at the
 previous git sha and re-verifies that it is healthy, so it never reports success while the site is
-down.
+down. The database migrations of the failed deploy stay applied; see
+[Rollback and migrations](#rollback-and-migrations).
 
 The static assets follow the same rule. A deploy **adds** its assets to the nginx cache dir instead
 of replacing them, so the rolled-back image still finds every file its own `staticfiles.json` names
@@ -282,3 +285,44 @@ ssh -i ci-<target> <user>@<host> "<good-sha>"
 ```
 
 See [Operations](operations.md) for the day-two view of rollback and health checks.
+
+### Rollback and migrations
+
+A rollback puts back the **image**, not the **database**. The new container applies its migrations
+in its entrypoint, before Daphne starts and before the health check can fail. When `deploy-event`
+then rolls back, the previous image starts on the new schema. Nothing undoes the migrations, and
+this is on purpose: an automatic reverse migration can drop columns and the data in them, and many
+migrations (data migrations, `RunSQL`) cannot be reversed at all. The same applies when you roll
+back a healthy-but-bad deploy by tagging an older commit.
+
+Usually this does no harm, because most migrations only add things: the old code ignores a new table
+or a new nullable column. The old code breaks when a migration removes or renames a column or table
+that it still uses, or adds a `NOT NULL` column without a database default, so the old code's
+inserts fail.
+
+**Write migrations so that the previous release still works on the new schema.** Split a destructive
+change over two deploys: first deploy the code that stops using the column, then deploy the
+migration that removes it. To add a required column, give it a `db_default`, or add it as nullable
+first. Then a rollback is always safe.
+
+**If a rollback does land on a schema the old code cannot use**, restore the dump taken just before
+the deploy. Before it switches the image, `deploy-event` dumps the database with `pg_dump` to
+`~/<target>/db-backups/<timestamp>-before-<sha>.sql` on the server, and keeps the newest five. A
+failed dump stops the deploy before it changes anything. The first deploy to a server has no
+database container yet, so there is no dump. If the container exists but is stopped, the deploy
+stops: start the database first, so that the deploy can dump it. To restore, as the deploy account:
+
+```bash
+cd ~/<target>
+docker compose stop django
+docker exec <prefix>-postgres sh -c \
+  'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker exec -i <prefix>-postgres sh -c \
+  'psql -U "$POSTGRES_USER" -v ON_ERROR_STOP=1 "$POSTGRES_DB"' < db-backups/<file>.sql
+docker compose up -d django
+```
+
+`<prefix>` is `CONTAINER_PREFIX` from the target's `.env`, and `<file>` is the dump named after the
+sha that failed. The restore loses everything written after the dump, such as new questions,
+ratings, and logins, so prefer a backward-compatible migration and keep the restore for when nothing
+else works.

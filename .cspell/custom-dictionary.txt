@@ -70,6 +70,7 @@ configfile
 conftest
 containerimage
 cooldown
+createdb
 createsuperuser
 createuser
 crossbario
@@ -88,6 +89,7 @@ distroless
 djlint
 docformatter
 docstrings
+dropdb
 dumpall
 dumpdata
 elif
