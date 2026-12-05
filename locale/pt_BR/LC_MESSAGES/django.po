@@ -2032,6 +2032,10 @@ msgstr "Sua pergunta foi excluída."
 msgid "Answered or rejected questions cannot be edited."
 msgstr "Perguntas respondidas ou rejeitadas não podem ser editadas."
 
+#: talks/views_qa.py
+msgid "Answered or rejected questions cannot be deleted."
+msgstr "Perguntas respondidas ou rejeitadas não podem ser excluídas."
+
 #: talks/views_qa.py:752
 msgid ""
 "Your question was updated. It needs another look from a moderator before it "

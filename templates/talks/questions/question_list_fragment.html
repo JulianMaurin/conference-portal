@@ -153,15 +153,15 @@
                           title="{% translate "Edit" %}">
                     {% svg 'pencil-square' "h-4 w-4" %} {% translate "Edit" %}
                   </button>
+                  <button type="button"
+                          class="text-sm inline-flex items-center gap-1 badge px-2 py-1 badge-red hover:bg-red-200"
+                          hx-post="{% url 'question_delete' question.id %}"
+                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                          hx-target="#question-list"
+                          hx-swap="outerHTML"
+                          title="{% translate "Delete" %}">{% svg 'trash' "h-4 w-4" %} {% translate "Delete" %}</button>
                 {% endif %}
-                <button type="button"
-                        class="text-sm inline-flex items-center gap-1 badge px-2 py-1 badge-red hover:bg-red-200"
-                        hx-post="{% url 'question_delete' question.id %}"
-                        hx-vals='{"status_filter":"{{ status_filter }}"}'
-                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-                        hx-target="#question-list"
-                        hx-swap="outerHTML"
-                        title="{% translate "Delete" %}">{% svg 'trash' "h-4 w-4" %} {% translate "Delete" %}</button>
               {% endif %}
             </div>
           {% endif %}

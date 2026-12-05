@@ -2061,6 +2061,10 @@ msgstr "Ihre Frage wurde gelöscht."
 msgid "Answered or rejected questions cannot be edited."
 msgstr "Beantwortete oder abgelehnte Fragen können nicht bearbeitet werden."
 
+#: talks/views_qa.py
+msgid "Answered or rejected questions cannot be deleted."
+msgstr "Beantwortete oder abgelehnte Fragen können nicht gelöscht werden."
+
 #: talks/views_qa.py:752
 msgid ""
 "Your question was updated. It needs another look from a moderator before it "

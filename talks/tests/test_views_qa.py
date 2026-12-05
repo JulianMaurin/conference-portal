@@ -443,6 +443,64 @@ class TestQuestionDelete:
         assert response.status_code == HTTPStatus.OK
         assert not Question.objects.filter(pk=question.pk).exists()
 
+    @pytest.mark.parametrize("status", [Question.Status.ANSWERED, Question.Status.REJECTED])
+    def test_owner_cannot_delete_a_settled_question(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+        status: str,
+    ) -> None:
+        """An answered or rejected question stays: deleting it would leave a gap in the session."""
+        question.status = status
+        question.save(update_fields=["status"])
+        client.force_login(user)
+        url = reverse("question_delete", args=[question.pk])
+
+        response = client.post(url, HTTP_HX_REQUEST="true")
+        page = client.get(reverse("talk_questions", args=[question.talk_id]))
+
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert Question.objects.filter(pk=question.pk).exists()
+        assert url not in page.content.decode()
+
+    def test_owner_cannot_delete_after_the_qa_closes(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+        event: Event,
+    ) -> None:
+        """Once the Q&A is closed, the author's questions are frozen, as for editing."""
+        event.qa_mode = Event.QAMode.FROZEN
+        event.save(update_fields=["qa_mode"])
+        client.force_login(user)
+
+        response = client.post(
+            reverse("question_delete", args=[question.pk]), HTTP_HX_REQUEST="true"
+        )
+
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert Question.objects.filter(pk=question.pk).exists()
+
+    def test_moderator_can_delete_a_settled_question(
+        self,
+        client: Client,
+        staff_user: CustomUser,
+        question: Question,
+    ) -> None:
+        """The freeze binds authors only: deleting an answered question is moderation."""
+        question.status = Question.Status.ANSWERED
+        question.save(update_fields=["status"])
+        client.force_login(staff_user)
+
+        response = client.post(
+            reverse("question_delete", args=[question.pk]), HTTP_HX_REQUEST="true"
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert not Question.objects.filter(pk=question.pk).exists()
+
     def test_moderator_can_delete_any_question(
         self,
         client: Client,

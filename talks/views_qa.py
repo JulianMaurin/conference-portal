@@ -612,15 +612,53 @@ def vote_question(request: HttpRequest, question_id: int) -> HttpResponse:
     )
 
 
+def _refuse_author_change(
+    request: HttpRequest, question: Question, settled_message: StrOrPromise
+) -> HttpResponse | None:
+    """
+    Return the error response that stops an author changing *question*, or None to allow it.
+
+    One rule for editing and deleting: the Q&A must still take questions, the author must still be
+    allowed to ask, and the question must not be settled yet. A moderator may have answered it on
+    stage already, and deleting it then would leave the session's record with a gap.
+    """
+    if not question.talk.event.qa_accepts_questions:
+        return _qa_error_response(
+            request, _("Questions are closed for this talk."), HTTPStatus.CONFLICT, question.talk_id
+        )
+    # The same rule as asking: an edit replaces the whole text, so someone who lost their ticket
+    # could otherwise post brand-new content through an old question.
+    if not user_can_join_qa(request.user, question.talk.event):
+        return _qa_error_response(
+            request,
+            _("Only ticket holders can ask questions about this event."),
+            HTTPStatus.FORBIDDEN,
+            question.talk_id,
+        )
+    if question.status not in _EDITABLE_STATUSES:
+        return _qa_error_response(request, settled_message, HTTPStatus.CONFLICT, question.talk_id)
+    return None
+
+
 @login_required
 @require_POST
 def delete_question(request: HttpRequest, question_id: int) -> HttpResponse:
-    """Allow a user to delete their own question."""
+    """
+    Allow a user to delete their own question, while they could still edit it.
+
+    A moderator may delete any question at any time: that is moderation, not a change by the author.
+    """
     # ``visible_only``: someone else's held question is a 404, like an id that does not exist. A 403
     # there confirmed that a question the requester is never shown exists at that id.
     question = _get_accessible_question(request.user, question_id, visible_only=True)
-    if question.user != request.user and not is_moderator(request.user, question.talk.event):
-        raise PermissionDenied
+    if not is_moderator(request.user, question.talk.event):
+        if question.user != request.user:
+            raise PermissionDenied
+        refusal = _refuse_author_change(
+            request, question, _("Answered or rejected questions cannot be deleted.")
+        )
+        if refusal is not None:
+            return refusal
     talk = question.talk
     question.delete()
     _flash(request, messages.SUCCESS, _("Your question has been deleted."))
@@ -672,29 +710,11 @@ class QuestionUpdateView(
         """
         if request.user.is_authenticated and self.test_func():
             question = _get_accessible_question(request.user, self.kwargs["question_id"])
-            if not question.talk.event.qa_accepts_questions:
-                return _qa_error_response(
-                    request,
-                    _("Questions are closed for this talk."),
-                    HTTPStatus.CONFLICT,
-                    question.talk_id,
-                )
-            # The same rule as asking: an edit replaces the whole text, so someone who lost their
-            # ticket could otherwise post brand-new content through an old question.
-            if not user_can_join_qa(request.user, question.talk.event):
-                return _qa_error_response(
-                    request,
-                    _("Only ticket holders can ask questions about this event."),
-                    HTTPStatus.FORBIDDEN,
-                    question.talk_id,
-                )
-            if question.status not in _EDITABLE_STATUSES:
-                return _qa_error_response(
-                    request,
-                    _("Answered or rejected questions cannot be edited."),
-                    HTTPStatus.CONFLICT,
-                    question.talk_id,
-                )
+            refusal = _refuse_author_change(
+                request, question, _("Answered or rejected questions cannot be edited.")
+            )
+            if refusal is not None:
+                return refusal
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self) -> QuestionQuerySet:
