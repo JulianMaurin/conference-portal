@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 
 from talks.management.commands._pretalx.images import clear_generated_card
+from talks.management.commands._pretalx.rooms import resolve_or_create_room
 from talks.models import (
     FAR_FUTURE,
     PendingPretalxChange,
-    Room,
     Speaker,
     Talk,
 )
@@ -24,7 +24,6 @@ from talks.utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
-    from events.models import Event
     from users.models import CustomUser
 
 
@@ -107,7 +106,7 @@ def _apply_create(change: PendingPretalxChange) -> Talk:
         )
         raise ValueError(msg)
     payload: dict[str, Any] = change.pretalx_payload or {}
-    room = _resolve_room(
+    room = resolve_or_create_room(
         payload.get("room", ""),
         event=change.event,
         pretalx_id=payload.get("room_pretalx_id"),
@@ -212,7 +211,7 @@ def _apply_field_diffs(
         elif field == "room":
             # Resolve within the talk's event, by stable id when the diff carries one
             # (old rows won't), so a rename updates the existing row in place.
-            talk.room = _resolve_room(
+            talk.room = resolve_or_create_room(
                 new_value or "",
                 event=talk.event,
                 pretalx_id=diff.get("new_pretalx_id"),
@@ -283,50 +282,6 @@ def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
 # ------------------------------------------------------------------
 # Parsing helpers
 # ------------------------------------------------------------------
-
-
-def _resolve_room(
-    room_name: str,
-    *,
-    event: Event | None,
-    pretalx_id: int | None = None,
-) -> Room | None:
-    """
-    Resolve (and if needed create) the event-scoped room for an apply step.
-
-    Matches ``(event, pretalx_id)`` then ``(event, name)`` via ``Room.resolve_for_event``. On an id
-    match with a changed name the row is renamed IN PLACE (so its streamings and Talk FKs stay
-    attached); a legacy row matched by name gets its ``pretalx_id`` stamped. Creates a new room only
-    on a miss. Empty *room_name* returns ``None``.
-
-    Backward-compatible: pending rows recorded before id-keying pass ``pretalx_id=None`` and resolve
-    purely by ``(event, name)``. That is identical to the old name-only behavior, now correctly
-    scoped to the event.
-    """
-    if not room_name:
-        return None
-
-    existing = Room.resolve_for_event(event=event, pretalx_id=pretalx_id, name=room_name)
-    if existing is not None:
-        update_fields: list[str] = []
-        if existing.name != room_name:
-            existing.name = room_name
-            update_fields.append("name")
-        # Collision-free: we only reach a name match (existing.pretalx_id is None) after
-        # resolve_for_event's (event, pretalx_id) lookup missed, so no other room holds it.
-        if pretalx_id is not None and existing.pretalx_id is None:
-            existing.pretalx_id = pretalx_id
-            update_fields.append("pretalx_id")
-        if update_fields:
-            existing.save(update_fields=update_fields)
-        return existing
-
-    return Room.objects.create(
-        event=event,
-        pretalx_id=pretalx_id,
-        name=room_name,
-        description=f"Room imported from Pretalx: {room_name}",
-    )
 
 
 def _parse_datetime(value: Any) -> dt.datetime:

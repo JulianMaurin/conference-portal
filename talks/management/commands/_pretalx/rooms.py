@@ -11,8 +11,42 @@ from talks.models import Room
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from events.models import Event
     from talks.management.commands._pretalx.context import ImportContext
     from talks.management.commands._pretalx.pretalx_models import Submission
+
+
+def resolve_or_create_room(
+    room_name: str,
+    *,
+    event: Event | None,
+    pretalx_id: int | None = None,
+    ctx: ImportContext | None = None,
+) -> Room | None:
+    """
+    Resolve (and if needed create) the event-scoped room, renaming in place on id match.
+
+    Shared by direct import (:func:`get_or_create_room`) and pending-change apply
+    (``apply._apply_create`` / ``apply._apply_field_diffs``) so both paths reconcile rooms with
+    identical rules. Empty *room_name* returns ``None``.
+    """
+    if not room_name:
+        return None
+
+    existing = Room.resolve_for_event(event=event, pretalx_id=pretalx_id, name=room_name)
+    if existing is not None:
+        _reconcile_existing_room(existing, room_name, pretalx_id, ctx)
+        return existing
+
+    room = Room.objects.create(
+        event=event,
+        pretalx_id=pretalx_id,
+        name=room_name,
+        description=f"Room imported from Pretalx: {room_name}",
+    )
+    if ctx is not None:
+        ctx.log(f"Created room: {room_name}", VerbosityLevel.DETAILED, "SUCCESS")
+    return room
 
 
 # ------------------------------------------------------------------
@@ -41,19 +75,14 @@ def get_or_create_room(
     if not room_name:
         return None
 
-    existing = Room.resolve_for_event(
-        event=ctx.event_obj,
-        pretalx_id=pretalx_id,
-        name=room_name,
-    )
-    if existing is not None:
-        if not (ctx.dry_run or ctx.detect_only):
-            _reconcile_existing_room(existing, room_name, pretalx_id, ctx)
-        return existing
-
-    # Not found. Neither dry-run nor detect-only may write to the Room table; return an
-    # unsaved stand-in so the diff builder can still reference the room.
     if ctx.dry_run or ctx.detect_only:
+        existing = Room.resolve_for_event(
+            event=ctx.event_obj,
+            pretalx_id=pretalx_id,
+            name=room_name,
+        )
+        if existing is not None:
+            return existing
         ctx.log(
             f"Would create room: {room_name} ({'dry run' if ctx.dry_run else 'detect-only'})",
             VerbosityLevel.DETAILED,
@@ -61,25 +90,19 @@ def get_or_create_room(
         )
         return Room(event=ctx.event_obj, pretalx_id=pretalx_id, name=room_name, description="")
 
-    room = Room.objects.create(
+    return resolve_or_create_room(
+        room_name,
         event=ctx.event_obj,
         pretalx_id=pretalx_id,
-        name=room_name,
-        description=f"Room imported from Pretalx: {room_name}",
+        ctx=ctx,
     )
-    ctx.log(
-        f"Created room: {room_name}",
-        VerbosityLevel.DETAILED,
-        "SUCCESS",
-    )
-    return room
 
 
 def _reconcile_existing_room(
     room: Room,
     name: str,
     pretalx_id: int | None,
-    ctx: ImportContext,
+    ctx: ImportContext | None = None,
 ) -> None:
     """
     Bring an existing room in line with Pretalx: rename in place and/or stamp the id.
@@ -93,17 +116,18 @@ def _reconcile_existing_room(
     """
     update_fields: list[str] = []
     if room.name != name:
-        ctx.log(
-            f"Renaming room {room.name!r} -> {name!r} (matched by Pretalx id {pretalx_id})",
-            VerbosityLevel.DETAILED,
-            "SUCCESS",
-        )
+        if ctx is not None:
+            ctx.log(
+                f"Renaming room {room.name!r} -> {name!r} (matched by Pretalx id {pretalx_id})",
+                VerbosityLevel.DETAILED,
+                "SUCCESS",
+            )
         room.name = name
         update_fields.append("name")
     if pretalx_id is not None and room.pretalx_id is None:
         room.pretalx_id = pretalx_id
         update_fields.append("pretalx_id")
-    elif pretalx_id is not None and room.pretalx_id != pretalx_id:
+    elif pretalx_id is not None and room.pretalx_id != pretalx_id and ctx is not None:
         ctx.log(
             f"Room {room.name!r} matched by name but its Pretalx id "
             f"({room.pretalx_id}) differs from {pretalx_id}; leaving id unchanged",
