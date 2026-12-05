@@ -329,7 +329,8 @@ class TestRunPages:
         lost = client.get(url)
 
         assert running.context["is_running"] is True
-        assert b'hx-trigger="every 2s"' in running.content
+        assert b'hx-trigger="every 2s, poll-now"' in running.content
+        assert b"data-poll-when-visible" in running.content
         assert b"Computing the plan" in running.content
         assert lost.context["timed_out"] is True
         assert b"hx-trigger" not in lost.content
@@ -365,6 +366,50 @@ class TestRunPages:
         response = client.get(reverse("staffing_allocation_detail", args=[run.pk]))
 
         assert b"RuntimeError: boom" in response.content
+
+    def test_htmx_poll_returns_204_while_running(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        event: Event,
+    ) -> None:
+        """An HTMX fragment poll while computing returns 204 so no redundant DOM swap occurs."""
+        run = AllocationRun.objects.create(
+            event=event,
+            created_by=admin_user,
+            status=AllocationRun.Status.RUNNING,
+        )
+        client.force_login(admin_user)
+        response = client.get(
+            reverse("staffing_allocation_detail", args=[run.pk]),
+            HTTP_HX_REQUEST="true",
+        )
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert response.content == b""
+
+    def test_htmx_poll_returns_run_body_partial_when_finished(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        event: Event,
+    ) -> None:
+        """Once finished, an HTMX fragment poll returns only the run-body partial."""
+        run = AllocationRun.objects.create(
+            event=event,
+            created_by=admin_user,
+            status=AllocationRun.Status.FAILED,
+            report={"error": "boom"},
+        )
+        client.force_login(admin_user)
+        response = client.get(
+            reverse("staffing_allocation_detail", args=[run.pk]),
+            HTTP_HX_REQUEST="true",
+        )
+        assert response.status_code == HTTPStatus.OK
+        html = response.content.decode()
+        assert 'id="run-body"' in html
+        assert "<html" not in html.lower()
+        assert "hx-select" not in html
 
     def test_every_reason_is_put_into_words(
         self,

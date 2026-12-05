@@ -8,13 +8,14 @@ it could not fill and why. Nothing changes until the administrator applies it.
 """
 
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -25,7 +26,7 @@ from django.utils.translation import (
 from django.views.decorators.http import require_POST, require_safe
 
 from talks.models import Room, Talk
-from talks.utils import parse_iso_date
+from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
 from . import allocation, preferences, services
@@ -46,7 +47,7 @@ from .views_availability import resolve_single_event
 
 
 if TYPE_CHECKING:
-    from django.http import HttpRequest, HttpResponse
+    from django.http import HttpRequest
 
     from events.models import Event
     from users.models import CustomUser
@@ -621,7 +622,16 @@ def _get_run(request: HttpRequest, run_id: int) -> AllocationRun:
 def run_detail_view(request: HttpRequest, run_id: int) -> HttpResponse:
     """Render one run: still computing, a preview to apply or discard, or the record of it."""
     run = _get_run(request, run_id)
-    return render(request, "staffing/allocation_run.html", _run_context(run))
+    if (
+        wants_htmx_fragment(request)
+        and run.status == AllocationRun.Status.RUNNING
+        and not allocation.has_timed_out(run)
+    ):
+        return HttpResponse(status=HTTPStatus.NO_CONTENT)
+    context = _run_context(run)
+    if wants_htmx_fragment(request):
+        return render(request, "staffing/allocation_run.html#run-body", context)
+    return render(request, "staffing/allocation_run.html", context)
 
 
 @require_POST

@@ -10,196 +10,198 @@
       <output class="block {% if 'error' in message.tags %}alert-error{% elif 'success' in message.tags %}alert-success{% else %}alert-info{% endif %} mb-4">{{ message }}</output>
     {% endfor %}
     {% comment %}
-      While the plan is being computed, this block asks for the page again every two seconds and
-      replaces itself with the same block of the answer. Once the run is finished, the answer no
-      longer carries the polling attributes, so the polling stops by itself.
+      While the plan is being computed, this partial asks for itself again every two seconds.
+      The view answers 204 while still running and renders only the run-body partial once finished,
+      without the polling attributes so polling stops automatically.
     {% endcomment %}
-    <div id="run-body"
-         {% if is_running %} hx-get="{% url 'staffing_allocation_detail' run.pk %}" hx-trigger="every 2s" hx-select="#run-body" hx-target="#run-body" hx-swap="outerHTML"{% endif %}>
-      <p class="text-sm text-muted mb-4">
-        {% if run.created_by %}
-          {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" who=run.created_by.label mode=run.get_mode_display %}Run of {{ when }} by {{ who }}. {{ mode }}.{% endblocktranslate %}
+    {% partialdef run-body inline %}
+      <div id="run-body"
+           {% if is_running %} hx-get="{% url 'staffing_allocation_detail' run.pk %}" hx-trigger="every 2s, poll-now" hx-target="#run-body" hx-swap="outerHTML" data-poll-when-visible{% endif %}>
+        <p class="text-sm text-muted mb-4">
+          {% if run.created_by %}
+            {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" who=run.created_by.label mode=run.get_mode_display %}Run of {{ when }} by {{ who }}. {{ mode }}.{% endblocktranslate %}
+          {% else %}
+            {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" mode=run.get_mode_display %}Run of {{ when }}. {{ mode }}.{% endblocktranslate %}
+          {% endif %}
+          {% if run.scope_label %}
+            <span class="badge badge-blue ml-2">{{ run.scope_label }}</span>
+          {% endif %}
+        </p>
+        {% if is_running %}
+          <output class="alert-info block mb-4">
+            {% svg 'spinner' "h-5 w-5 inline mr-1 animate-spin" %}
+            {% trans "Computing the plan. This page updates by itself when it is ready." %}
+          </output>
+        {% elif timed_out %}
+          <div class="alert-error mb-4" role="alert">{% trans "This run did not finish. Start a new one." %}</div>
+        {% elif run.status == "failed" %}
+          <div class="alert-error mb-4" role="alert">
+            {% trans "This run failed. Start a new one. If it fails again, pass this message on to the site administrators:" %}
+            <code class="block mt-1">{{ run.report.error }}</code>
+          </div>
         {% else %}
-          {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" mode=run.get_mode_display %}Run of {{ when }}. {{ mode }}.{% endblocktranslate %}
-        {% endif %}
-        {% if run.scope_label %}
-          <span class="badge badge-blue ml-2">{{ run.scope_label }}</span>
-        {% endif %}
-      </p>
-      {% if is_running %}
-        <output class="alert-info block mb-4">
-          {% svg 'spinner' "h-5 w-5 inline mr-1 animate-spin" %}
-          {% trans "Computing the plan. This page updates by itself when it is ready." %}
-        </output>
-      {% elif timed_out %}
-        <div class="alert-error mb-4" role="alert">{% trans "This run did not finish. Start a new one." %}</div>
-      {% elif run.status == "failed" %}
-        <div class="alert-error mb-4" role="alert">
-          {% trans "This run failed. Start a new one. If it fails again, pass this message on to the site administrators:" %}
-          <code class="block mt-1">{{ run.report.error }}</code>
-        </div>
-      {% else %}
-        {# ── Summary and actions ───────────────────────────── #}
-        <section class="card-compact mb-6" aria-labelledby="summary-heading">
-          <h2 id="summary-heading" class="text-lg font-semibold text-heading mb-2">
-            {% if is_preview %}
-              {% trans "Preview: nothing is assigned yet" %}
-            {% else %}
-              {{ run.get_status_display }}
-            {% endif %}
-          </h2>
-          <ul class="text-sm space-y-1 mb-3">
-            <li>
-              {% blocktranslate with filled=run.report.filled open=run.report.open_slots %}The plan fills {{ filled }} of {{ open }} open spots.{% endblocktranslate %}
-            </li>
-            <li>
-              {% blocktranslate with added=added removed=removed kept=kept %}It adds {{ added }} assignments, removes {{ removed }} earlier automatic ones, and keeps {{ kept }} of them as they are.{% endblocktranslate %}
-            </li>
-            <li>
-              {% blocktranslate with volunteers=run.report.volunteers share=run.report.fair_share|duration %}{{ volunteers }} volunteers take part. An even share is {{ share }} each.{% endblocktranslate %}
-            </li>
-            <li class="text-muted">
-              {% if run.solver_status == "optimal" %}
-                {% blocktranslate with seconds=run.seconds|floatformat:0 %}Proven to be the best plan under the rules ({{ seconds }} s).{% endblocktranslate %}
+          {# ── Summary and actions ───────────────────────────── #}
+          <section class="card-compact mb-6" aria-labelledby="summary-heading">
+            <h2 id="summary-heading" class="text-lg font-semibold text-heading mb-2">
+              {% if is_preview %}
+                {% trans "Preview: nothing is assigned yet" %}
               {% else %}
-                {% blocktranslate with seconds=run.seconds|floatformat:0 %}The best plan found in the time given ({{ seconds }} s). A thorough search can find a slightly better one.{% endblocktranslate %}
+                {{ run.get_status_display }}
               {% endif %}
-            </li>
-          </ul>
-          {% if is_stale %}
-            <div class="alert-warning mb-3" role="alert">
-              {% trans "The schedule, the staffing, or someone's availability changed since this plan was computed, so it can no longer be applied. Start a new run." %}
-            </div>
-          {% endif %}
-          {% if is_preview %}
-            <div class="flex flex-wrap gap-2">
-              {% if not is_stale %}
-                <form method="post" action="{% url 'staffing_allocation_apply' run.pk %}">
+            </h2>
+            <ul class="text-sm space-y-1 mb-3">
+              <li>
+                {% blocktranslate with filled=run.report.filled open=run.report.open_slots %}The plan fills {{ filled }} of {{ open }} open spots.{% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate with added=added removed=removed kept=kept %}It adds {{ added }} assignments, removes {{ removed }} earlier automatic ones, and keeps {{ kept }} of them as they are.{% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate with volunteers=run.report.volunteers share=run.report.fair_share|duration %}{{ volunteers }} volunteers take part. An even share is {{ share }} each.{% endblocktranslate %}
+              </li>
+              <li class="text-muted">
+                {% if run.solver_status == "optimal" %}
+                  {% blocktranslate with seconds=run.seconds|floatformat:0 %}Proven to be the best plan under the rules ({{ seconds }} s).{% endblocktranslate %}
+                {% else %}
+                  {% blocktranslate with seconds=run.seconds|floatformat:0 %}The best plan found in the time given ({{ seconds }} s). A thorough search can find a slightly better one.{% endblocktranslate %}
+                {% endif %}
+              </li>
+            </ul>
+            {% if is_stale %}
+              <div class="alert-warning mb-3" role="alert">
+                {% trans "The schedule, the staffing, or someone's availability changed since this plan was computed, so it can no longer be applied. Start a new run." %}
+              </div>
+            {% endif %}
+            {% if is_preview %}
+              <div class="flex flex-wrap gap-2">
+                {% if not is_stale %}
+                  <form method="post" action="{% url 'staffing_allocation_apply' run.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-primary">{% trans "Apply this plan" %}</button>
+                  </form>
+                {% endif %}
+                <form method="post" action="{% url 'staffing_allocation_discard' run.pk %}">
                   {% csrf_token %}
-                  <button type="submit" class="btn-primary">{% trans "Apply this plan" %}</button>
+                  <button type="submit" class="btn-neutral px-4 py-2 rounded">{% trans "Discard" %}</button>
                 </form>
-              {% endif %}
-              <form method="post" action="{% url 'staffing_allocation_discard' run.pk %}">
-                {% csrf_token %}
-                <button type="submit" class="btn-neutral px-4 py-2 rounded">{% trans "Discard" %}</button>
-              </form>
-            </div>
-          {% endif %}
-        </section>
-        {# ── Spots left open ───────────────────────────────── #}
-        <section class="mb-6" aria-labelledby="gaps-heading">
-          <h2 id="gaps-heading" class="text-lg font-semibold text-heading mb-2">{% trans "Spots left open" %}</h2>
-          {% if gaps %}
-            <ul class="text-sm space-y-2">
-              {% for gap in gaps %}
-                <li>
-                  <span class="font-medium text-heading">{{ gap.duty.start|date:"D H:i" }} · {{ gap.duty.label }}</span>
-                  <span class="badge badge-yellow">{{ gap.role.name }}
-                    {% if gap.missing > 1 %}× {{ gap.missing }}{% endif %}
-                  </span>
-                  <span class="block text-muted">{{ gap.reasons|join:"; " }}</span>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="text-sm text-subtle">{% trans "None. Every open spot is filled." %}</p>
-          {% endif %}
-        </section>
-        {# ── Requests not granted ──────────────────────────── #}
-        {% if lost %}
-          <section class="mb-6" aria-labelledby="lost-heading">
-            <h2 id="lost-heading"
-                class="text-lg font-semibold text-heading mb-2">{% trans "Requests not granted" %}</h2>
-            <ul class="text-sm space-y-2">
-              {% for item in lost %}
-                <li>
-                  <span class="font-medium text-heading">{{ item.user.label|default:"?" }}</span>
-                  {% if item.role %}
-                    {% blocktranslate with role=item.role.name title=item.duty.label number=item.choice %}asked to be {{ role }} in “{{ title }}” (#{{ number }} on their list){% endblocktranslate %}
-                  {% else %}
-                    {% blocktranslate with title=item.duty.label %}asked to help in “{{ title }}”{% endblocktranslate %}
-                  {% endif %}
-                  <span class="block text-muted">{{ item.reason }}</span>
-                </li>
-              {% endfor %}
-            </ul>
+              </div>
+            {% endif %}
           </section>
-        {% endif %}
-        {# ── Tight room changes ────────────────────────────── #}
-        {% if tight %}
-          <section class="mb-6" aria-labelledby="tight-heading">
-            <h2 id="tight-heading"
-                class="text-lg font-semibold text-heading mb-2">{% trans "Tight changes of place" %}</h2>
-            <ul class="text-sm space-y-1">
-              {% for name, first, second in tight %}
-                <li>
-                  {% blocktranslate with name=name from_room=first.place_name to_room=second.place_name time=second.start|date:"D H:i" %}{{ name }} goes from {{ from_room }} to {{ to_room }} for {{ time }}.{% endblocktranslate %}
-                </li>
-              {% endfor %}
-            </ul>
-          </section>
-        {% endif %}
-        {# ── Changes, duty by duty ─────────────────────────── #}
-        <section class="mb-6" aria-labelledby="changes-heading">
-          <h2 id="changes-heading"
-              class="text-lg font-semibold text-heading mb-2">{% trans "Changes, talk by talk and shift by shift" %}</h2>
-          {% if changes %}
-            <ul class="text-sm space-y-2">
-              {% for group in changes %}
-                <li>
-                  <span class="font-medium text-heading">{{ group.duty.start|date:"D H:i" }} · {{ group.duty.label }}</span>
-                  <ul class="ml-4">
-                    {% for change in group.changes %}
-                      <li>
-                        {% if change.kind == "add" %}
-                          <span class="text-brand-green font-bold" aria-hidden="true">+</span>
-                          {% blocktranslate with name=change.user.label|default:"?" role=change.role.name %}{{ name }} as {{ role }}{% endblocktranslate %}
-                          {% if change.why %}<span class="text-muted">({{ change.why|join:", " }})</span>{% endif %}
-                        {% else %}
-                          <span class="text-brand-red font-bold" aria-hidden="true">−</span>
-                          {% blocktranslate with name=change.user.label|default:"?" role=change.role.name %}{{ name }} no longer {{ role }}{% endblocktranslate %}
-                        {% endif %}
-                      </li>
-                    {% endfor %}
-                  </ul>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="text-sm text-subtle">{% trans "This plan changes nothing." %}</p>
-          {% endif %}
-        </section>
-        {# ── Load per volunteer ────────────────────────────── #}
-        {% if loads %}
-          <section aria-labelledby="loads-heading">
-            <h2 id="loads-heading"
-                class="text-lg font-semibold text-heading mb-2">{% trans "Time on duty after this plan" %}</h2>
-            <table class="w-full text-sm">
-              <thead class="sr-only">
-                <tr>
-                  <th scope="col">{% trans "Volunteer" %}</th>
-                  <th scope="col">{% trans "Minutes" %}</th>
-                  <th scope="col">{% trans "Compared with the busiest" %}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for load in loads %}
-                  <tr>
-                    <th scope="row"
-                        class="py-0.5 pr-3 text-left font-normal whitespace-nowrap">{{ load.user.label|default:"?" }}</th>
-                    <td class="py-0.5 pr-3 text-right whitespace-nowrap">{{ load.minutes|duration }}</td>
-                    <td class="py-0.5 w-full">
-                      <div class="h-3 rounded {% if load.over %}bg-amber-400{% else %}bg-green-400{% endif %}"
-                           style="width: {{ load.percent }}%"></div>
-                    </td>
-                  </tr>
+          {# ── Spots left open ───────────────────────────────── #}
+          <section class="mb-6" aria-labelledby="gaps-heading">
+            <h2 id="gaps-heading" class="text-lg font-semibold text-heading mb-2">{% trans "Spots left open" %}</h2>
+            {% if gaps %}
+              <ul class="text-sm space-y-2">
+                {% for gap in gaps %}
+                  <li>
+                    <span class="font-medium text-heading">{{ gap.duty.start|date:"D H:i" }} · {{ gap.duty.label }}</span>
+                    <span class="badge badge-yellow">{{ gap.role.name }}
+                      {% if gap.missing > 1 %}× {{ gap.missing }}{% endif %}
+                    </span>
+                    <span class="block text-muted">{{ gap.reasons|join:"; " }}</span>
+                  </li>
                 {% endfor %}
-              </tbody>
-            </table>
-            <p class="text-xs text-muted mt-1">{% trans "Amber bars are above the even share." %}</p>
+              </ul>
+            {% else %}
+              <p class="text-sm text-subtle">{% trans "None. Every open spot is filled." %}</p>
+            {% endif %}
           </section>
+          {# ── Requests not granted ──────────────────────────── #}
+          {% if lost %}
+            <section class="mb-6" aria-labelledby="lost-heading">
+              <h2 id="lost-heading"
+                  class="text-lg font-semibold text-heading mb-2">{% trans "Requests not granted" %}</h2>
+              <ul class="text-sm space-y-2">
+                {% for item in lost %}
+                  <li>
+                    <span class="font-medium text-heading">{{ item.user.label|default:"?" }}</span>
+                    {% if item.role %}
+                      {% blocktranslate with role=item.role.name title=item.duty.label number=item.choice %}asked to be {{ role }} in “{{ title }}” (#{{ number }} on their list){% endblocktranslate %}
+                    {% else %}
+                      {% blocktranslate with title=item.duty.label %}asked to help in “{{ title }}”{% endblocktranslate %}
+                    {% endif %}
+                    <span class="block text-muted">{{ item.reason }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            </section>
+          {% endif %}
+          {# ── Tight room changes ────────────────────────────── #}
+          {% if tight %}
+            <section class="mb-6" aria-labelledby="tight-heading">
+              <h2 id="tight-heading"
+                  class="text-lg font-semibold text-heading mb-2">{% trans "Tight changes of place" %}</h2>
+              <ul class="text-sm space-y-1">
+                {% for name, first, second in tight %}
+                  <li>
+                    {% blocktranslate with name=name from_room=first.place_name to_room=second.place_name time=second.start|date:"D H:i" %}{{ name }} goes from {{ from_room }} to {{ to_room }} for {{ time }}.{% endblocktranslate %}
+                  </li>
+                {% endfor %}
+              </ul>
+            </section>
+          {% endif %}
+          {# ── Changes, duty by duty ─────────────────────────── #}
+          <section class="mb-6" aria-labelledby="changes-heading">
+            <h2 id="changes-heading"
+                class="text-lg font-semibold text-heading mb-2">{% trans "Changes, talk by talk and shift by shift" %}</h2>
+            {% if changes %}
+              <ul class="text-sm space-y-2">
+                {% for group in changes %}
+                  <li>
+                    <span class="font-medium text-heading">{{ group.duty.start|date:"D H:i" }} · {{ group.duty.label }}</span>
+                    <ul class="ml-4">
+                      {% for change in group.changes %}
+                        <li>
+                          {% if change.kind == "add" %}
+                            <span class="text-brand-green font-bold" aria-hidden="true">+</span>
+                            {% blocktranslate with name=change.user.label|default:"?" role=change.role.name %}{{ name }} as {{ role }}{% endblocktranslate %}
+                            {% if change.why %}<span class="text-muted">({{ change.why|join:", " }})</span>{% endif %}
+                          {% else %}
+                            <span class="text-brand-red font-bold" aria-hidden="true">−</span>
+                            {% blocktranslate with name=change.user.label|default:"?" role=change.role.name %}{{ name }} no longer {{ role }}{% endblocktranslate %}
+                          {% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="text-sm text-subtle">{% trans "This plan changes nothing." %}</p>
+            {% endif %}
+          </section>
+          {# ── Load per volunteer ────────────────────────────── #}
+          {% if loads %}
+            <section aria-labelledby="loads-heading">
+              <h2 id="loads-heading"
+                  class="text-lg font-semibold text-heading mb-2">{% trans "Time on duty after this plan" %}</h2>
+              <table class="w-full text-sm">
+                <thead class="sr-only">
+                  <tr>
+                    <th scope="col">{% trans "Volunteer" %}</th>
+                    <th scope="col">{% trans "Minutes" %}</th>
+                    <th scope="col">{% trans "Compared with the busiest" %}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for load in loads %}
+                    <tr>
+                      <th scope="row"
+                          class="py-0.5 pr-3 text-left font-normal whitespace-nowrap">{{ load.user.label|default:"?" }}</th>
+                      <td class="py-0.5 pr-3 text-right whitespace-nowrap">{{ load.minutes|duration }}</td>
+                      <td class="py-0.5 w-full">
+                        <div class="h-3 rounded {% if load.over %}bg-amber-400{% else %}bg-green-400{% endif %}"
+                             style="width: {{ load.percent }}%"></div>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              <p class="text-xs text-muted mt-1">{% trans "Amber bars are above the even share." %}</p>
+            </section>
+          {% endif %}
         {% endif %}
-      {% endif %}
-    </div>
+      </div>
+    {% endpartialdef %}
   </div>
 {% endblock content %}
