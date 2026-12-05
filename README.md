@@ -1,28 +1,41 @@
 # Conference Portal
 
-A Django application to publish talks, schedules, and live Q&A for conference events such as
-[PyCon DE](https://pycon.de/) and [PyData Berlin](https://berlin.pydata.org/).
+A Django application that runs the attendee and volunteer side of conference events such as
+[PyCon DE](https://pycon.de/) and [PyData Berlin](https://berlin.pydata.org/). It publishes talks
+and schedules, hosts live streams and Q&A, and plans which volunteer staffs which talk or shift.
 
 📖 **Full documentation:** <https://pioneershub.github.io/conference-portal/>
 
 ## Features
 
-- **Multi-event support** - manage multiple conferences from a single instance, each with its own
-  branding, talks, and users
-- **Talk management** - import talks from [Pretalx], browse by room/track/date, full-text search
-- **Schedule** - grid view organized by room and time slot
-- **Ratings** - attendees can rate talks (1-5 stars) with optional comments (only visible to admins)
-- **Q&A** - attendees can ask and vote on questions; moderators can approve, reject, or mark them as
-  answered
-- **Saved talks** - bookmark talks for quick access later
-- **Live streaming** - embed Vimeo/YouTube streams per room with automatic detection
-- **Social cards** - auto-generated talk images with speaker avatars for sharing on social media
-- **Passwordless login** - email-based login codes; no passwords for regular users
-- **Discord OAuth** - optional login via Discord with role-based access control
-- **Dark mode** - class-based toggle with [Tailwind CSS] v4
-- **HTMX** - dynamic dashboard, ratings, Q&A voting, and partial page updates without full reloads
-- **Structured logging** - JSON logs with rotating file handlers and email privacy (hashed emails)
-- **Health checks** - `/ht/` endpoint for monitoring
+- Multi-event support: one instance serves many conferences, each with its own branding, talks, and
+  users.
+- Event visibility: each event is hidden, shows only its schedule, or is fully public. Q&A has its
+  own mode per event.
+- Talks: import from [Pretalx], browse by room, track, and date, and search the full text (with
+  whole-word and case-sensitive matching).
+- Schedule: a grid by room and time slot, and a single-column agenda on phones.
+- Ratings: attendees rate talks from 1 to 5 stars. Only admins see the optional comments.
+- Q&A: attendees ask questions and vote on them. Moderators approve, reject, or mark them as
+  answered.
+- Saved talks: attendees bookmark talks for later.
+- Live streaming: Vimeo and YouTube streams per room, with automatic provider detection.
+- Staffing: each event defines volunteer roles (session chair, timekeeper, and others) for talks and
+  for shifts at stations such as the reception. Volunteers declare when they are free and rank the
+  duties they want. An automatic allocation on [OR-Tools] CP-SAT turns those answers into a plan
+  that an admin previews, applies, and locks.
+- Per-event staff: an admin makes a user staff for one event only. A ticket that marks its holder as
+  an organizer or volunteer grants this at login.
+- Social cards: generated talk images with speaker avatars for social media.
+- Passwordless login: attendees sign in with a code sent by email. The ticket check fills in their
+  name and ticket ID.
+- Discord OAuth: optional login through Discord, with role-based access control.
+- Translations: English, German, Spanish, and Brazilian Portuguese, with a language switcher and a
+  per-user language preference.
+- Responsive layout: a bottom tab bar on phones, and a dark mode with [Tailwind CSS] v4.
+- HTMX: the dashboard, ratings, Q&A votes, and the staffing grid update without full page reloads.
+- Structured logging: JSON logs with rotating file handlers. Email addresses are hashed in logs.
+- Health checks: the `/ht/` endpoint for monitoring.
 
 ## Tech stack
 
@@ -37,6 +50,7 @@ A Django application to publish talks, schedules, and live Q&A for conference ev
 | Email        | [Mailpit] (dev), [Mailgun] (prod) via [django-anymail] |
 | Logging      | [structlog] + [django-structlog]                       |
 | Talks import | [Pretalx] REST API (small in-repo `httpx2` client)     |
+| Staffing     | [OR-Tools] CP-SAT solver for the volunteer allocation  |
 | Video        | Vimeo API, YouTube embeds                              |
 | Deployment   | [Docker] multi-stage build, [Nginx], Let's Encrypt     |
 | Package mgr  | [uv]                                                   |
@@ -53,15 +67,20 @@ conference-portal/
 │   │                         # generate_fake_talks
 │   ├── templatetags/         # highlight, ratings, schedule, SVG, time filters
 │   └── tests/
-├── users/                  # Custom user model, passwordless login, Discord adapter
+├── staffing/               # Volunteer roles, stations, shifts, availability, allocation
+│   └── management/commands/  # allocate_staff
+├── users/                  # Custom user model, passwordless login, ticket details, Discord adapter
+│   └── management/commands/  # createuser
 ├── utils/                  # Email hashing, URL helpers
-├── templates/              # Django templates (base, home, talks, users, account)
+├── templates/              # Django templates (base, home, talks, staffing, users, account)
+├── locale/                 # Translation catalogs (de, es, pt_BR)
 ├── assets/css/             # Tailwind CSS source (input.css)
 ├── scripts/                # Project automation scripts (including dev-setup.sh)
 ├── static/                 # Compiled CSS/JS and per-event images
 ├── svg/                    # SVG icons loaded via template tag
 ├── docker/                 # Dockerfile, compose.yaml, entrypoint, backup scripts
 ├── nginx/                  # Example Nginx config with rate limiting and caching
+├── docs/                   # Documentation site (Zensical)
 ├── .devcontainer/          # VS Code Dev Container / GitHub Codespaces
 ├── django-vars.env         # Environment variables (template)
 └── pyproject.toml          # Dependencies and tool configuration
@@ -155,7 +174,13 @@ uv run python manage.py update_video_links \
 # Update video links from a JSON map of Pretalx codes to YouTube IDs
 uv run python manage.py update_youtube_links map.json
 
-# Generate fake data for development
+# Plan the volunteer staffing of an event (add --apply to assign the plan at once)
+uv run python manage.py allocate_staff --event my-event
+
+# Create a regular user (no password, signs in with an email code)
+uv run python manage.py createuser --email user@example.com
+
+# Generate fake talks, volunteers, and stations for development
 uv run python manage.py generate_fake_talks
 ```
 
@@ -281,6 +306,7 @@ sudo systemctl reload nginx
 [mailgun]: https://www.mailgun.com/
 [mailpit]: https://mailpit.axllent.org
 [nginx]: https://nginx.org/
+[or-tools]: https://developers.google.com/optimization
 [postgresql]: https://www.postgresql.org/
 [pretalx]: https://pretalx.com/
 [pytest]: https://docs.pytest.org/
