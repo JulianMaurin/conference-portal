@@ -248,6 +248,7 @@ rlpt
 runserver
 ryanluker
 sarif
+savedtalk
 sbom
 scannerwork
 sched

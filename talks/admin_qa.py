@@ -73,8 +73,13 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
     list_select_related = ("talk", "user")
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Question]:
-        """Annotate queryset with vote count and answer existence to avoid N+1 queries."""
-        qs = super().get_queryset(request)
+        """
+        Annotate queryset with vote count and answer existence to avoid N+1 queries.
+
+        Also prefetches the talk's speakers: the talk column prints ``Talk.__str__``, which lists
+        them, and ``list_select_related`` cannot follow a many-to-many.
+        """
+        qs = super().get_queryset(request).prefetch_related("talk__speakers")
         return qs.annotate(
             votes_count=Count("votes"),
             _has_answers=Exists(Answer.objects.filter(question=OuterRef("pk"))),

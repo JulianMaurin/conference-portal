@@ -718,6 +718,36 @@ class TestChangelistQueryCounts:
 
         assert response.status_code == HTTPStatus.OK
 
+    @pytest.mark.parametrize(
+        "url_name",
+        [
+            "admin:talks_rating_changelist",
+            "admin:talks_savedtalk_changelist",
+            "admin:talks_question_changelist",
+        ],
+    )
+    def test_talk_column_does_not_query_speakers_per_row(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        url_name: str,
+    ) -> None:
+        """The talk column prints ``Talk.__str__``, which lists speakers; prefetch them once."""
+        event = baker.make(Event, slug="speaker-queries", name="Speaker queries", year=2099)
+        for offset in range(6):
+            talk = baker.make(Talk, event=event, title=f"Talk {offset}")
+            talk.speakers.add(baker.make(Speaker, name=f"Speaker {offset}"))
+            voter = baker.make(CustomUser, email=f"voter{offset}@example.com")
+            baker.make(Rating, talk=talk, user=voter, score=4)
+            baker.make(SavedTalk, talk=talk, user=voter)
+            baker.make(Question, talk=talk, user=voter, content=f"Question {offset}")
+
+        client.force_login(admin_user)
+        with assert_no_n_plus_one(exempt=("SAVEPOINT", "django_session", "users_customuser")):
+            response = client.get(reverse(url_name))
+
+        assert response.status_code == HTTPStatus.OK
+
     def test_question_changelist_filter_does_not_scale_with_talks(
         self,
         rf: RequestFactory,

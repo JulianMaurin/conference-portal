@@ -85,6 +85,10 @@ class RatingAdmin(admin.ModelAdmin[Rating]):
         ),
     ]
 
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Rating]:
+        """Prefetch the speakers that ``Talk.__str__`` lists in the talk column."""
+        return super().get_queryset(request).prefetch_related("talk__speakers")
+
     @admin.display(boolean=True, description=_("Has Comment"))
     def has_comment(self, obj: Rating) -> bool:
         """Display whether the rating has a comment."""
@@ -103,3 +107,7 @@ class SavedTalkAdmin(admin.ModelAdmin[SavedTalk]):
     # Both columns dereference related rows; without this the changelist runs
     # an extra SELECT per row.
     list_select_related = ("user", "talk")
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[SavedTalk]:
+        """Prefetch the speakers that ``Talk.__str__`` lists; a many-to-many needs its own query."""
+        return super().get_queryset(request).prefetch_related("talk__speakers")
