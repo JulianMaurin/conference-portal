@@ -637,6 +637,25 @@ class TestHardening:
 
         assert lock.call_args_list == [mock.call(event.pk)] * 2
 
+    def test_toggling_a_lock_takes_the_event_lock(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        event: Event,
+        talk: Talk,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """A lock set while a plan is applied must not slip in after the plan's staleness check."""
+        assignment = put(moderator, talk, source=Assignment.Source.AUTO)
+        client.force_login(admin_user)
+
+        with mock.patch("staffing.services.lock_staffing") as lock:
+            client.post(reverse("staffing_lock", args=[assignment.pk]))
+
+        assert lock.call_args_list == [mock.call(event.pk)]
+        assert Assignment.objects.get().locked is True
+
 
 @pytest.mark.django_db
 def test_needs_attention_lists_flags_and_mismatches(

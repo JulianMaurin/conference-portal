@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -612,6 +613,15 @@ def toggle_lock_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
     ).first()
     if assignment is None:
         raise Http404
-    assignment.locked = not assignment.locked
-    assignment.save(update_fields=["locked"])
-    return respond_with_grid(request, duty_of(assignment), services.Outcome())
+    duty = duty_of(assignment)
+    with transaction.atomic():
+        # Under the event's staffing lock, like every other change to assignments. Otherwise a lock
+        # set while a plan is being applied could commit after the plan's staleness check, and the
+        # plan would still replace the assignment that was just locked.
+        services.lock_staffing(duty.event_id)
+        current = Assignment.objects.filter(pk=assignment.pk).first()
+        if current is None:
+            raise Http404
+        current.locked = not current.locked
+        current.save(update_fields=["locked"])
+    return respond_with_grid(request, duty, services.Outcome())
