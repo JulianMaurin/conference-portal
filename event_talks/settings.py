@@ -1022,9 +1022,13 @@ STAFFING_TAKE_WINDOW_MINUTES = env.int("STAFFING_TAKE_WINDOW_MINUTES", default=3
 # Parallel workers of the automatic allocation's solver. The search is repeatable for a given
 # number, so changing it can change which of several equally good plans comes out.
 STAFFING_SOLVER_WORKERS = env.int("STAFFING_SOLVER_WORKERS", default=8)
-# Compute the allocation in a background thread, because it can outlast a web request. Tests turn
-# this off to get the result within the request.
-STAFFING_RUN_IN_BACKGROUND = True
+# Django 6 Tasks framework: run background tasks (such as CP-SAT allocation runs) on a daemon
+# thread after commit in production; tests override this to ImmediateBackend so runs finish inline.
+TASKS = {
+    "default": {
+        "BACKEND": "utils.task_backends.ThreadTaskBackend",
+    },
+}
 SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="production" if not DEBUG else "development")
 SENTRY_TRACES_SAMPLE_RATE = env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0)
 SENTRY_SEND_DEFAULT_PII = env.bool("SENTRY_SEND_DEFAULT_PII", default=False)

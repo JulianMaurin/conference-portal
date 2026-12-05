@@ -175,10 +175,8 @@ class TestPartialReallocation:
     def test_view_accepts_scope_and_ignores_cross_event_room(
         self,
         client: Client,
-        settings: object,
     ) -> None:
         """Store valid scope fields on AllocationRun and ignore foreign room ids."""
-        settings.STAFFING_RUN_IN_BACKGROUND = False  # type: ignore[attr-defined]
         event = Event.objects.create(name="Main Conf", slug="main-conf-scope", year=2099)
         other_event = Event.objects.create(name="Other Conf", slug="other-conf-scope", year=2099)
         room = Room.objects.create(event=event, name="Main Hall")

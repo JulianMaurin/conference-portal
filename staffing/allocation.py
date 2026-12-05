@@ -12,7 +12,6 @@ the same way.
 
 import hashlib
 import json
-import threading
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import timedelta
@@ -20,8 +19,9 @@ from typing import TYPE_CHECKING, Any, Self
 
 import structlog
 from django.conf import settings
-from django.db import connections, transaction
+from django.db import transaction
 from django.db.models import Q
+from django.tasks import task
 from django.utils import timezone
 
 from talks.models import Talk
@@ -518,12 +518,10 @@ def execute_run(run_id: int) -> None:
     run.save()
 
 
-def _execute_in_thread(run_id: int) -> None:
-    """Run ``execute_run`` in a background thread and give its database connection back."""
-    try:
-        execute_run(run_id)
-    finally:
-        connections.close_all()
+@task
+def execute_run_task(run_id: int) -> None:
+    """Django 6 task wrapper around ``execute_run``."""
+    execute_run(run_id)
 
 
 def running_run(event: Event) -> AllocationRun | None:
@@ -580,12 +578,8 @@ def start_run(
     before that. Raises ``RunInProgressError`` like ``create_run``.
     """
     run = create_run(event, user, mode, effort, scope=scope)
-    if settings.STAFFING_RUN_IN_BACKGROUND:
-        thread = threading.Thread(target=_execute_in_thread, args=(run.pk,), daemon=True)
-        transaction.on_commit(thread.start)
-    else:
-        execute_run(run.pk)
-        run.refresh_from_db()
+    execute_run_task.enqueue(run.pk)
+    run.refresh_from_db()
     return run
 
 

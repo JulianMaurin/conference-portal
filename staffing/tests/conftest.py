@@ -39,7 +39,9 @@ def _allocation_runs_inline(settings: Settings) -> None:
 
     A test runs in a transaction that a second thread, with its own connection, cannot see.
     """
-    settings.STAFFING_RUN_IN_BACKGROUND = False
+    settings.TASKS = {
+        "default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"},
+    }
 
 
 # Talks and rooms are event-scoped and access is gated on event membership, so every fixture shares

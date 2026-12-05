@@ -861,34 +861,38 @@ class TestRunLifecycle:
         event: Event,
         admin_user: CustomUser,
     ) -> None:
-        """With the setting on, the run is returned still running and a thread is queued."""
-        settings.STAFFING_RUN_IN_BACKGROUND = True
+        """With ThreadTaskBackend, the run returns still running and a daemon thread is queued."""
+        settings.TASKS = {"default": {"BACKEND": "utils.task_backends.ThreadTaskBackend"}}
 
         with (
-            mock.patch("staffing.allocation.threading.Thread") as thread_class,
+            mock.patch("utils.task_backends.threading.Thread") as thread_class,
             django_capture_on_commit_callbacks(execute=True),
         ):
             run = _run(event, admin_user)
 
         assert run.status == AllocationRun.Status.RUNNING
-        thread_class.assert_called_once_with(
-            target=allocation._execute_in_thread,
-            args=(run.pk,),
-            daemon=True,
-        )
+        thread_class.assert_called_once()
+        assert thread_class.call_args.kwargs["daemon"] is True
         thread_class.return_value.start.assert_called_once_with()
 
     def test_thread_body_runs_and_closes_its_connections(
         self,
+        settings: Settings,
         event: Event,
         admin_user: CustomUser,
         talk: Talk,
     ) -> None:
-        """The thread computes the preview and gives its database connection back."""
+        """The task thread computes the preview and gives its database connection back."""
+        settings.TASKS = {"default": {"BACKEND": "utils.task_backends.ThreadTaskBackend"}}
         run = AllocationRun.objects.create(event=event, created_by=admin_user, effort=5)
 
-        with mock.patch("staffing.allocation.connections.close_all") as close_all:
-            allocation._execute_in_thread(run.pk)
+        with mock.patch("utils.task_backends.threading.Thread") as thread_class:
+            allocation.execute_run_task.enqueue(run.pk)
+
+        target = thread_class.call_args.kwargs["target"]
+        args = thread_class.call_args.kwargs["args"]
+        with mock.patch("utils.task_backends.connections.close_all") as close_all:
+            target(*args)
 
         run.refresh_from_db()
         assert run.status == AllocationRun.Status.PREVIEW
@@ -913,8 +917,8 @@ class TestRunLifecycle:
         admin_user: CustomUser,
     ) -> None:
         """A double click must not start a second search for the same event."""
-        settings.STAFFING_RUN_IN_BACKGROUND = True
-        with mock.patch("staffing.allocation.threading.Thread"):
+        settings.TASKS = {"default": {"BACKEND": "utils.task_backends.ThreadTaskBackend"}}
+        with mock.patch("utils.task_backends.threading.Thread"):
             first = _run(event, admin_user)
 
             with pytest.raises(allocation.RunInProgressError) as caught:
@@ -930,11 +934,11 @@ class TestRunLifecycle:
         admin_user: CustomUser,
     ) -> None:
         """The limit is per event, so two events can each be planned at once."""
-        settings.STAFFING_RUN_IN_BACKGROUND = True
+        settings.TASKS = {"default": {"BACKEND": "utils.task_backends.ThreadTaskBackend"}}
         other: Event = baker.make("events.Event", slug="other-event")
         AllocationRun.objects.create(event=other, created_by=admin_user)
 
-        with mock.patch("staffing.allocation.threading.Thread"):
+        with mock.patch("utils.task_backends.threading.Thread"):
             run = _run(event, admin_user)
 
         assert run.event == event
