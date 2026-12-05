@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 
 from talks.models import (
-    EMPTY_TRACK_NAME,
     FAR_FUTURE,
     PendingPretalxChange,
     Room,
@@ -93,7 +92,8 @@ def _apply_create(change: PendingPretalxChange) -> Talk:
         start_time=_parse_datetime(payload.get("start_time")),
         duration=_parse_duration(payload.get("duration_seconds")),
         room=room,
-        track=payload.get("track") or EMPTY_TRACK_NAME,
+        # Left empty, ``save()`` fills in the default for the presentation type.
+        track=payload.get("track") or "",
         external_image_url=payload.get("image_url") or "",
         pretalx_link=payload.get("pretalx_link", ""),
         event=change.event,

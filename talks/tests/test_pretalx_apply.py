@@ -64,6 +64,33 @@ class TestApplyCreate:
         change.refresh_from_db()
         assert change.is_applied
 
+    @pytest.mark.parametrize(
+        ("presentation_type", "stored_track"),
+        [("Talk", "No track"), ("Lightning", "Lightning Talks")],
+    )
+    def test_empty_track_gets_the_model_default(
+        self, presentation_type: str, stored_track: str
+    ) -> None:
+        """An empty track gets the same default as a direct import, lightning talks included."""
+        change = PendingPretalxChange.objects.create(
+            event=_make_event(),
+            pretalx_code="NEW002",
+            kind=PendingPretalxChange.Kind.CREATE,
+            pretalx_payload={
+                "title": "No Track Yet",
+                "start_time": datetime(2026, 4, 29, 10, 0, tzinfo=UTC).isoformat(),
+                "track": "",
+                "presentation_type": presentation_type,
+                "pretalx_link": "https://pretalx/talk/NEW002",
+                "speakers": [],
+            },
+        )
+
+        talk = apply_change(change)
+
+        assert talk is not None
+        assert talk.track == stored_track
+
 
 class TestApplyUpdate:
     """UPDATE rows only touch fields listed in ``field_diffs``; other fields survive."""
