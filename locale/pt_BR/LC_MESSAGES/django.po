@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 00:08+0100\n"
+"POT-Creation-Date: 2026-11-23 00:15+0100\n"
 "PO-Revision-Date: 2026-06-17 21:02+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -916,120 +916,124 @@ msgstr "fica no mesmo lugar depois de uma tarefa que já tem"
 msgid "already here in another role"
 msgstr "já está aqui em outra função"
 
-#: staffing/views_allocation.py:185
+#: staffing/views_allocation.py:187
+msgid "The account is deactivated."
+msgstr "A conta está desativada."
+
+#: staffing/views_allocation.py:189
 msgid "No longer free at this time."
 msgstr "Não está mais livre neste horário."
 
-#: staffing/views_allocation.py:192
+#: staffing/views_allocation.py:209
 msgid "Plans to be in an audience at this time."
 msgstr "Planeja estar na plateia neste horário."
 
-#: staffing/views_allocation.py:194
+#: staffing/views_allocation.py:211
 msgid "Ruled out this duty."
 msgstr "Descartou esta tarefa."
 
-#: staffing/views_allocation.py:196
+#: staffing/views_allocation.py:213
 msgid "Ruled out this place."
 msgstr "Descartou este lugar."
 
-#: staffing/views_allocation.py:198
+#: staffing/views_allocation.py:215
 msgid "Ruled out this role."
 msgstr "Descartou esta função."
 
-#: staffing/views_allocation.py:223
+#: staffing/views_allocation.py:237
 #, python-format
 msgid "Gave up the spot: %(reason)s"
 msgstr "Cedeu a vaga: %(reason)s"
 
-#: staffing/views_allocation.py:224
+#: staffing/views_allocation.py:238
 msgid "no reason given"
 msgstr "sem motivo informado"
 
-#: staffing/views_allocation.py:277
+#: staffing/views_allocation.py:291
 msgid "A plan for this event is already being computed."
 msgstr "Um plano para este evento já está sendo calculado."
 
-#: staffing/views_allocation.py:384
+#: staffing/views_allocation.py:398
 msgid "(deleted user)"
 msgstr "(conta excluída)"
 
-#: staffing/views_allocation.py:398
+#: staffing/views_allocation.py:412
 #, python-format
 msgid "asked for this, #%(number)s on their list"
 msgstr "pediu isto, nº %(number)s da lista"
 
-#: staffing/views_allocation.py:427
+#: staffing/views_allocation.py:441
 msgid "Nobody is free here at this time."
 msgstr "Ninguém está livre aqui neste horário."
 
-#: staffing/views_allocation.py:430
+#: staffing/views_allocation.py:444
 #, python-format
 msgid "%(n)s volunteer is on duty elsewhere at that time"
 msgid_plural "%(n)s volunteers are on duty elsewhere at that time"
 msgstr[0] "%(n)s pessoa está na escala em outro lugar nesse horário"
 msgstr[1] "%(n)s pessoas estão na escala em outro lugar nesse horário"
 
-#: staffing/views_allocation.py:435
+#: staffing/views_allocation.py:449
 #, python-format
 msgid "%(n)s volunteer has reached their daily limit"
 msgid_plural "%(n)s volunteers have reached their daily limit"
 msgstr[0] "%(n)s pessoa atingiu o limite diário"
 msgstr[1] "%(n)s pessoas atingiram o limite diário"
 
-#: staffing/views_allocation.py:440
+#: staffing/views_allocation.py:454
 #, python-format
 msgid "%(n)s volunteer would have to change places too quickly"
 msgid_plural "%(n)s volunteers would have to change places too quickly"
 msgstr[0] "%(n)s pessoa teria que trocar de lugar rápido demais"
 msgstr[1] "%(n)s pessoas teriam que trocar de lugar rápido demais"
 
-#: staffing/views_allocation.py:445
+#: staffing/views_allocation.py:459
 #, python-format
 msgid "%(n)s volunteer already has another role here"
 msgid_plural "%(n)s volunteers already have another role here"
 msgstr[0] "%(n)s pessoa já tem outra função aqui"
 msgstr[1] "%(n)s pessoas já têm outra função aqui"
 
-#: staffing/views_allocation.py:450
+#: staffing/views_allocation.py:464
 #, python-format
 msgid "%(n)s volunteer already does a fair share"
 msgid_plural "%(n)s volunteers already do a fair share"
 msgstr[0] "%(n)s pessoa já faz uma parte justa"
 msgstr[1] "%(n)s pessoas já fazem uma parte justa"
 
-#: staffing/views_allocation.py:455
+#: staffing/views_allocation.py:469
 #, python-format
 msgid "%(n)s volunteer fits better elsewhere in the plan"
 msgid_plural "%(n)s volunteers fit better elsewhere in the plan"
 msgstr[0] "%(n)s pessoa se encaixa melhor em outra parte do plano"
 msgstr[1] "%(n)s pessoas se encaixam melhor em outra parte do plano"
 
-#: staffing/views_allocation.py:467
+#: staffing/views_allocation.py:481
 msgid "The role was already filled by an assignment that stays."
 msgstr "A função já estava preenchida por uma alocação que é mantida."
 
-#: staffing/views_allocation.py:469
+#: staffing/views_allocation.py:483
 msgid "Gets another of their asks at that time instead."
 msgstr "Recebe em vez disso outro dos seus pedidos nesse horário."
 
-#: staffing/views_allocation.py:472
+#: staffing/views_allocation.py:486
 #, python-format
 msgid "Needed at the same time in: %(talk)s"
 msgstr "Necessária no mesmo horário em: %(talk)s"
 
-#: staffing/views_allocation.py:477
+#: staffing/views_allocation.py:491
 #, python-format
 msgid ""
 "%(winners)s also asked for it, and has a lower load or answered earlier."
 msgstr ""
 "Também foi pedida por %(winners)s, com menos carga ou com resposta anterior."
 
-#: staffing/views_allocation.py:480
+#: staffing/views_allocation.py:494
 #, python-format
 msgid "The plan works out better with %(winners)s here."
 msgstr "O plano fica melhor com %(winners)s nesta vaga."
 
-#: staffing/views_allocation.py:481
+#: staffing/views_allocation.py:495
 msgid ""
 "It did not fit the rest of the plan, for example a daily limit or a change "
 "of place."
@@ -1037,7 +1041,7 @@ msgstr ""
 "Não se encaixou no restante do plano, por exemplo por um limite diário ou "
 "uma troca de lugar."
 
-#: staffing/views_allocation.py:580
+#: staffing/views_allocation.py:594
 msgid ""
 "This plan was not applied. Something changed since it was computed, or it "
 "was already applied or discarded. Start a new run."
@@ -1045,7 +1049,7 @@ msgstr ""
 "Este plano não foi aplicado. Algo mudou desde que ele foi calculado, ou ele "
 "já tinha sido aplicado ou descartado. Inicie uma nova execução."
 
-#: staffing/views_allocation.py:585
+#: staffing/views_allocation.py:599
 msgid "The plan is applied."
 msgstr "O plano foi aplicado."
 
@@ -1654,15 +1658,15 @@ msgstr "Código da submissão no Pretalx (ex.: 'ABC123')"
 msgid "Local talk this change targets (null for CREATE)"
 msgstr "Palestra local que esta alteração afeta (nulo para CREATE)"
 
-#: talks/models_pretalx.py:70
+#: talks/models_pretalx.py:71
 msgid ""
 "Whether this change would create, update, or delete the talk, or only warns "
 "that it is no longer on Pretalx"
 msgstr ""
-"Se esta alteração criaria, atualizaria ou excluiria a palestra, ou apenas avisa que ela "
-"não está mais no Pretalx"
+"Se esta alteração criaria, atualizaria ou excluiria a palestra, ou apenas "
+"avisa que ela não está mais no Pretalx"
 
-#: talks/models_pretalx.py:76
+#: talks/models_pretalx.py:79
 msgid ""
 "Per-field diff: {field_name: {old: <value>, new: <value>}}. Empty for CREATE/"
 "DELETE."
@@ -1670,11 +1674,11 @@ msgstr ""
 "Diff por campo: {field_name: {old: <value>, new: <value>}}. Vazio para "
 "CREATE/DELETE."
 
-#: talks/models_pretalx.py:82
+#: talks/models_pretalx.py:85
 msgid "Speaker M2M diff: {added: [{code, name}], removed: [...]}."
 msgstr "Diff M2M de palestrantes: {added: [{code, name}], removed: [...]}."
 
-#: talks/models_pretalx.py:88
+#: talks/models_pretalx.py:91
 msgid ""
 "Full snapshot of the new values to apply. Self-contained so applying does "
 "not require re-fetching Pretalx."
@@ -1682,42 +1686,42 @@ msgstr ""
 "Snapshot completo dos novos valores a aplicar. Autocontido, de modo que "
 "aplicar não exige consultar o Pretalx novamente."
 
-#: talks/models_pretalx.py:94
+#: talks/models_pretalx.py:97
 msgid "When this diff was first observed"
 msgstr "Quando este diff foi observado pela primeira vez"
 
-#: talks/models_pretalx.py:98
+#: talks/models_pretalx.py:101
 msgid "Most recent detect run that confirmed this diff"
 msgstr "Execução de detecção mais recente que confirmou este diff"
 
-#: talks/models_pretalx.py:103
+#: talks/models_pretalx.py:106
 msgid "When the change was applied to the local Talk (null = still pending)"
 msgstr ""
 "Quando a alteração foi aplicada à palestra local (nulo = ainda pendente)"
 
-#: talks/models_pretalx.py:111
+#: talks/models_pretalx.py:114
 msgid "Admin who applied this change"
 msgstr "Administrador que aplicou esta alteração"
 
-#: talks/models_pretalx.py:116
+#: talks/models_pretalx.py:119
 msgid "When the change was dismissed (null = still pending)"
 msgstr "Quando a alteração foi descartada (nulo = ainda pendente)"
 
-#: talks/models_pretalx.py:124
+#: talks/models_pretalx.py:127
 msgid "Admin who dismissed this change"
 msgstr "Administrador que descartou esta alteração"
 
-#: talks/models_pretalx.py:129
+#: talks/models_pretalx.py:132
 msgid "When this change was last sent in a digest email (null = not sent yet)"
 msgstr ""
 "Quando esta alteração foi enviada pela última vez em um e-mail de resumo "
 "(null = ainda não enviada)"
 
-#: talks/models_pretalx.py:135
+#: talks/models_pretalx.py:138
 msgid "Pending Pretalx change"
 msgstr "Alteração pendente do Pretalx"
 
-#: talks/models_pretalx.py:136
+#: talks/models_pretalx.py:139
 msgid "Pending Pretalx changes"
 msgstr "Alterações pendentes do Pretalx"
 
@@ -2721,7 +2725,7 @@ msgstr ""
 "participam do plano automático."
 
 #: templates/staffing/allocation.html:114
-#: templates/staffing/allocation_run.html:174
+#: templates/staffing/allocation_run.html:178
 msgid "Volunteer"
 msgstr "Voluntário"
 
@@ -2745,22 +2749,27 @@ msgstr "ainda não informou nada"
 msgid "Earlier runs"
 msgstr "Execuções anteriores"
 
-#: templates/staffing/allocation_run.html:21
+#: templates/staffing/allocation_run.html:22
 #, python-format
 msgid "Run of %(when)s by %(who)s. %(mode)s."
 msgstr "Execução de %(when)s por %(who)s. %(mode)s."
 
-#: templates/staffing/allocation_run.html:26
+#: templates/staffing/allocation_run.html:24
+#, python-format
+msgid "Run of %(when)s. %(mode)s."
+msgstr "Execução de %(when)s. %(mode)s."
+
+#: templates/staffing/allocation_run.html:30
 msgid "Computing the plan. This page updates by itself when it is ready."
 msgstr ""
 "O plano está sendo calculado. Esta página se atualiza sozinha quando ele "
 "estiver pronto."
 
-#: templates/staffing/allocation_run.html:29
+#: templates/staffing/allocation_run.html:33
 msgid "This run did not finish. Start a new one."
 msgstr "Esta execução não terminou. Inicie uma nova."
 
-#: templates/staffing/allocation_run.html:32
+#: templates/staffing/allocation_run.html:36
 msgid ""
 "This run failed. Start a new one. If it fails again, pass this message on to "
 "the site administrators:"
@@ -2768,16 +2777,16 @@ msgstr ""
 "Esta execução falhou. Inicie uma nova. Se falhar de novo, repasse esta "
 "mensagem à administração do site:"
 
-#: templates/staffing/allocation_run.html:40
+#: templates/staffing/allocation_run.html:44
 msgid "Preview: nothing is assigned yet"
 msgstr "Prévia: nada foi alocado ainda"
 
-#: templates/staffing/allocation_run.html:47
+#: templates/staffing/allocation_run.html:51
 #, python-format
 msgid "The plan fills %(filled)s of %(open)s open spots."
 msgstr "O plano preenche %(filled)s de %(open)s vagas abertas."
 
-#: templates/staffing/allocation_run.html:50
+#: templates/staffing/allocation_run.html:54
 #, python-format
 msgid ""
 "It adds %(added)s assignments, removes %(removed)s earlier automatic ones, "
@@ -2786,19 +2795,19 @@ msgstr ""
 "Ele adiciona %(added)s alocações, remove %(removed)s automáticas anteriores "
 "e mantém %(kept)s delas como estão."
 
-#: templates/staffing/allocation_run.html:53
+#: templates/staffing/allocation_run.html:57
 #, python-format
 msgid "%(volunteers)s volunteers take part. An even share is %(share)s each."
 msgstr ""
 "%(volunteers)s voluntários participam. Uma divisão igual é de %(share)s para "
 "cada um."
 
-#: templates/staffing/allocation_run.html:57
+#: templates/staffing/allocation_run.html:61
 #, python-format
 msgid "Proven to be the best plan under the rules (%(seconds)s s)."
 msgstr "Comprovadamente o melhor plano segundo as regras (%(seconds)s s)."
 
-#: templates/staffing/allocation_run.html:59
+#: templates/staffing/allocation_run.html:63
 #, python-format
 msgid ""
 "The best plan found in the time given (%(seconds)s s). A thorough search can "
@@ -2807,7 +2816,7 @@ msgstr ""
 "O melhor plano encontrado no tempo dado (%(seconds)s s). Uma busca minuciosa "
 "pode encontrar um um pouco melhor."
 
-#: templates/staffing/allocation_run.html:65
+#: templates/staffing/allocation_run.html:69
 msgid ""
 "The schedule, the staffing, or someone's availability changed since this "
 "plan was computed, so it can no longer be applied. Start a new run."
@@ -2816,76 +2825,76 @@ msgstr ""
 "plano foi calculado, por isso ele não pode mais ser aplicado. Inicie uma "
 "nova execução."
 
-#: templates/staffing/allocation_run.html:73
+#: templates/staffing/allocation_run.html:77
 msgid "Apply this plan"
 msgstr "Aplicar este plano"
 
-#: templates/staffing/allocation_run.html:78
+#: templates/staffing/allocation_run.html:82
 msgid "Discard"
 msgstr "Descartar"
 
-#: templates/staffing/allocation_run.html:85
+#: templates/staffing/allocation_run.html:89
 msgid "Spots left open"
 msgstr "Vagas que ficam abertas"
 
-#: templates/staffing/allocation_run.html:99
+#: templates/staffing/allocation_run.html:103
 msgid "None. Every open spot is filled."
 msgstr "Nenhuma. Todas as vagas abertas estão preenchidas."
 
-#: templates/staffing/allocation_run.html:106
+#: templates/staffing/allocation_run.html:110
 msgid "Requests not granted"
 msgstr "Pedidos não atendidos"
 
-#: templates/staffing/allocation_run.html:112
+#: templates/staffing/allocation_run.html:116
 #, python-format
 msgid "asked to be %(role)s in “%(title)s” (#%(number)s on their list)"
 msgstr "pediu para ser %(role)s em “%(title)s” (nº %(number)s da lista)"
 
-#: templates/staffing/allocation_run.html:114
+#: templates/staffing/allocation_run.html:118
 #, python-format
 msgid "asked to help in “%(title)s”"
 msgstr "pediu para ajudar em “%(title)s”"
 
-#: templates/staffing/allocation_run.html:126
+#: templates/staffing/allocation_run.html:130
 msgid "Tight changes of place"
 msgstr "Trocas de lugar apertadas"
 
-#: templates/staffing/allocation_run.html:130
+#: templates/staffing/allocation_run.html:134
 #, python-format
 msgid "%(name)s goes from %(from_room)s to %(to_room)s for %(time)s."
 msgstr "%(name)s vai de %(from_room)s para %(to_room)s para as %(time)s."
 
-#: templates/staffing/allocation_run.html:139
+#: templates/staffing/allocation_run.html:143
 msgid "Changes, talk by talk and shift by shift"
 msgstr "Mudanças, palestra por palestra e turno por turno"
 
-#: templates/staffing/allocation_run.html:150
+#: templates/staffing/allocation_run.html:154
 #, python-format
 msgid "%(name)s as %(role)s"
 msgstr "%(name)s como %(role)s"
 
-#: templates/staffing/allocation_run.html:154
+#: templates/staffing/allocation_run.html:158
 #, python-format
 msgid "%(name)s no longer %(role)s"
 msgstr "%(name)s deixa de ser %(role)s"
 
-#: templates/staffing/allocation_run.html:163
+#: templates/staffing/allocation_run.html:167
 msgid "This plan changes nothing."
 msgstr "Este plano não muda nada."
 
-#: templates/staffing/allocation_run.html:170
+#: templates/staffing/allocation_run.html:174
 msgid "Time on duty after this plan"
 msgstr "Tempo na escala depois deste plano"
 
-#: templates/staffing/allocation_run.html:175
+#: templates/staffing/allocation_run.html:179
 msgid "Minutes"
 msgstr "Minutos"
 
-#: templates/staffing/allocation_run.html:176
+#: templates/staffing/allocation_run.html:180
 msgid "Compared with the busiest"
 msgstr "Em comparação com quem mais faz"
 
-#: templates/staffing/allocation_run.html:193
+#: templates/staffing/allocation_run.html:197
 msgid "Amber bars are above the even share."
 msgstr "As barras âmbar estão acima da divisão equilibrada."
 
@@ -3779,7 +3788,9 @@ msgstr ""
 msgid ""
 "This is a live stream. Please skip manually to %(start_time)s to see the "
 "start of the talk."
-msgstr "Esta é uma transmissão ao vivo. Avance manualmente até %(start_time)s para ver o início da palestra."
+msgstr ""
+"Esta é uma transmissão ao vivo. Avance manualmente até %(start_time)s para "
+"ver o início da palestra."
 
 #: templates/talks/talk_detail.html:147
 #, python-format
