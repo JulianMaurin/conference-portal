@@ -36,14 +36,48 @@
             </label>
           {% endfor %}
         </fieldset>
-        <div>
-          <label class="form-label" for="effort">{% trans "How long to search" %}</label>
-          <select id="effort" name="effort" class="form-select w-full md:w-auto">
-            <option value="quick">{% trans "Quick (a few seconds per day of the event)" %}</option>
-            <option value="normal" selected>{% trans "Normal (about ten seconds per day)" %}</option>
-            <option value="thorough">{% trans "Thorough (about thirty seconds per day)" %}</option>
-          </select>
+        <div class="flex flex-wrap gap-4">
+          {% if scope_dates %}
+            <div>
+              <label class="form-label" for="scope-date">{% trans "Day (optional)" %}</label>
+              <select id="scope-date"
+                      name="scope_date"
+                      class="form-select w-full md:w-auto">
+                <option value="">{% trans "All days" %}</option>
+                {% for day in scope_dates %}
+                  <option value="{{ day|date:'Y-m-d' }}">{{ day|date:"D, M j, Y" }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endif %}
+          {% if scope_rooms or scope_stations %}
+            <div>
+              <label class="form-label" for="scope-place">{% trans "Room or station (optional)" %}</label>
+              <select id="scope-place"
+                      name="scope_place"
+                      class="form-select w-full md:w-auto">
+                <option value="">{% trans "All rooms and stations" %}</option>
+                {% for room in scope_rooms %}
+                  <option value="room:{{ room.pk }}">{{ room.name }}</option>
+                {% endfor %}
+                {% for station in scope_stations %}
+                  <option value="station:{{ station.pk }}">{{ station.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endif %}
+          <div>
+            <label class="form-label" for="effort">{% trans "How long to search" %}</label>
+            <select id="effort" name="effort" class="form-select w-full md:w-auto">
+              <option value="quick">{% trans "Quick (a few seconds per day of the event)" %}</option>
+              <option value="normal" selected>{% trans "Normal (about ten seconds per day)" %}</option>
+              <option value="thorough">{% trans "Thorough (about thirty seconds per day)" %}</option>
+            </select>
+          </div>
         </div>
+        <p class="text-xs text-subtle">
+          {% trans "Pick a single day or room to re-allocate after no-shows; assignments outside that scope stay fixed and still count toward fairness." %}
+        </p>
         <div>
           <button type="submit" class="btn-primary min-h-11">{% trans "Compute a preview" %}</button>
         </div>
@@ -146,6 +180,7 @@
               <a href="{% url 'staffing_allocation_detail' run.pk %}"
                  class="hover:underline text-brand-blue">{{ run.created_at|date:"SHORT_DATETIME_FORMAT" }}</a>
               <span class="badge badge-gray">{{ run.get_status_display }}</span>
+              {% if run.scope_label %}<span class="badge badge-blue">{{ run.scope_label }}</span>{% endif %}
               <span class="text-muted">{{ run.created_by.label }}</span>
             </li>
           {% endfor %}

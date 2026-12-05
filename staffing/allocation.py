@@ -14,9 +14,9 @@ import hashlib
 import json
 import threading
 from collections import defaultdict
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import structlog
 from django.conf import settings
@@ -42,7 +42,7 @@ from .models import (
 
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import date, datetime
 
     from events.models import Event
     from users.models import CustomUser
@@ -120,6 +120,38 @@ def _event_duties(event: Event) -> list[Duty]:
     return sort_duties([*(Duty(t) for t in talks), *(Duty(s) for s in shifts)])
 
 
+@dataclass(frozen=True)
+class AllocationScope:
+    """
+    Optional day and/or place filter limiting which duties a run may plan or replace.
+
+    Duties outside the scope remain in the problem as fixed load, so existing assignments on other
+    days or in other rooms are never touched and still count toward fairness, daily limits,
+    overlaps, and tight room changes.
+    """
+
+    day: date | None = None
+    room_id: int | None = None
+    station_id: int | None = None
+
+    @classmethod
+    def from_run(cls, run: AllocationRun) -> Self:
+        """Build the scope stored on *run*."""
+        return cls(
+            day=run.scope_date,
+            room_id=run.scope_room_id,
+            station_id=run.scope_station_id,
+        )
+
+    def includes(self, duty: Duty) -> bool:
+        """Return whether *duty* falls inside this scope."""
+        if self.day is not None and timezone.localtime(duty.start).date() != self.day:
+            return False
+        if self.room_id is not None and duty.place != ("room", self.room_id):
+            return False
+        return not (self.station_id is not None and duty.place != ("station", self.station_id))
+
+
 class _ProblemBuilder:
     """
     Reads one event into a ``solver.Problem``.
@@ -128,13 +160,22 @@ class _ProblemBuilder:
     existing assignments this run has to leave alone.
     """
 
-    def __init__(self, event: Event, mode: str, now: datetime) -> None:
+    def __init__(
+        self,
+        event: Event,
+        mode: str,
+        now: datetime,
+        scope: AllocationScope | None = None,
+    ) -> None:
         """Load the duties and the current assignments of *event*."""
         self.event = event
+        self.scope = scope or AllocationScope()
         self.duties = _event_duties(event)
-        # Duties that already ended take part only as load: the past is not replanned.
+        # Duties that already ended or lie outside the scope take part only as load: they are not
+        # replanned, and their existing assignments stay fixed for fairness and overlap checks.
         self.over = {d.key for d in self.duties if d.end <= now}
-        self.coming = [d for d in self.duties if d.key not in self.over]
+        self.in_scope = {d.key for d in self.duties if self.scope.includes(d)}
+        self.coming = [d for d in self.duties if d.key not in self.over and d.key in self.in_scope]
         # Nobody is moved off a duty that is running, or close enough to its start that volunteers
         # may already take open spots in it: the people there are on their way or at work. Such a
         # duty can still get help for an empty slot.
@@ -153,11 +194,12 @@ class _ProblemBuilder:
             if key not in known:
                 self.outside.append(assignment)
                 continue
-            # Only automatic assignments that nobody locked or flagged, in "plan again" mode.
+            # Only unlocked, unflagged automatic assignments inside the scope, in "plan again" mode.
             may_replace = (
                 mode == AllocationRun.Mode.FULL
                 and key not in self.over
                 and key not in self.started
+                and key in self.in_scope
                 and not assignment.is_kept_on_rerun
                 and not assignment.flag
             )
@@ -323,14 +365,20 @@ class _ProblemBuilder:
         )
 
 
-def build_problem(event: Event, mode: str, *, now: datetime | None = None) -> solver.Problem:
+def build_problem(
+    event: Event,
+    mode: str,
+    *,
+    now: datetime | None = None,
+    scope: AllocationScope | None = None,
+) -> solver.Problem:
     """
     Return the allocation problem for *event* as it stands in the database right now.
 
-    Duties that already ended take part only as load: their assignments count toward fairness, and
-    their slots are neither filled nor changed.
+    Duties that already ended or fall outside *scope* take part only as load: their assignments
+    count toward fairness, and their slots are neither filled nor changed.
     """
-    return _ProblemBuilder(event, mode, now or _now()).build()
+    return _ProblemBuilder(event, mode, now or _now(), scope=scope).build()
 
 
 def fingerprint(problem: solver.Problem) -> str:
@@ -445,7 +493,12 @@ def execute_run(run_id: int) -> None:
     run = AllocationRun.objects.select_related("event").get(pk=run_id)
     try:
         now = _now()
-        problem = build_problem(run.event, run.mode, now=now)
+        problem = build_problem(
+            run.event,
+            run.mode,
+            now=now,
+            scope=AllocationScope.from_run(run),
+        )
         solution = solver.solve(
             problem,
             effort=run.effort,
@@ -479,7 +532,14 @@ def running_run(event: Event) -> AllocationRun | None:
     return run if run is not None and not has_timed_out(run) else None
 
 
-def create_run(event: Event, user: CustomUser | None, mode: str, effort: int) -> AllocationRun:
+def create_run(
+    event: Event,
+    user: CustomUser | None,
+    mode: str,
+    effort: int,
+    *,
+    scope: AllocationScope | None = None,
+) -> AllocationRun:
     """
     Create a run that is still to be computed, unless the event already has one being computed.
 
@@ -487,15 +547,31 @@ def create_run(event: Event, user: CustomUser | None, mode: str, effort: int) ->
     cores busy. The check and the insert happen under the event's staffing lock, so two clicks that
     arrive together cannot both pass the check. Raises ``RunInProgressError`` for the second one.
     """
+    resolved = scope or AllocationScope()
     with transaction.atomic():
         services.lock_staffing(event.pk)
         running = running_run(event)
         if running is not None:
             raise RunInProgressError(running)
-        return AllocationRun.objects.create(event=event, created_by=user, mode=mode, effort=effort)
+        return AllocationRun.objects.create(
+            event=event,
+            created_by=user,
+            mode=mode,
+            effort=effort,
+            scope_date=resolved.day,
+            scope_room_id=resolved.room_id,
+            scope_station_id=resolved.station_id,
+        )
 
 
-def start_run(event: Event, user: CustomUser, mode: str, effort: int) -> AllocationRun:
+def start_run(
+    event: Event,
+    user: CustomUser,
+    mode: str,
+    effort: int,
+    *,
+    scope: AllocationScope | None = None,
+) -> AllocationRun:
     """
     Create a run and compute its plan, in the background unless the setting says otherwise.
 
@@ -503,7 +579,7 @@ def start_run(event: Event, user: CustomUser, mode: str, effort: int) -> Allocat
     request's transaction commits, because it uses its own connection and would not see the run
     before that. Raises ``RunInProgressError`` like ``create_run``.
     """
-    run = create_run(event, user, mode, effort)
+    run = create_run(event, user, mode, effort, scope=scope)
     if settings.STAFFING_RUN_IN_BACKGROUND:
         thread = threading.Thread(target=_execute_in_thread, args=(run.pk,), daemon=True)
         transaction.on_commit(thread.start)
@@ -530,7 +606,17 @@ def is_stale(run: AllocationRun) -> bool:
     """
     # Runs from before ``planned_at`` existed were planned moments after they were created.
     planned_at = run.planned_at or run.created_at
-    if fingerprint(build_problem(run.event, run.mode, now=planned_at)) != run.input_hash:
+    if (
+        fingerprint(
+            build_problem(
+                run.event,
+                run.mode,
+                now=planned_at,
+                scope=AllocationScope.from_run(run),
+            ),
+        )
+        != run.input_hash
+    ):
         return True
     proposal = run.proposal or {}
     return _removes_a_duty_about_to_start(run, proposal) or _adds_a_finished_duty(proposal)

@@ -24,7 +24,9 @@ from django.utils.translation import (
 )
 from django.views.decorators.http import require_POST, require_safe
 
-from talks.models import Talk
+from talks.models import Room, Talk
+from talks.utils import parse_iso_date
+from utils.params import parse_id
 
 from . import allocation, preferences, services
 from .access import require_staffing_admin, require_volunteer, staffing_events, volunteers_of
@@ -36,6 +38,7 @@ from .models import (
     Level,
     Shift,
     StaffRole,
+    Station,
     VolunteerProfile,
 )
 from .views import respond_with_grid
@@ -258,6 +261,19 @@ def allocation_view(request: HttpRequest) -> HttpResponse:
     duties = _event_duties(event)
     assignments = _event_assignments(event)
     volunteers = _volunteer_rows(event, duties, assignments)
+    scope_dates = sorted({timezone.localtime(duty.start).date() for duty in duties})
+    scope_rooms = list(
+        Room.objects.filter(
+            event=event,
+            pk__in={duty.obj.room_id for duty in duties if isinstance(duty.obj, Talk)},
+        ).order_by("name"),
+    )
+    scope_stations = list(
+        Station.objects.filter(
+            event=event,
+            pk__in={duty.obj.station_id for duty in duties if isinstance(duty.obj, Shift)},
+        ).order_by("order", "name"),
+    )
     context = {
         "event": event,
         "events": staffing_events(user),
@@ -267,11 +283,33 @@ def allocation_view(request: HttpRequest) -> HttpResponse:
         "attention": _needs_attention(event, assignments),
         "volunteers": volunteers,
         "declared_count": sum(1 for row in volunteers if row.profile),
-        "runs": AllocationRun.objects.filter(event=event).select_related("created_by")[:10],
+        "runs": AllocationRun.objects.filter(event=event).select_related(
+            "created_by", "scope_room", "scope_station"
+        )[:10],
         "modes": AllocationRun.Mode.choices,
+        "scope_dates": scope_dates,
+        "scope_rooms": scope_rooms,
+        "scope_stations": scope_stations,
         "run_url": f"{reverse('staffing_allocation_run')}?event={event.pk}",
     }
     return render(request, "staffing/allocation.html", context)
+
+
+def _parse_scope(request: HttpRequest, event: Event) -> allocation.AllocationScope:
+    """Parse optional day and room/station scope fields from POST, scoped to *event*."""
+    scope_date = parse_iso_date(request.POST.get("scope_date"))
+    room_id: int | None = None
+    station_id: int | None = None
+    raw_place = request.POST.get("scope_place", "")
+    if raw_place.startswith("room:"):
+        candidate = parse_id(raw_place.removeprefix("room:"))
+        if candidate is not None and Room.objects.filter(pk=candidate, event=event).exists():
+            room_id = candidate
+    elif raw_place.startswith("station:"):
+        candidate = parse_id(raw_place.removeprefix("station:"))
+        if candidate is not None and Station.objects.filter(pk=candidate, event=event).exists():
+            station_id = candidate
+    return allocation.AllocationScope(day=scope_date, room_id=room_id, station_id=station_id)
 
 
 @require_POST
@@ -283,10 +321,11 @@ def start_run_view(request: HttpRequest) -> HttpResponse:
     if mode not in AllocationRun.Mode.values:
         mode = AllocationRun.Mode.FULL
     effort = EFFORTS.get(request.POST.get("effort", ""), EFFORTS["normal"])
+    scope = _parse_scope(request, event)
     # One search at a time per event: each one uses several processor cores, and a second click
     # on the button should lead to the run in progress, not start another.
     try:
-        run = allocation.start_run(event, user, mode, effort)
+        run = allocation.start_run(event, user, mode, effort, scope=scope)
     except allocation.RunInProgressError as error:
         messages.info(request, _("A plan for this event is already being computed."))
         return redirect("staffing_allocation_detail", run_id=error.run.pk)
@@ -572,7 +611,7 @@ def _get_run(request: HttpRequest, run_id: int) -> AllocationRun:
     """Return a run of an event the administrator can see, or raise 404."""
     user = _admin(request)
     return get_object_or_404(
-        AllocationRun.objects.select_related("event", "created_by"),
+        AllocationRun.objects.select_related("event", "created_by", "scope_room", "scope_station"),
         pk=run_id,
         event__in=staffing_events(user),
     )

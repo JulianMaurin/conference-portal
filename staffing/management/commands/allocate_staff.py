@@ -7,6 +7,8 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from events.models import Event
 from staffing import allocation
 from staffing.models import AllocationRun
+from talks.models import Room
+from talks.utils import parse_iso_date
 
 
 EFFORTS = {"quick": 10, "normal": 30, "thorough": 90}
@@ -38,6 +40,16 @@ class Command(BaseCommand):
             help="How long to search for a better plan",
         )
         parser.add_argument(
+            "--date",
+            default=None,
+            help="Limit the run to one day (YYYY-MM-DD); other days stay fixed",
+        )
+        parser.add_argument(
+            "--room",
+            default=None,
+            help="Limit the run to one room name; other rooms stay fixed",
+        )
+        parser.add_argument(
             "--apply",
             action="store_true",
             help="Assign the plan at once instead of storing it as a preview",
@@ -50,10 +62,18 @@ class Command(BaseCommand):
             msg = f"No event with the slug {options['event']!r}."
             raise CommandError(msg)
 
+        scope = self._resolve_scope(event, options["date"], options["room"])
+
         # Through the same check as the allocation page, so a run from the command line never
         # computes alongside one started there.
         try:
-            run = allocation.create_run(event, None, options["mode"], EFFORTS[options["effort"]])
+            run = allocation.create_run(
+                event,
+                None,
+                options["mode"],
+                EFFORTS[options["effort"]],
+                scope=scope,
+            )
         except allocation.RunInProgressError as error:
             msg = f"Run {error.run.pk} for this event is still being computed. Try again later."
             raise CommandError(msg) from error
@@ -77,3 +97,25 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("The plan is applied."))
         else:
             self.stdout.write("Stored as a preview. Nothing is assigned yet.")
+
+    @staticmethod
+    def _resolve_scope(
+        event: Event,
+        raw_date: str | None,
+        raw_room: str | None,
+    ) -> allocation.AllocationScope:
+        """Validate optional ``--date`` and ``--room`` CLI flags against *event*."""
+        scope_date = None
+        if raw_date is not None:
+            scope_date = parse_iso_date(raw_date)
+            if scope_date is None:
+                msg = f"Invalid --date {raw_date!r}; expected YYYY-MM-DD."
+                raise CommandError(msg)
+        room_id = None
+        if raw_room is not None:
+            room = Room.objects.filter(event=event, name=raw_room).first()
+            if room is None:
+                msg = f"No room named {raw_room!r} in event {event.slug!r}."
+                raise CommandError(msg)
+            room_id = room.pk
+        return allocation.AllocationScope(day=scope_date, room_id=room_id)

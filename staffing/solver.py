@@ -860,19 +860,27 @@ def solve(
     statuses: list[str] = []
     objective = 0
     placed_minutes: dict[int, int] = defaultdict(int)
-    work_so_far = 0
-    for index, day in enumerate(days):
+    # Days that have no open slots are already decided (past days, or days outside a partial
+    # single-day/single-room re-allocation). Count their fixed load from the start so fairness on
+    # the planned day sees each volunteer's full conference commitment, even on later days.
+    planned_days = {by_talk[talk_id].day for talk_id, _role in prepared.open_count}
+    solve_days = [day for day in days if day in planned_days]
+    work_so_far = sum(minutes for day, minutes in work.items() if day not in planned_days)
+    for index, day in enumerate(solve_days):
         work_so_far += work.get(day, 0)
-        # What each volunteer does up to and including this day, before this day's new duties.
         base = {
             volunteer_id: placed_minutes[volunteer_id]
-            + sum(minutes for fixed_day, minutes in fixed[volunteer_id].items() if fixed_day <= day)
+            + sum(
+                minutes
+                for fixed_day, minutes in fixed[volunteer_id].items()
+                if fixed_day <= day or fixed_day not in planned_days
+            )
             for volunteer_id in active
         }
         day_model = _DayModel(prepared, day, base, work_so_far // len(active) if active else 0)
         day_model.build()
         remaining = time_limit - (time.monotonic() - started)
-        solver = _solver(effort, remaining / (len(days) - index), workers)
+        solver = _solver(effort, remaining / (len(solve_days) - index), workers)
         result = _solve_day(day_model, solver)
         statuses.append(result.status)
         objective += result.score

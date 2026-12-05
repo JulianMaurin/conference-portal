@@ -22,6 +22,9 @@
         {% else %}
           {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" mode=run.get_mode_display %}Run of {{ when }}. {{ mode }}.{% endblocktranslate %}
         {% endif %}
+        {% if run.scope_label %}
+          <span class="badge badge-blue ml-2">{{ run.scope_label }}</span>
+        {% endif %}
       </p>
       {% if is_running %}
         <output class="alert-info block mb-4">

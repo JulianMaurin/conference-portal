@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 # Models of other apps, named once so the foreign keys below cannot drift apart.
 _EVENT_MODEL = "events.Event"
+_ROOM_MODEL = "talks.Room"
 _TALK_MODEL = "talks.Talk"
 
 MAX_ROLE_NAME_LENGTH = 60
@@ -895,6 +896,29 @@ class AllocationRun(models.Model):
     applied_at = models.DateTimeField(null=True, blank=True)
     mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.FULL)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.RUNNING)
+    # Optional scope for partial re-allocation (e.g. one day or one room after no-shows).
+    # Assignments outside this scope stay fixed and still count toward fairness and daily limits.
+    scope_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text=_("Limit the run to duties on this day. Empty plans the whole event."),
+    )
+    scope_room = models.ForeignKey(
+        _ROOM_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="allocation_runs",
+        help_text=_("Limit the run to talks in this room. Empty plans all places."),
+    )
+    scope_station = models.ForeignKey(
+        Station,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="allocation_runs",
+        help_text=_("Limit the run to shifts at this station. Empty plans all places."),
+    )
     # Search budget per day, in the solver's deterministic work units.
     effort = models.PositiveSmallIntegerField(default=30)
     input_hash = models.CharField(max_length=64, blank=True)
@@ -919,6 +943,18 @@ class AllocationRun(models.Model):
     def __str__(self) -> str:
         """Return the event, the time and the status of the run."""
         return f"{self.event} {self.created_at:%Y-%m-%d %H:%M} ({self.status})"
+
+    @property
+    def scope_label(self) -> str:
+        """Return a short human label for the run's day/place scope, or '' for the whole event."""
+        parts: list[str] = []
+        if self.scope_date is not None:
+            parts.append(self.scope_date.strftime("%a, %b %d"))
+        if self.scope_room_id is not None and self.scope_room is not None:
+            parts.append(self.scope_room.name)
+        elif self.scope_station_id is not None and self.scope_station is not None:
+            parts.append(self.scope_station.name)
+        return " · ".join(parts)
 
 
 def _new_calendar_token() -> str:
