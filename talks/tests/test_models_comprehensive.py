@@ -102,6 +102,31 @@ class TestStreaming:
         with pytest.raises(ValidationError, match="overlaps"):
             s2.clean()
 
+    def test_full_clean_without_room_reports_the_field(self) -> None:
+        """An empty room is a field error, not a RelatedObjectDoesNotExist from clean()."""
+        streaming = Streaming(
+            start_time=datetime(2025, 6, 1, 9, 0, tzinfo=UTC),
+            end_time=datetime(2025, 6, 1, 12, 0, tzinfo=UTC),
+            video_link="https://youtube.com/live",
+        )
+
+        with pytest.raises(ValidationError) as exc_info:
+            streaming.full_clean()
+
+        assert "room" in exc_info.value.message_dict
+
+    def test_full_clean_rejects_an_end_before_the_start(self) -> None:
+        """The start-before-end constraint already reaches forms through full_clean()."""
+        streaming = Streaming(
+            room=baker.make(Room),
+            start_time=datetime(2025, 6, 1, 12, 0, tzinfo=UTC),
+            end_time=datetime(2025, 6, 1, 9, 0, tzinfo=UTC),
+            video_link="https://youtube.com/live",
+        )
+
+        with pytest.raises(ValidationError):
+            streaming.full_clean()
+
     def test_is_active_true(self) -> None:
         """Return True when the current time falls within the streaming window."""
         room = baker.make(Room)

@@ -208,9 +208,11 @@ class Streaming(models.Model):
     def clean(self) -> None:
         """Validate that this streaming doesn't overlap with another for the same room."""
         super().clean()
-        if self.start_time and self.end_time:
+        # Without a room there is nothing to overlap with, and reading ``self.room`` would raise.
+        # The missing room is reported as a field error by full_clean() already.
+        if self.room_id and self.start_time and self.end_time:
             overlapping = Streaming.objects.filter(
-                room=self.room,
+                room_id=self.room_id,
                 start_time__lt=self.end_time,
                 end_time__gt=self.start_time,
             )
