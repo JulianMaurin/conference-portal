@@ -57,8 +57,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
     Discord logins are rejected.
 
     Role-to-Django permission mapping, applied when a Discord account is connected (on brand-new
-    signups via ``save_user``, when linking to an existing email-based account, and when merging an
-    orphan Discord account into an authenticated user):
+    signups via ``save_user``, when linking to an existing email-based account, when a signed-in
+    user connects a new Discord account via ``on_account_added``, and when merging an orphan Discord
+    account into an authenticated user):
 
     - ``DISCORD_ADMIN_ROLES``: grants ``is_superuser = True`` and ``is_staff = True``
     - ``DISCORD_STAFF_ROLES``: grants ``is_staff = True``
@@ -190,6 +191,23 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         self._grant_role_permissions(user, self._matched_roles(sociallogin))
         self._add_default_event(user)
         return user
+
+    def on_account_added(self, sociallogin: SocialLogin) -> None:
+        """
+        Apply the Discord roles and the default event when a signed-in user connects Discord.
+
+        Called on allauth's ``social_account_added`` signal. The connect flow attaches a new Discord
+        account to the signed-in user without calling ``save_user``, so without this the user got
+        neither. Sign-ins that reach ``connect`` (linking by email) grant on their own path, so only
+        the connect flow is handled here.
+        """
+        if sociallogin.account.provider != DISCORD_PROVIDER:
+            return
+        if sociallogin.state.get("process") != AuthProcess.CONNECT:
+            return
+        user = cast("CustomUser", sociallogin.user)
+        self._grant_role_permissions(user, self._matched_roles(sociallogin))
+        self._add_default_event(user)
 
     # ------------------------------------------------------------------
     # Internal helpers

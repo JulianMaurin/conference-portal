@@ -1198,7 +1198,9 @@ class TestSignUpPathsEndOnTheLoginPage:
         assert "An error occurred during login" not in page
 
 
-def _real_sociallogin(request: Any, email: str, *, uid: str = "4242") -> Any:
+def _real_sociallogin(
+    request: Any, email: str, *, uid: str = "4242", process: str = AuthProcess.LOGIN
+) -> Any:
     """Build an unsaved Discord ``SocialLogin`` as allauth's callback does, email verified."""
     user = get_user_model()(email=email)
     account = SocialAccount(
@@ -1211,7 +1213,7 @@ def _real_sociallogin(request: Any, email: str, *, uid: str = "4242") -> Any:
         email_addresses=[EmailAddress(email=email, verified=True, primary=True)],
         provider=get_social_adapter().get_provider(request, "discord"),
     )
-    sociallogin.state = {"process": AuthProcess.LOGIN}
+    sociallogin.state = {"process": process}
     return sociallogin
 
 
@@ -1287,3 +1289,58 @@ class TestUnverifiedStub:
 
         sl.connect.assert_not_called()
         assert EmailAddress.objects.get(email="extra@example.com").verified is False
+
+
+@pytest.mark.django_db
+class TestConnectNewDiscordAccount:
+    """
+    A signed-in user connects a Discord account that has never been used here.
+
+    allauth's connect flow attaches it without calling ``save_user``, so the roles and the default
+    event have to be applied when the account is added.
+    """
+
+    @patch.object(
+        SocialAccountAdapter, "_fetch_member_role_ids", new=staticmethod(lambda **_: {"222"})
+    )
+    def test_roles_and_default_event_are_applied(
+        self,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """An organiser role makes the user superuser, and the default event is granted."""
+        event = Event.objects.create(slug="pycon-2026", name="PyCon 2026", year=2026)
+        discord_settings.DEFAULT_EVENT = "pycon-2026"
+        user = user_model.objects.create_user(email="me@example.com")
+        request = rf.get("/accounts/discord/login/callback/")
+        _add_session(request)
+        request.user = user
+        sociallogin = _real_sociallogin(request, "discord@example.com", process=AuthProcess.CONNECT)
+
+        with request_context(request):
+            complete_login(request, sociallogin)
+
+        user.refresh_from_db()
+        assert SocialAccount.objects.get(uid="4242").user == user
+        assert user.is_superuser is True
+        assert user.events.filter(pk=event.pk).exists()
+
+    def test_plain_sign_in_is_left_to_the_other_paths(
+        self, adapter: SocialAccountAdapter, user_model: type[Any]
+    ) -> None:
+        """Outside the connect flow nothing is granted here: sign-ins grant on their own path."""
+        user = user_model.objects.create_user(email="me@example.com")
+        sl = _make_sociallogin(
+            user=user,
+            extra_data={
+                "email": "me@example.com",
+                "verified": True,
+                "matched_roles": ["organiser"],
+            },
+        )
+
+        adapter.on_account_added(sl)
+
+        user.refresh_from_db()
+        assert user.is_superuser is False

@@ -3,12 +3,14 @@ Authentication-related signal handlers that log to the dedicated 'auth' logger.
 
 This module listens to Django's auth signals and emits structured JSON logs to a dedicated log file
 configured via the "auth" logger. It also applies the event access a login earned, once it
-completes.
+completes, and what the Discord roles earn when a signed-in user connects Discord.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import structlog
+from allauth.socialaccount.adapter import get_adapter as get_social_adapter
+from allauth.socialaccount.signals import social_account_added
 from django.conf import settings
 from django.contrib.auth.signals import (
     user_logged_in,
@@ -19,6 +21,10 @@ from django.dispatch import receiver
 
 from users.pending_access import apply_pending_login_access
 from utils.email_utils import email_for_log
+
+
+if TYPE_CHECKING:
+    from users.adapters_social import SocialAccountAdapter
 
 
 logger = structlog.get_logger("auth")
@@ -76,6 +82,19 @@ def on_user_logged_in_grant_access(
     """Apply the event access the login form earned, now that the login code proved the email."""
     del sender, _kwargs
     apply_pending_login_access(request, user)
+
+
+@receiver(social_account_added)
+def on_social_account_added(
+    sender: type[Any],
+    request: Any,
+    sociallogin: Any,
+    **_kwargs: Any,
+) -> None:
+    """Let the social adapter grant what a newly connected Discord account earns."""
+    del sender, _kwargs
+    adapter = cast("SocialAccountAdapter", get_social_adapter(request))
+    adapter.on_account_added(sociallogin)
 
 
 @receiver(user_logged_out)
