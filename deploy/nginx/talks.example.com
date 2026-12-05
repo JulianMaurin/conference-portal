@@ -28,6 +28,11 @@ map $http_user_agent $bad_ua {
 # Django (uvicorn) upstream.
 upstream django_talks_app {
     server 127.0.0.1:8000;
+    # Reuse connections to uvicorn instead of opening one per request. uvicorn closes an idle
+    # connection after 5 seconds, so nginx must drop it first, or it may send a request on a socket
+    # uvicorn is closing and answer 502.
+    keepalive 16;
+    keepalive_timeout 4s;
 }
 
 # ─── HTTP -> HTTPS redirect ───────────────────────────────────────────────────────────────────────
@@ -144,9 +149,11 @@ server {
         limit_conn conn 100;
         limit_req zone=general burst=10;
         proxy_pass http://django_talks_app;
+        # HTTP/1.1 with an empty Connection header keeps the upstream connection open for reuse
+        # (see keepalive in the upstream block). The app has no WebSocket endpoints, so there is no
+        # Upgrade header to pass on.
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection "";
         proxy_redirect off;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

@@ -22,10 +22,12 @@ upstream django_talks_app {
 }
 ```
 
-The catch-all `location /` proxies to that upstream over HTTP/1.1 with the `Upgrade`/`Connection`
-headers set, so WebSocket connections (uvicorn is an ASGI server) work. It forwards `Host`,
-`X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host`, sets generous proxy
-buffers, and uses 60-second connect/send/read timeouts.
+The upstream keeps up to 16 idle connections open (`keepalive 16`) and drops them after 4 seconds,
+before uvicorn's own 5-second idle timeout closes them. The catch-all `location /` proxies over
+HTTP/1.1 with an empty `Connection` header, so nginx reuses those connections. The app has no
+WebSocket endpoints, so nginx passes no `Upgrade` header. It forwards `Host`, `X-Real-IP`,
+`X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host`, sets generous proxy buffers, and
+uses 60-second connect/send/read timeouts.
 
 !!! note "Bind only to localhost"
 
