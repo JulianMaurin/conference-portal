@@ -4,6 +4,7 @@
 
 from datetime import timedelta
 from io import StringIO
+from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
@@ -19,6 +20,10 @@ from talks.management.commands.import_pretalx_talks import Command as ImportComm
 from talks.models import Talk
 
 
+if TYPE_CHECKING:
+    from pytest_django import Settings
+
+
 # ---------------------------------------------------------------------------
 # generate_fake_talks event support
 # ---------------------------------------------------------------------------
@@ -27,6 +32,11 @@ from talks.models import Talk
 @pytest.mark.django_db
 class TestGenerateFakeTalksEvent:
     """Verify generate_fake_talks creates/reuses events and links talks."""
+
+    @pytest.fixture(autouse=True)
+    def _debug_on(self, settings: Settings) -> None:
+        """Run with DEBUG on, as in development: the command refuses DEBUG off unless forced."""
+        settings.DEBUG = True
 
     def test_creates_event_from_slug(self) -> None:
         """Command creates a new Event when the slug doesn't exist yet."""

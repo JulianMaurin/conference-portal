@@ -416,7 +416,8 @@ synthetic `fake-event` when that setting is empty).
 | `--count`            | `100`                                                 | Number of talks to generate.                                                                        |
 | `--date`             | yesterday (`YYYY-MM-DD`)                              | Base conference date. The first day starts at 09:00 local time.                                     |
 | `--seed`             | `None`                                                | Optional integer seed for deterministic data generation.                                            |
-| `--clear-existing`   | off                                                   | Delete all existing rooms, talks, speakers, and streamings before generating.                       |
+| `--clear-existing`   | off                                                   | Delete the target event's rooms, talks, and streamings, and the speakers only those talks used.     |
+| `--force`            | off                                                   | Run even though `DEBUG` is off. Only for a staging database you mean to fill.                       |
 | `--talk-video-prob`  | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `video_link` when its room has streaming.                  |
 | `--slido-prob`       | `0.3`                                                 | Probability `[0-1]` a talk gets a custom `slido_link`.                                              |
 | `--video-start-prob` | `0.1`                                                 | Probability `[0-1]` a talk gets a custom `video_start_time` offset in seconds.                      |
@@ -442,6 +443,9 @@ which is part of the project dependencies.
 
 No. This command does not have a `--dry-run` flag because it only writes to a local development
 database. Use `--clear-existing` to start from a clean slate, and `--seed` for reproducible runs.
+
+The command stops when `DEBUG` is off, unless you pass `--force`. Every delete it makes, including
+the streamings it replaces on each run, is limited to the target event.
 
 ### Example invocations
 

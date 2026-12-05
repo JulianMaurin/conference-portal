@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from allauth.account.models import EmailAddress
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db.models import Count
 from django.urls import reverse
 from django.utils import timezone
@@ -50,6 +51,13 @@ from users.models import CustomUser
 if TYPE_CHECKING:
     from django.core.mail import EmailMessage
     from django.test import Client
+    from pytest_django import Settings
+
+
+@pytest.fixture(autouse=True)
+def _debug_on(settings: Settings) -> None:
+    """Run with DEBUG on, as in development: the command refuses DEBUG off unless forced."""
+    settings.DEBUG = True
 
 
 @pytest.fixture
@@ -524,7 +532,9 @@ class TestCreateStreamingSessions:
             datetime.combine(timezone.localtime().date(), time(9, 0)),
             timezone.get_current_timezone(),
         )
-        command._create_streaming_sessions(rooms, base_time, days=1)
+        command._create_streaming_sessions(
+            rooms, base_time, days=1, event=rooms["plenary"][0].event
+        )
         assert Streaming.objects.count() > 0
 
     def test_ensures_coverage(self, command: Command) -> None:
@@ -542,7 +552,9 @@ class TestCreateStreamingSessions:
             ),
             timezone.get_current_timezone(),
         )
-        command._create_streaming_sessions(rooms, base_time, days=1)
+        command._create_streaming_sessions(
+            rooms, base_time, days=1, event=rooms["plenary"][0].event
+        )
         now = timezone.now()
         # Check a session exists that at least covers the current moment
         # (use a small buffer to avoid timing races with timezone.now() drift)
@@ -888,9 +900,14 @@ class TestHandleCommand:
         assert Streaming.objects.count() > 0
 
     def test_handle_clear_existing(self) -> None:
-        """Test --clear-existing deletes old data before generating."""
-        baker.make(Talk, title="Old Talk")
-        baker.make(Speaker, name="Old Speaker")
+        """--clear-existing deletes the event's old talks and the speakers only they used."""
+        event = Event.objects.create(slug="old-evt", name="Old", year=2026)
+        other_event = Event.objects.create(slug="other-evt", name="Other", year=2026)
+        old_speaker = baker.make(Speaker, name="Old Speaker")
+        shared_speaker = baker.make(Speaker, name="Shared Speaker")
+        baker.make(Talk, title="Old Talk", event=event, speakers=[old_speaker, shared_speaker])
+        baker.make(Talk, title="Other Talk", event=other_event, speakers=[shared_speaker])
+        baker.make(Speaker, name="Speaker Without Talk")
         stdout = StringIO()
         call_command(
             "generate_fake_talks",
@@ -898,12 +915,18 @@ class TestHandleCommand:
             "--seed=42",
             "--clear-existing",
             "--days=1",
+            "--event-slug=old-evt",
             "--rooms-plenary=Plenary",
             "--rooms-talks=Talk1",
             "--rooms-tutorials=Tut1",
             stdout=stdout,
         )
-        assert Talk.objects.count() == 2
+        assert Talk.objects.filter(event=event).count() == 2
+        assert not Talk.objects.filter(title="Old Talk").exists()
+        assert not Speaker.objects.filter(name="Old Speaker").exists()
+        # Not this event's to delete: one still speaks elsewhere, the other may be anyone's.
+        assert Speaker.objects.filter(name="Shared Speaker").exists()
+        assert Speaker.objects.filter(name="Speaker Without Talk").exists()
 
     def test_handle_invalid_date(self) -> None:
         """Test invalid date format raises ValueError."""
@@ -1103,3 +1126,60 @@ class TestFakeVolunteers:
         assert not CustomUser.objects.exists()
         assert StaffRole.objects.filter(event=event).count() == 1
         assert "volunteers" not in stdout.getvalue()
+
+
+@pytest.mark.django_db
+class TestOtherEventsAreUntouched:
+    """Seeding one event never deletes another event's data, and a real database is refused."""
+
+    def _seed(self, *extra: str) -> None:
+        call_command(
+            "generate_fake_talks",
+            "--count=2",
+            "--days=1",
+            "--event-slug=fake-a",
+            "--volunteers=0",
+            *extra,
+            stdout=StringIO(),
+        )
+
+    def _other_event_data(self) -> tuple[Event, Talk, Streaming]:
+        other = Event.objects.create(slug="real-b", name="Real B", year=2026)
+        room = baker.make(Room, event=other, name="Real Room")
+        talk = baker.make(Talk, event=other, room=room, title="Real Talk")
+        stream = baker.make(
+            Streaming,
+            room=room,
+            start_time=timezone.now(),
+            end_time=timezone.now() + timedelta(hours=1),
+            video_link="https://real.example/stream",
+        )
+        return other, talk, stream
+
+    def test_seeding_keeps_other_events_streams(self) -> None:
+        """Replacing streamings is limited to the seeded event."""
+        _, _, stream = self._other_event_data()
+        self._seed()
+        assert Streaming.objects.filter(pk=stream.pk).exists()
+
+    def test_clear_existing_keeps_other_events_data(self) -> None:
+        """--clear-existing removes the seeded event's data only."""
+        _, talk, stream = self._other_event_data()
+        self._seed()
+        self._seed("--clear-existing")
+        assert Talk.objects.filter(pk=talk.pk).exists()
+        assert Streaming.objects.filter(pk=stream.pk).exists()
+        assert Talk.objects.filter(event__slug="fake-a").count() == 2
+
+    def test_refuses_to_run_with_debug_off(self, settings: Settings) -> None:
+        """With DEBUG off the command stops before writing anything."""
+        settings.DEBUG = False
+        with pytest.raises(CommandError, match="--force"):
+            self._seed()
+        assert not Talk.objects.exists()
+
+    def test_force_runs_with_debug_off(self, settings: Settings) -> None:
+        """--force is the explicit opt-in for a staging database."""
+        settings.DEBUG = False
+        self._seed("--force")
+        assert Talk.objects.filter(event__slug="fake-a").count() == 2

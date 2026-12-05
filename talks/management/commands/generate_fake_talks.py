@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, cast
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandParser
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 from faker import Faker
 
@@ -62,7 +62,13 @@ class Command(BaseCommand):
         parser.add_argument(
             "--clear-existing",
             action="store_true",
-            help="Clear existing rooms, talks, speakers, and streamings before generating",
+            help="Clear the target event's rooms, talks and streamings (and speakers left with no "
+            "talk) before generating",
+        )
+        parser.add_argument(
+            "--force",
+            action="store_true",
+            help="Run even though DEBUG is off. Only for a staging database you mean to fill.",
         )
         parser.add_argument(
             "--talk-video-prob",
@@ -361,10 +367,11 @@ class Command(BaseCommand):
         base_time: datetime,
         *,
         days: int,
+        event: Event,
     ) -> None:
         """Create streaming sessions for each room, ensuring one covers the current time."""
         self.stdout.write("Setting up streaming sessions...")
-        Streaming.objects.all().delete()
+        Streaming.objects.filter(room__event=event).delete()
 
         for day in range(int(days)):
             day_start = base_time + timedelta(days=day)
@@ -378,19 +385,21 @@ class Command(BaseCommand):
             for room in rooms["tutorials"]:
                 self._create_tutorial_room_sessions(room, day_start, day)
 
-        self._ensure_current_streaming_coverage()
+        self._ensure_current_streaming_coverage(event)
 
-    def _ensure_current_streaming_coverage(self) -> None:
-        """Guarantee at least one streaming session covers the current moment."""
+    def _ensure_current_streaming_coverage(self, event: Event) -> None:
+        """Guarantee at least one of *event*'s streaming sessions covers the current moment."""
         now = timezone.now()
         min_end_time = now + timedelta(minutes=STREAMING_COVERAGE_MINUTES)
         has_covering = Streaming.objects.filter(
+            room__event=event,
             start_time__lte=now,
             end_time__gte=min_end_time,
         ).exists()
 
-        if not has_covering:
-            target_room = random.choice(list(Room.objects.all()))
+        event_rooms = list(Room.objects.filter(event=event))
+        if not has_covering and event_rooms:
+            target_room = random.choice(event_rooms)
             Streaming.objects.create(
                 room=target_room,
                 start_time=now,
@@ -683,23 +692,28 @@ class Command(BaseCommand):
             fake.seed_instance(int(seed_value))
         talk_count = int(options["count"])
 
-        if options.get("clear_existing"):
-            self.stdout.write("Clearing existing data...")
-            Talk.objects.all().delete()
-            Speaker.objects.all().delete()
-            Streaming.objects.all().delete()
-            Room.objects.all().delete()
+        if not settings.DEBUG and not options.get("force"):
+            msg = (
+                "generate_fake_talks writes fake talks and replaces streamings, and DEBUG is off, "
+                "so this looks like a real database. Pass --force if it is not."
+            )
+            raise CommandError(msg)
 
         base_time = self._parse_base_time(str(options["date"]))
 
-        # Resolve the event first so rooms can be created scoped to it (rooms are
-        # event-scoped). ``event_obj`` may be None when no --event-slug is given.
+        # Resolve the event first: rooms are event-scoped, and every delete below is limited to
+        # this event so seeding one event can never touch another event's data.
         event_obj = self._resolve_event(options)
+
+        if options.get("clear_existing"):
+            self._clear_event_data(event_obj)
 
         self.stdout.write("Setting up conference rooms...")
         rooms = self._create_rooms(self._parse_room_names(options), event_obj)
 
-        self._create_streaming_sessions(rooms, base_time, days=int(options["days"]))
+        self._create_streaming_sessions(
+            rooms, base_time, days=int(options["days"]), event=event_obj
+        )
         streaming_by_room = self._preload_streaming_by_room()
 
         tracks = [s.strip() for s in str(options["tracks"]).split(",") if s.strip()] or TRACKS
@@ -713,6 +727,7 @@ class Command(BaseCommand):
         streaming_now = cast(
             "Streaming",
             Streaming.objects.filter(
+                room__event=event_obj,
                 start_time__lte=now,
                 end_time__gte=now,
             ).first(),
@@ -755,6 +770,23 @@ class Command(BaseCommand):
                 f"Created {len(volunteers)} volunteers and {len(roles)} staff roles "
                 f"for {event_obj.name}",
             )
+
+    def _clear_event_data(self, event: Event) -> None:
+        """
+        Delete *event*'s talks, streamings and rooms, and the speakers only those talks used.
+
+        Speakers have no event of their own. Only a speaker of one of the deleted talks who has no
+        talk left is removed: a speaker with no talk at all may belong to another event (for
+        example one whose talk was withdrawn on Pretalx), and must not be touched.
+        """
+        self.stdout.write(f"Clearing existing data for {event.slug}...")
+        speaker_ids = list(
+            Speaker.objects.filter(talks__event=event).values_list("pk", flat=True).distinct()
+        )
+        Talk.objects.filter(event=event).delete()
+        Streaming.objects.filter(room__event=event).delete()
+        Room.objects.filter(event=event).delete()
+        Speaker.objects.filter(pk__in=speaker_ids, talks__isnull=True).delete()
 
     @staticmethod
     def _parse_base_time(date_str: str) -> datetime:
