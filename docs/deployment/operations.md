@@ -35,8 +35,17 @@ container's environment, not your shell.
     `.partial` temp file and only promotes it to the final name once `pg_dump` actually succeeds. A
     failed dump leaves no file and exits non-zero, so a cron wrapper can detect it.
 
-Schedule it from cron the same way as the Pretalx detect job below, and rotate or off-site the dump
-directory according to your retention policy.
+Set `BACKUP_KEEP` to keep only the newest dumps. After a successful dump, the script deletes the
+older `*-postgres-backup.sql` files in `BKP_DIR` and leaves other files alone. Unset, it keeps every
+dump. A failed dump deletes nothing:
+
+```bash
+POSTGRES_CONTAINER=talks.pycon.de-postgres BKP_DIR=/var/backups/talks BACKUP_KEEP=14 \
+    ./docker/backup_db.sh
+```
+
+Schedule it from cron the same way as the Pretalx detect job below. Copy the dump directory off the
+server as well: a backup on the same disk is lost with that disk.
 
 ### Restoring
 
