@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from staffing.admin import StaffingSettingsInline, StaffRoleInline, StationInline
 from users.models import CustomUser
 
-from .models import Event
+from .models import Event, SocialCardTemplate
 
 
 if TYPE_CHECKING:
@@ -73,6 +73,14 @@ class EventAdminForm(forms.ModelForm[Event]):
         """Persist the reverse users relation alongside the standard M2M save."""
         super()._save_m2m()  # type: ignore[misc]
         self.instance.users.set(self.cleaned_data.get("users", []))
+
+
+class SocialCardTemplateInline(admin.TabularInline[SocialCardTemplate, Event]):
+    """Upload and configure per-event social card background templates on the Event page."""
+
+    model = SocialCardTemplate
+    extra = 0
+    fields = ("name", "image", "title_color", "speaker_color", "code_color", "is_active")
 
 
 @admin.register(Event)
@@ -156,7 +164,11 @@ class EventAdmin(admin.ModelAdmin[Event]):
         A new event gets its "Session Chair" role when it is first saved. Showing the inline on the
         add page would let someone type that same role there and collide with it.
         """
-        return [StaffRoleInline, StationInline, StaffingSettingsInline] if obj else []
+        return (
+            [SocialCardTemplateInline, StaffRoleInline, StationInline, StaffingSettingsInline]
+            if obj
+            else []
+        )
 
     @admin.display(boolean=True, description=_("API configured"))
     def validation_api_url_set(self, obj: Event) -> bool:

@@ -5,6 +5,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
+from django.contrib.admin.sites import AdminSite
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,6 +14,7 @@ from model_bakery import baker
 from PIL import Image
 
 from event_talks.context_processors import branding
+from events.admin import EventAdmin, SocialCardTemplateInline
 from events.branding import (
     ALL_ICON_KEYS,
     PNG_ICON_SPECS,
@@ -21,7 +23,14 @@ from events.branding import (
     icon_storage_path,
     remove_event_icons,
 )
-from events.models import DEFAULT_THEME_COLOR, Event
+from events.models import DEFAULT_THEME_COLOR, Event, SocialCardTemplate
+from talks.management.commands._pretalx.context import ImportContext
+from talks.management.commands._pretalx.images import (
+    TalkImageGenerator,
+    _parse_hex_rgb,
+    latest_template_mtime,
+)
+from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import Talk
 
 
@@ -317,3 +326,94 @@ class TestSiteWebmanifest:
         assert data["name"] == "Talks"
         assert data["short_name"] == "Talks"
         assert data["icons"] == []
+
+
+@pytest.mark.django_db
+class TestSocialCardTemplate:
+    """Admin-uploaded SocialCardTemplate rows drive TalkImageGenerator before disk fallbacks."""
+
+    def test_admin_exposes_social_card_template_inline_for_existing_event(self) -> None:
+        """EventAdmin includes SocialCardTemplateInline once an event exists."""
+        event = Event.objects.create(name="Inline Conf", slug="inline-conf")
+        model_admin = EventAdmin(Event, AdminSite())
+        request = RequestFactory().get("/")
+        assert SocialCardTemplateInline in model_admin.get_inlines(request, event)
+        assert model_admin.get_inlines(request, None) == []
+
+    def test_select_template_prefers_active_db_template_and_custom_colors(
+        self, tmp_path: Path
+    ) -> None:
+        """Active DB templates override disk templates and honor configured hex colors."""
+        with override_settings(MEDIA_ROOT=tmp_path):
+            event = Event.objects.create(name="Card Conf", slug="card-conf")
+            inactive_img = SimpleUploadedFile(
+                "inactive.png", _make_png_bytes(width=192, height=108, color="#000000"), "image/png"
+            )
+            SocialCardTemplate.objects.create(
+                event=event,
+                name="Inactive",
+                image=inactive_img,
+                is_active=False,
+            )
+            active_img = SimpleUploadedFile(
+                "custom-bg.png",
+                _make_png_bytes(width=192, height=108, color="#223344"),
+                "image/png",
+            )
+            tpl = SocialCardTemplate.objects.create(
+                event=event,
+                name="Dark Variant",
+                image=active_img,
+                title_color="#ff1122",
+                speaker_color="#33ee44",
+                code_color="#5566ff",
+                is_active=True,
+            )
+            assert str(tpl) == "card-conf: Dark Variant"
+
+            talk = baker.make(Talk, event=event)
+            img, colors = TalkImageGenerator()._select_template(talk)
+            assert img.size == (192, 108)
+            assert colors == {
+                "title": (0xFF, 0x11, 0x22),
+                "speaker": (0x33, 0xEE, 0x44),
+                "code": (0x55, 0x66, 0xFF),
+            }
+
+            ctx = ImportContext(
+                event_slug=event.slug,
+                verbosity=VerbosityLevel.MINIMAL,
+                log_fn=lambda *_args, **_kwargs: None,
+                event_obj=event,
+            )
+            assert latest_template_mtime(ctx) == pytest.approx(tpl.updated_at.timestamp())
+
+    def test_select_template_falls_back_to_media_directory_when_no_db_templates(
+        self, tmp_path: Path
+    ) -> None:
+        """Events without DB templates still read PNGs from MEDIA_ROOT/social_card_templates/."""
+        with override_settings(MEDIA_ROOT=tmp_path):
+            event = Event.objects.create(name="Legacy Cards", slug="legacy-cards")
+            tpl_dir = tmp_path / "social_card_templates" / event.slug
+            tpl_dir.mkdir(parents=True)
+            (tpl_dir / "social-card-blue.png").write_bytes(_make_png_bytes(width=160, height=90))
+
+            talk = baker.make(Talk, event=event)
+            img, colors = TalkImageGenerator()._select_template(talk)
+            assert img.size == (160, 90)
+            assert colors["code"] == (255, 255, 255)
+
+            ctx = ImportContext(
+                event_slug=event.slug,
+                verbosity=VerbosityLevel.MINIMAL,
+                log_fn=lambda *_args, **_kwargs: None,
+                event_obj=event,
+            )
+            assert latest_template_mtime(ctx) is not None
+
+    def test_parse_hex_rgb_handles_valid_and_invalid_values(self) -> None:
+        """_parse_hex_rgb parses 6-digit hex strings and returns None on blank or bad input."""
+        assert _parse_hex_rgb("#1a2b3c") == (0x1A, 0x2B, 0x3C)
+        assert _parse_hex_rgb("") is None
+        assert _parse_hex_rgb("#zzz000") is None
+        assert _parse_hex_rgb("#123") is None

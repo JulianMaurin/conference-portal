@@ -237,6 +237,17 @@ def clear_generated_card(talk: Talk) -> bool:
 # ------------------------------------------------------------------
 
 
+def _parse_hex_rgb(value: str) -> _RGB | None:
+    """Convert a 6-digit hex color string (like ``#3778be``) to an RGB tuple, or None."""
+    cleaned = value.strip().lstrip("#")
+    if len(cleaned) != 6:  # noqa: PLR2004
+        return None
+    try:
+        return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
+    except ValueError:
+        return None
+
+
 def _template_dir_for_event_slug(event_slug: str) -> Path:
     """Return the directory holding social-card template PNGs for *event_slug*."""
     return Path(settings.MEDIA_ROOT) / "social_card_templates" / event_slug
@@ -246,12 +257,15 @@ def latest_template_mtime(ctx: ImportContext) -> float | None:
     """
     Return the most recent mtime across the event's social-card templates.
 
-    ``None`` means there is nothing to compare against: either no event is bound to the context yet,
-    or the template directory has no PNGs. Used by the importer to decide when previously-generated
-    talk images are stale.
+    Prefers active ``SocialCardTemplate`` rows in the database when present, falling back to the
+    filesystem directory under ``MEDIA_ROOT/social_card_templates/<slug>/``. ``None`` means there is
+    nothing to compare against.
     """
     if ctx.event_obj is None:
         return None
+    db_templates = list(ctx.event_obj.social_card_templates.filter(is_active=True))
+    if db_templates:
+        return max(t.updated_at.timestamp() for t in db_templates)
     template_dir = _template_dir_for_event_slug(ctx.event_obj.slug)
     if not template_dir.is_dir():
         return None
@@ -296,15 +310,7 @@ class TalkImageGenerator:
     ) -> Image.Image:
         """Generate a social card for *talk*, save it, and return the :class:`Image`."""
         image_format = self._resolve_image_format(ctx)
-
-        template_dir = _template_dir_for_event_slug(talk.event.slug if talk.event else "")
-        templates = list(template_dir.glob("*.png"))
-        if not templates:
-            msg = f"No template PNGs found in {template_dir}"
-            raise FileNotFoundError(msg)
-        template_path = random.choice(templates)  # noqa: S311  # nosec: B311
-        colors = self._colors_for_template(template_path)
-        img = Image.open(template_path).copy().convert("RGBA")
+        img, colors = self._select_template(talk)
         width, height = img.size
         scale = width / _DESIGN_WIDTH
 
@@ -362,6 +368,38 @@ class TalkImageGenerator:
         # Save to model
         self._save_image_to_talk(talk, final_img, image_format, ctx)
         return final_img
+
+    def _select_template(self, talk: Talk) -> tuple[Image.Image, _CardColors]:
+        """
+        Choose an active ``SocialCardTemplate`` row for *talk*'s event, or fall back to disk PNGs.
+
+        Per-template hex colors override the filename-derived palette when configured.
+        """
+        db_templates = (
+            list(talk.event.social_card_templates.filter(is_active=True)) if talk.event else []
+        )
+        if db_templates:
+            chosen = random.choice(db_templates)  # noqa: S311  # nosec: B311
+            colors = dict(self._colors_for_template(Path(chosen.image.name)))
+            for key, raw in (
+                ("title", chosen.title_color),
+                ("speaker", chosen.speaker_color),
+                ("code", chosen.code_color),
+            ):
+                parsed = _parse_hex_rgb(raw)
+                if parsed is not None:
+                    colors[key] = parsed
+            with chosen.image.open("rb") as handle, Image.open(handle) as raw_img:
+                return raw_img.copy().convert("RGBA"), colors
+
+        template_dir = _template_dir_for_event_slug(talk.event.slug if talk.event else "")
+        templates = list(template_dir.glob("*.png"))
+        if not templates:
+            msg = f"No template PNGs found in {template_dir}"
+            raise FileNotFoundError(msg)
+        template_path = random.choice(templates)  # noqa: S311  # nosec: B311
+        colors = self._colors_for_template(template_path)
+        return Image.open(template_path).copy().convert("RGBA"), colors
 
     # ------------------------------------------------------------------
     # Image format

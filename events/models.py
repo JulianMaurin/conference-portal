@@ -50,6 +50,11 @@ def event_default_talk_image_upload_to(instance: Event, filename: str) -> str:
     return f"talk_images/{instance.slug}/default{ext}"
 
 
+def social_card_template_upload_to(instance: SocialCardTemplate, filename: str) -> str:
+    """Store uploaded social-card template PNGs under ``social_card_templates/<slug>/``."""
+    return f"social_card_templates/{instance.event.slug}/{Path(filename).name}"
+
+
 # Visibility values an anonymous visitor may browse. Defined at module level rather than as a
 # classmethod on the enum so it can be dropped straight into a queryset filter, and because a
 # classmethod inside a TextChoices body reads as the raw member tuples to type checkers.
@@ -260,6 +265,7 @@ class Event(models.Model):
 
     talks: RelatedManager[Talk]
     users: RelatedManager[CustomUser]
+    social_card_templates: RelatedManager[SocialCardTemplate]
 
     class Meta:
         """Metadata for the Event model."""
@@ -337,3 +343,61 @@ class Event(models.Model):
         """Return the Pretalx speakers URL for this event."""
         event_base = self.pretalx_url.rstrip("/")
         return f"{event_base}/speaker/" if event_base else ""
+
+
+class SocialCardTemplate(models.Model):
+    """Per-event background PNG template and optional text palette for generated talk cards."""
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="social_card_templates",
+    )
+    name = models.CharField(
+        max_length=MAX_FIELD_LENGTH,
+        help_text=_("Short label for this background variant (for example, Dark Blue)."),
+    )
+    image = models.ImageField(
+        upload_to=social_card_template_upload_to,
+        help_text=_("Background PNG template (recommended 1920x1080)."),
+    )
+    title_color = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[HEX_COLOR_VALIDATOR],
+        help_text=_("Hex color for the talk title (leave blank to use filename/default palette)."),
+    )
+    speaker_color = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[HEX_COLOR_VALIDATOR],
+        help_text=_("Hex color for speaker names (leave blank to use filename/default palette)."),
+    )
+    code_color = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[HEX_COLOR_VALIDATOR],
+        help_text=_(
+            "Hex color for the Pretalx code (leave blank to use filename/default palette)."
+        ),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        help_text=_("Only active templates are chosen when generating new social cards."),
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Metadata for the SocialCardTemplate model."""
+
+        verbose_name = _("Social card template")
+        verbose_name_plural = _("Social card templates")
+        ordering: ClassVar[list[str]] = ["name", "pk"]
+
+    def __str__(self) -> str:
+        """Return a readable event-scoped template label."""
+        return f"{self.event.slug}: {self.name}"

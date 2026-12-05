@@ -167,7 +167,9 @@ class TestEventAdmin:
                 "theme_color": DEFAULT_THEME_COLOR,
                 "show_rating_summary": "on",
                 "users": [str(keep.pk), str(add.pk)],
-                # The staffing inlines, submitted unchanged.
+                # The event and staffing inlines, submitted unchanged.
+                "social_card_templates-TOTAL_FORMS": "0",
+                "social_card_templates-INITIAL_FORMS": "0",
                 "staff_roles-TOTAL_FORMS": "0",
                 "staff_roles-INITIAL_FORMS": "0",
                 "staff_stations-TOTAL_FORMS": "0",
