@@ -244,6 +244,22 @@ class TestUpdateVideoLinks:
         assert mine.video_link == "https://vimeo.com/1"
         assert theirs.video_link == ""
 
+    def test_the_code_matches_whatever_its_case(self, command: Command) -> None:
+        """A video named with a lower-case code finds the talk, as every other code lookup does."""
+        talk = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/ABC123/", video_link="")
+        command.update_video_links({"abc123-Talk": "https://vimeo.com/1"})
+        talk.refresh_from_db()
+        assert talk.video_link == "https://vimeo.com/1"
+
+    def test_a_code_in_two_events_is_skipped_without_an_event(self, command: Command) -> None:
+        """With no event to narrow it, a code two events share is ambiguous and nothing changes."""
+        talks = baker.make(
+            Talk, pretalx_link="https://pretalx.com/t/talk/ABC123/", video_link="", _quantity=2
+        )
+        command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"})
+        assert all(Talk.objects.get(pk=talk.pk).video_link == "" for talk in talks)
+        assert "Multiple talks match" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
 
 # ---------------------------------------------------------------------------
 # handle (integration)  # noqa: ERA001

@@ -141,13 +141,13 @@ It fetches every video in the configured Vimeo projects (`VIMEO_ACCESS_TOKEN`, c
 video name (everything before the first `-`). It then finds the talk of the `--event-slug` event
 (default `DEFAULT_EVENT`) whose Pretalx code matches exactly.
 
-The match is deliberately exact, not a substring: a candidate set is narrowed by
-`pretalx_link__contains`, but the final match compares `Talk.pretalx_code` for equality. This stops
-a short code such as `ABC` from clobbering a talk whose code merely starts with it (`ABCDEF`), and
-an ambiguous match is skipped rather than overwriting an arbitrary talk. When a talk matches, its
-`video_link` is set and `video_start_time` is reset to 0 (the recording is already trimmed to the
-talk). A talk that already has a different link keeps it, since that link may have been set by hand;
-`--overwrite` replaces it. `--dry-run` reports the counts without writing.
+The match is deliberately exact, not a substring: it compares `Talk.pretalx_code` for equality,
+ignoring case. This stops a short code such as `ABC` from clobbering a talk whose code merely starts
+with it (`ABCDEF`). Without `--event-slug`, a code that several events share is ambiguous, and the
+command skips it rather than overwriting an arbitrary talk. When a talk matches, its `video_link` is
+set and `video_start_time` is reset to 0 (the recording is already trimmed to the talk). A talk that
+already has a different link keeps it, since that link may have been set by hand; `--overwrite`
+replaces it. `--dry-run` reports the counts without writing.
 
 `update_youtube_links` does the same job for recordings published on YouTube, but reads a local JSON
 file mapping each Pretalx code to a YouTube video ID instead of calling an API. It matches on

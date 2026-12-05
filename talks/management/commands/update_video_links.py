@@ -16,6 +16,7 @@ from django.db import transaction
 
 from talks.management.commands._event_scope import resolve_event
 from talks.models import Talk
+from talks.utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
@@ -143,17 +144,17 @@ class Command(BaseCommand):
         """
         Return the unique talk whose Pretalx code equals *pretalx_id*, or None.
 
-        ``pretalx_link__contains`` only narrows the candidates; the match is then made on the exact
-        ``Talk.pretalx_code``. A bare substring match would let a short code (e.g. "ABC") clobber
-        the recording link of a talk whose code merely starts with it ("ABCDEF"), or any talk whose
-        URL happens to contain the string. On an ambiguous match we skip rather than silently
-        overwrite an arbitrary ``.first()``. With an *event*, only its talks are candidates, since
-        the same code can exist in another event's Pretalx.
+        Matches the stored ``Talk.pretalx_code`` case-insensitively through ``pretalx_code_q``, as
+        every other lookup does, so the unique index serves it. A substring match on the link would
+        let a short code (e.g. "ABC") clobber the recording link of a talk whose code merely starts
+        with it ("ABCDEF"). With an *event*, only its talks are candidates, and the unique
+        constraint allows one. Without one, the same code can exist in several events: then we skip
+        rather than overwrite an arbitrary talk.
         """
-        talks = Talk.objects.filter(pretalx_link__contains=pretalx_id)
+        talks = Talk.objects.filter(pretalx_code_q(pretalx_id))
         if event is not None:
             talks = talks.filter(event=event)
-        candidates = [talk for talk in talks if talk.pretalx_code == pretalx_id]
+        candidates = list(talks[:2])
         if len(candidates) > 1:
             self.stdout.write(
                 self.style.WARNING(
