@@ -161,6 +161,35 @@ class TestYoutubeEmbedUrl:
             == f"{EMBED_URL}?start=90&enablejsapi=1"
         )
 
+    @pytest.mark.parametrize(
+        ("offset", "seconds"),
+        [("1m30s", "90"), ("1h2m3s", "3723"), ("2m", "120"), ("0", "0")],
+    )
+    def test_translates_an_offset_in_minutes(self, offset: str, seconds: str) -> None:
+        """YouTube's share button writes longer offsets as 1m30s, not as plain seconds."""
+        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?t={offset}") == (
+            f"{EMBED_URL}?start={seconds}&enablejsapi=1"
+        )
+
+    @pytest.mark.parametrize("offset", ["", "abc", "1x", "m", "1s30", "²", "-5"])
+    def test_ignores_an_offset_that_is_not_one(self, offset: str) -> None:
+        """A ``t`` that is not a time is dropped rather than passed to the player as ``start``."""
+        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?t={offset}") == PLAYER_URL
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            f"https://www.youtube.com:port/watch?v={VIDEO_ID}",
+            f"https://[::1/watch?v={VIDEO_ID}",
+            "https://vimeo.com:99999999/123456",
+        ],
+        ids=["bad-port", "open-bracket", "port-out-of-range"],
+    )
+    def test_a_malformed_url_is_passed_through(self, url: str) -> None:
+        """A link that cannot be parsed is not a video, and must not raise inside a template."""
+        assert youtube_video_id(url) == ""
+        assert embeddable_video_url(url) == url
+
     def test_drops_sharing_noise(self) -> None:
         """Leave out parameters that mean nothing to the embedded player."""
         assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?si=share-token") == PLAYER_URL

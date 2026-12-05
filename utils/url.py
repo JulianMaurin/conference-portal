@@ -1,10 +1,8 @@
 """Utility functions for URL manipulation."""
 
 import re
-from typing import cast
-from urllib.parse import urlparse
-
-from furl import furl
+from typing import NamedTuple
+from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlsplit, urlunsplit
 
 
 # YouTube video IDs are 11 characters of the URL-safe base64 alphabet.
@@ -58,12 +56,70 @@ WEB_SCHEMES = ("http", "https")
 # each disagreement.
 DNS_HOSTNAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
 
+# A YouTube ``t`` offset as a share link writes it: plain seconds ("90" or "90s"), or hours,
+# minutes and seconds ("1h2m3s", "1m30s", "2m"). re.ASCII keeps \d to ASCII digits, so "²" is not a
+# number.
+YOUTUBE_OFFSET_RE = re.compile(r"^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$", re.ASCII)
+
+
+class _ParsedURL(NamedTuple):
+    """The parts of a URL the converters read: host, decoded path segments, and query."""
+
+    host: str
+    segments: list[str]
+    args: dict[str, str]
+
+
+def _parse(url: str) -> _ParsedURL | None:
+    """
+    Split *url* into lowercase host, non-empty decoded path segments, and query arguments.
+
+    Returns None for a URL that cannot be parsed (a bad port or an unclosed IPv6 bracket), so a
+    malformed link reads as "not a video" instead of raising. A query key given twice keeps its
+    first value. Segments are decoded, so the patterns that check them see what a server would.
+    """
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        # urlsplit checks the port only when it is read: a bad one raises here, not later.
+        _ = parts.port
+    except ValueError:
+        return None
+    segments = [unquote(segment) for segment in parts.path.split("/") if segment]
+    return _ParsedURL(host, segments, _query_args(parts.query))
+
+
+def _query_args(query: str) -> dict[str, str]:
+    """Return the arguments of *query*, keeping the first value of a repeated key."""
+    args: dict[str, str] = {}
+    for key, value in parse_qsl(query, keep_blank_values=True):
+        args.setdefault(key, value)
+    return args
+
+
+def _with_query(url: str, args: dict[str, str]) -> str:
+    """
+    Return *url* with its query replaced by *args*.
+
+    An empty *args* leaves no ``?``.
+    """
+    return urlunsplit(urlsplit(url)._replace(query=urlencode(args)))
+
 
 def add_query_param(url: str, key: str, value: str) -> str:
-    """Enrich the URL adding a new query param and return the new url."""
-    f = furl(url)  # type: ignore[operator]
-    f.add({key: value})
-    return cast("str", f.url)
+    """Return *url* with ``key=value`` added to its query, after any parameters it already has."""
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    return urlunsplit(parts._replace(query=urlencode([*query, (key, value)])))
+
+
+def youtube_offset_seconds(value: str) -> int | None:
+    """Return the seconds a YouTube ``t`` offset stands for, or None when it is not one."""
+    match = YOUTUBE_OFFSET_RE.fullmatch(value)
+    if not value or match is None:
+        return None
+    hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    return hours * 3600 + minutes * 60 + seconds
 
 
 def is_on_domain(url: str, domains: tuple[str, ...]) -> bool:
@@ -107,14 +163,11 @@ def youtube_video_id(url: str) -> str:
     count too. The ID has to look like an ID, so an unrelated youtube.com URL (a channel page, say)
     reads as "no video" instead of yielding a nonsense ID.
     """
-    if not url:
+    parsed = _parse(url) if url else None
+    if parsed is None:
         return ""
 
-    parsed = furl(url)  # type: ignore[operator]
-    host = _youtube_host(parsed.host)
-    segments = [segment for segment in parsed.path.segments if segment]
-
-    match host, segments:
+    match _youtube_host(parsed.host), parsed.segments:
         case "youtu.be", [short_id, *_]:
             candidate = short_id
         case "youtube-nocookie.com", ["embed", path_id, *_]:
@@ -122,16 +175,15 @@ def youtube_video_id(url: str) -> str:
         case "youtube.com", [prefix, path_id, *_] if prefix in YOUTUBE_ID_PATH_PREFIXES:
             candidate = path_id
         case "youtube.com", _:
-            candidate = str(parsed.args.get("v", "") or "")
+            candidate = parsed.args.get("v", "")
         case _:
             return ""
 
     return candidate if YOUTUBE_ID_PATTERN.match(candidate) else ""
 
 
-def _youtube_host(host: str | None) -> str:
-    """Return *host* in lowercase, without the ``www.`` or mobile ``m.`` prefix."""
-    host = (host or "").lower()
+def _youtube_host(host: str) -> str:
+    """Return *host* without the ``www.`` or mobile ``m.`` prefix."""
     for prefix in ("www.", "m."):
         host = host.removeprefix(prefix)
     return host
@@ -147,8 +199,8 @@ def youtube_embed_url(url: str) -> str:
     arrive in (organizers paste short links, and old rows already hold them), so the conversion
     happens on the way out to the template rather than on the way in.
 
-    Query parameters are carried over. A ``t`` offset from a shared link becomes the ``start``
-    parameter the embedded player understands.
+    Query parameters are carried over. A ``t`` offset from a shared link (``90``, ``90s`` or
+    ``1m30s``) becomes the ``start`` parameter, in seconds, that the embedded player understands.
 
     ``enablejsapi=1`` is always set. The talk page attaches ``YT.Player`` to this iframe, and the
     player only talks to the page when the iframe was loaded with it. Without it ``onReady`` never
@@ -156,24 +208,19 @@ def youtube_embed_url(url: str) -> str:
     stream's link comes from ``Streaming.video_link`` and never passes through there.
     """
     video_id = youtube_video_id(url)
-    if not video_id:
+    original = _parse(url) if video_id else None
+    if original is None:
         return url
 
-    original = furl(url)  # type: ignore[operator]
     nocookie = _youtube_host(original.host) == "youtube-nocookie.com"
     template = YOUTUBE_NOCOOKIE_EMBED_URL if nocookie else YOUTUBE_EMBED_URL
-    embed = furl(template.format(video_id=video_id))  # type: ignore[operator]
-    embed.args = {
-        key: value for key, value in original.args.items() if key not in YOUTUBE_DROPPED_PARAMS
-    }
+    args = {key: value for key, value in original.args.items() if key not in YOUTUBE_DROPPED_PARAMS}
+    start = youtube_offset_seconds(original.args.get("t", ""))
+    if start is not None:
+        args["start"] = str(start)
+    args["enablejsapi"] = "1"
 
-    start = str(original.args.get("t", "") or "").removesuffix("s")
-    # isascii too: isdigit() alone lets "²" through into the embed URL.
-    if start.isascii() and start.isdigit():
-        embed.args["start"] = start
-    embed.args["enablejsapi"] = "1"
-
-    return cast("str", embed.url)
+    return _with_query(template.format(video_id=video_id), args)
 
 
 def vimeo_embed_url(url: str) -> str:
@@ -193,14 +240,11 @@ def vimeo_embed_url(url: str) -> str:
     bury a number in the path that is not a video ID, so they are left alone rather than rewritten
     into a player URL that would point at nothing; ``vimeo_event_embed_url`` handles live events.
     """
-    if not url:
+    parsed = _parse(url) if url else None
+    if parsed is None:
         return url
 
-    parsed = furl(url)  # type: ignore[operator]
-    host = (parsed.host or "").lower().removeprefix("www.")
-    segments = [segment for segment in parsed.path.segments if segment]
-
-    match host, segments:
+    match parsed.host.removeprefix("www."), parsed.segments:
         case "vimeo.com", [video_id]:
             privacy_hash = ""
         case "vimeo.com", [video_id, unlisted_hash]:
@@ -211,12 +255,10 @@ def vimeo_embed_url(url: str) -> str:
     if not VIMEO_ID_PATTERN.match(video_id):
         return url
 
-    embed = furl(VIMEO_EMBED_URL.format(video_id=video_id))  # type: ignore[operator]
-    embed.args = dict(parsed.args)
+    args = dict(parsed.args)
     if privacy_hash:
-        embed.args["h"] = privacy_hash
-
-    return cast("str", embed.url)
+        args["h"] = privacy_hash
+    return _with_query(VIMEO_EMBED_URL.format(video_id=video_id), args)
 
 
 def vimeo_event_embed_url(url: str) -> str:
@@ -228,14 +270,11 @@ def vimeo_event_embed_url(url: str) -> str:
     the player stayed blank. The embed form puts ``embed`` after the event ID and keeps the hash
     after it. A URL already in embed form is left as it is.
     """
-    if not url:
+    parsed = _parse(url) if url else None
+    if parsed is None:
         return url
 
-    parsed = furl(url)  # type: ignore[operator]
-    host = (parsed.host or "").lower().removeprefix("www.")
-    segments = [segment for segment in parsed.path.segments if segment]
-
-    match host, segments:
+    match parsed.host.removeprefix("www."), parsed.segments:
         case "vimeo.com", ["event", event_id]:
             tail = ["embed"]
         case "vimeo.com", ["event", event_id, privacy_hash] if privacy_hash != "embed":
@@ -246,10 +285,8 @@ def vimeo_event_embed_url(url: str) -> str:
     if not VIMEO_ID_PATTERN.match(event_id) or not all(map(VIMEO_HASH_PATTERN.match, tail)):
         return url
 
-    embed = furl("https://vimeo.com")  # type: ignore[operator]
-    embed.path.segments = ["event", event_id, *tail]
-    embed.args = dict(parsed.args)
-    return cast("str", embed.url)
+    path = "/".join(["", "event", event_id, *tail])
+    return _with_query(f"https://vimeo.com{path}", parsed.args)
 
 
 def embeddable_video_url(url: str) -> str:

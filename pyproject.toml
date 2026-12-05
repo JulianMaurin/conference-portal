@@ -42,7 +42,6 @@ dependencies = [
     "django-stubs-ext>=6.1.2",
     "django>=6.1.4",
     "emoji>=2.16.0",
-    "furl>=2.1.4",
     "httpx2>=2.18.0",
     "markdown>=3.11.4",
     "matplotlib>=3.11.2",
