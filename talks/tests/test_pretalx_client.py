@@ -55,7 +55,11 @@ def _page(results: list[dict[str, Any]], next_url: str | None = None) -> dict[st
 
 
 def _client() -> PretalxClient:
-    return PretalxClient(api_token="tok", api_base_url="https://pretalx.com/")
+    # A high rate keeps the throttle from sleeping half a second between mocked requests. The
+    # throttle has its own test (test_throttle_spaces_successive_calls).
+    return PretalxClient(
+        api_token="tok", api_base_url="https://pretalx.com/", calls_per_second=1000
+    )
 
 
 def test_submissions_follows_pagination(httpx2_mock: respx.Router) -> None:

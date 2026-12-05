@@ -1,5 +1,6 @@
 """Project-wide pytest fixtures."""
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -27,6 +28,18 @@ def _reset_active_language() -> Generator[None]:
     translation.deactivate()
     yield
     translation.deactivate()
+
+
+@pytest.fixture(autouse=True)
+def _skip_retry_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Let tenacity retry without actually waiting between attempts.
+
+    The external API clients back off exponentially (one second and up) between retries, so every
+    test of the retry path spent real seconds asleep. Only the ``time`` that ``tenacity.nap`` sees
+    is replaced, so the retries still run and code that calls ``time.sleep`` itself is unaffected.
+    """
+    monkeypatch.setattr("tenacity.nap.time", SimpleNamespace(sleep=lambda _seconds: None))
 
 
 @pytest.fixture(autouse=True)
