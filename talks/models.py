@@ -1154,9 +1154,9 @@ class Talk(models.Model):
 
         Gated on the same flag as ``get_video_link``: a transcription is the recording in text form,
         so publishing it on a schedule-only event would hand over the content the video gate is
-        there to withhold.
+        there to withhold. For the same reason it also follows ``SHOW_UPCOMING_TALKS_LINKS``.
         """
-        if not self.videos_unlocked:
+        if not self.videos_unlocked or self._upcoming_and_links_hidden():
             return ""
 
         if self.transcription_url:

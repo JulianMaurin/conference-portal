@@ -647,9 +647,26 @@ class TestTalkComprehensive:
     # --- get_transcription_url ---
     def test_get_transcription_url_own(self) -> None:
         """Return the talk's own transcription URL when set."""
-        talk = baker.make(Talk, transcription_url="https://example.com/transcription/42")
+        talk = baker.make(
+            Talk,
+            transcription_url="https://example.com/transcription/42",
+            start_time=timezone.now() - timedelta(days=1),
+        )
         talk.videos_unlocked = True
         assert talk.get_transcription_url() == "https://example.com/transcription/42"
+
+    @override_settings(SHOW_UPCOMING_TALKS_LINKS=False)
+    def test_get_transcription_url_upcoming_hidden(self) -> None:
+        """An upcoming talk withholds its transcription like its video when the flag is off."""
+        future = timezone.now() + timedelta(days=30)
+        talk = baker.make(
+            Talk,
+            start_time=future,
+            duration=timedelta(minutes=30),
+            transcription_url="https://example.com/transcription/42",
+        )
+        talk.videos_unlocked = True
+        assert talk.get_transcription_url() == ""
 
     def test_get_transcription_url_own_takes_priority_over_streaming(self) -> None:
         """Return the talk's own URL even when the streaming also has one."""

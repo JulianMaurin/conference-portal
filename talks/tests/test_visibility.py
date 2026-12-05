@@ -282,10 +282,12 @@ class TestVideoGate:
 
     def test_transcription_follows_the_same_gate(self, schedule_only_event: Event) -> None:
         """A transcription is the recording in text form, so it is withheld alongside it."""
+        # A past slot, as in _recorded_talk_for: an upcoming talk hides it whatever the gate says.
         talk = baker.make(
             Talk,
             event=schedule_only_event,
             transcription_url="https://example.com/transcript",
+            start_time=timezone.now() - timedelta(days=1),
         )
         assert talk.allow_videos_for(AnonymousUser()).get_transcription_url() == ""
 
