@@ -58,10 +58,11 @@ server {
     client_max_body_size 10m;
 
     # ── Security headers ──────────────────────────────────────────────────────────────────────────
-    add_header X-Content-Type-Options nosniff;
-    add_header X-Frame-Options SAMEORIGIN;
-    add_header X-XSS-Protection "1; mode=block";
-    add_header Referrer-Policy strict-origin-when-cross-origin;
+    # Django sets X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Cross-Origin-Opener-
+    # Policy and HSTS on every response it serves (see the SECURITY block in settings.py). Adding
+    # them here as well sent each one twice on proxied pages, with contradicting values
+    # (SAMEORIGIN next to DENY, a hard-coded preload HSTS next to the configured one). nginx only
+    # sets headers on the files it serves itself, in the /static/ and /media/ blocks below.
     # ── Content-Security-Policy ───────────────────────────────────────────────────────────────────
     set $csp "default-src 'self';";
     set $csp "${csp} script-src 'self' 'unsafe-inline' 'unsafe-eval' vimeo.com *.vimeo.com *.vimeocdn.com youtube.com *.youtube.com *.ytimg.com *.googlevideo.com *.newrelic.com *.nr-data.net;";
@@ -72,7 +73,6 @@ server {
     set $csp "${csp} frame-src 'self' vimeo.com *.vimeo.com player.vimeo.com *.player.vimeo.com youtube.com www.youtube.com youtube-nocookie.com speech.phont.ai;";
     set $csp "${csp} child-src 'self' vimeo.com *.vimeo.com *.vimeocdn.com youtube.com *.youtube.com speech.phont.ai;";
     add_header Content-Security-Policy $csp;
-    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload";
 
     # ── Compression ───────────────────────────────────────────────────────────────────────────────
     gzip on;
@@ -126,13 +126,10 @@ server {
         alias /var/cache/talks.example.com/staticfiles/;
         expires 30d;
         add_header Cache-Control "public, max-age=2592000, immutable";
-        # nginx's add_header does NOT inherit once a location sets its own, so the server-level
-        # security headers above are otherwise dropped for every static response. Re-assert the
-        # ones that matter for assets (nosniff above all) so they are not served bare.
-        add_header X-Content-Type-Options nosniff;
-        add_header X-Frame-Options SAMEORIGIN;
-        add_header Referrer-Policy strict-origin-when-cross-origin;
-        add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload";
+        # Django never sees these requests, so the headers that matter for assets are set here.
+        # "always" adds them to error responses (a 404 for a missing file) too.
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
     }
 
     # ── Media files ───────────────────────────────────────────────────────────────────────────────
@@ -141,6 +138,11 @@ server {
         limit_req zone=general burst=20 nodelay;
         alias /var/opt/talks.example.com/media/;
         expires 30d;
+        # Uploaded files: never sniffed into another type, and never run as a page. The sandbox CSP
+        # keeps a file that opens as a document (an SVG, say) from running script on this origin.
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
     }
 
     # ── Django/Daphne app ─────────────────────────────────────────────────────────────────────────

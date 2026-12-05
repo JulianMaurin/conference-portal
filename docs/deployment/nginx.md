@@ -50,13 +50,19 @@ to date with the Certbot package rather than being hand-maintained here.
 
 ### Security headers
 
-The server block sets the standard browser-hardening headers:
+Django sets the browser-hardening headers on every page it serves: `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, and HSTS (from
+`SECURE_HSTS_SECONDS`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`, and `SECURE_HSTS_PRELOAD`). nginx does not
+add them to proxied responses, because a second copy of a header with another value is ambiguous to
+the browser.
 
-- `X-Content-Type-Options: nosniff`
-- `X-Frame-Options: SAMEORIGIN`
-- `X-XSS-Protection: 1; mode=block`
-- `Referrer-Policy: strict-origin-when-cross-origin`
-- `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+nginx sets headers only on the files it serves itself:
+
+- `/static/`: `X-Content-Type-Options: nosniff` and `Referrer-Policy`.
+- `/media/`: the same two, plus `Content-Security-Policy: default-src 'none'; ...; sandbox`, so an
+    uploaded file that opens as a document cannot run script on the site's origin.
+
+Both use `always`, so a 404 for a missing file carries them too.
 
 A **Content-Security-Policy** is assembled from per-directive `set $csp` lines and added as one
 header. It allows `'self'` plus the Vimeo, YouTube, and related CDN hosts that the embedded video
@@ -64,12 +70,11 @@ players and social-card images need (for example `*.vimeocdn.com`, `*.ytimg.com`
 `player.vimeo.com`, `youtube-nocookie.com`). The `script-src` directive includes `'unsafe-inline'`
 and `'unsafe-eval'` because the embedded third-party players require them.
 
-!!! warning "Headers are re-asserted inside the static location"
+!!! warning "nginx does not inherit headers into a location that sets its own"
 
-    Nginx's `add_header` does not inherit once a `location` block sets its own headers. The `/static/`
-    location therefore re-declares `nosniff`, `X-Frame-Options`, `Referrer-Policy`, and
-    `Strict-Transport-Security` so static assets are not served without them. If you add a header at the
-    server level, add it inside `location /static/` too.
+    Once a `location` block has an `add_header`, the server-level ones no longer apply to it. That is
+    why the `/static/` and `/media/` blocks list their headers in full. If you add a header at the
+    server level, add it inside those blocks too.
 
 ### Rate limiting and connection caps
 
