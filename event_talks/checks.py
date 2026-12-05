@@ -33,15 +33,19 @@ _NEW_KEY_HINT = (
 )
 
 
-def _is_weak_secret_key(key: str) -> bool:
-    """Return True when *key* is a known placeholder, a development key, or too simple."""
+def _is_unsafe_secret_key(key: str) -> bool:
+    """Return True when *key* is a known placeholder, a development key, or too simple to guess."""
     return (
         key in _PLACEHOLDER_SECRET_KEYS
         or _PLACEHOLDER_MARKER in key
         or key.startswith(_INSECURE_PREFIX)
-        or len(key) < _MIN_SECRET_KEY_LENGTH
         or len(set(key)) < _MIN_SECRET_KEY_UNIQUE_CHARACTERS
     )
+
+
+def _is_weak_secret_key(key: str) -> bool:
+    """Return True when *key* is unsafe or shorter than the length Django asks for."""
+    return _is_unsafe_secret_key(key) or len(key) < _MIN_SECRET_KEY_LENGTH
 
 
 @register()
@@ -51,9 +55,12 @@ def check_secret_key(app_configs: Any = None, **kwargs: Any) -> list[CheckMessag
 
     Django only warns about a weak key under ``check --deploy``, which nothing in the deploy runs. A
     production server left on the settings default or the ``docker/.env`` placeholder would sign
-    sessions and login codes with a key anyone can read in this repository. Each key in
-    ``SECRET_KEY_FALLBACKS`` still verifies sessions, login codes and feed links, so a weak fallback
-    is refused the same way.
+    sessions and login codes with a key anyone can read in this repository.
+
+    Each key in ``SECRET_KEY_FALLBACKS`` still verifies sessions, login codes and feed links, so an
+    unsafe fallback is refused too. A fallback that is only short gets a warning, as Django's own
+    ``security.W025`` gives: an old key cannot be made longer, and refusing it would force its
+    removal, which logs out everyone it signed in.
     """
     del app_configs, kwargs
     if settings.DEBUG:
@@ -67,13 +74,22 @@ def check_secret_key(app_configs: Any = None, **kwargs: Any) -> list[CheckMessag
                 id="event_talks.E001",
             )
         )
-    if any(_is_weak_secret_key(key) for key in settings.SECRET_KEY_FALLBACKS):
+    fallbacks = settings.SECRET_KEY_FALLBACKS
+    if any(_is_unsafe_secret_key(key) for key in fallbacks):
         messages.append(
             Error(
                 "DJANGO_SECRET_KEY_FALLBACKS holds a placeholder, a development key, or a key that "
-                "is too short.",
+                "is too simple.",
                 hint="Remove that key from DJANGO_SECRET_KEY_FALLBACKS: anyone can sign with it.",
                 id="event_talks.E002",
+            )
+        )
+    elif any(len(key) < _MIN_SECRET_KEY_LENGTH for key in fallbacks):
+        messages.append(
+            CheckWarning(
+                "DJANGO_SECRET_KEY_FALLBACKS holds a key shorter than 50 characters.",
+                hint="Remove it once the sessions it signed have expired.",
+                id="event_talks.W002",
             )
         )
     return messages

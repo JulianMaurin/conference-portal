@@ -53,6 +53,24 @@ def test_weak_fallback_key_is_an_error_in_production() -> None:
         assert [message.id for message in check_secret_key()] == ["event_talks.E002"]
 
 
+def test_too_simple_fallback_key_is_an_error_in_production() -> None:
+    """A long key of one repeated character is as guessable as a placeholder."""
+    with override_settings(DEBUG=False, SECRET_KEY=STRONG_KEY, SECRET_KEY_FALLBACKS=["a" * 60]):
+        assert [message.id for message in check_secret_key()] == ["event_talks.E002"]
+
+
+def test_short_random_fallback_key_is_only_a_warning() -> None:
+    """
+    An old key cannot be made longer.
+
+    Refusing it would force its removal and log out everyone it signed in, so a fallback that is
+    random but shorter than 50 characters gets the same warning Django's own W025 gives.
+    """
+    old_key = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLM"
+    with override_settings(DEBUG=False, SECRET_KEY=STRONG_KEY, SECRET_KEY_FALLBACKS=[old_key]):
+        assert [message.id for message in check_secret_key()] == ["event_talks.W002"]
+
+
 def test_strong_fallback_keys_pass_in_production() -> None:
     """Rotating to a new key keeps the old strong one as a fallback without complaint."""
     with override_settings(DEBUG=False, SECRET_KEY=STRONG_KEY, SECRET_KEY_FALLBACKS=[STRONG_KEY]):

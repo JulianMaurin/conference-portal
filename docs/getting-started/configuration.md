@@ -54,8 +54,10 @@ if READ_VARS_FILE:
     one in `DJANGO_SECRET_KEY_FALLBACKS`. Django still accepts sessions, login codes, and links signed
     with the old key, but signs everything new with the new one. When the old sessions expire, remove
     the old key. If `LOG_EMAIL_HASH_KEY` is empty, also set it to the old key, so the email hashes in
-    the logs stay the same. The check `event_talks.E002` applies the same rules to every fallback key,
-    because a weak fallback key still lets anyone sign a session.
+    the logs stay the same. The check `event_talks.E002` refuses a placeholder, development, or too
+    simple fallback key, because such a key still lets anyone sign a session. An old key shorter than 50
+    characters only gets the warning `event_talks.W002`: it cannot be made longer, and removing it logs
+    out everyone it signed in.
 
 If a variable is unset, `settings.py` uses the value in the "Default" column of the tables below.
 The tables also note where the committed `django-vars.env` uses a different value for local
