@@ -621,6 +621,16 @@ class TestConnectToExistingAccount:
         adapter._connect_to_existing_account(request, sl)
         sl.connect.assert_not_called()
 
+    def test_no_connect_when_email_is_null(
+        self,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+    ) -> None:
+        """A null Discord email (an account without one) counts as no email, not a crash."""
+        sl = _make_sociallogin(extra_data={"email": None, "verified": True})
+        adapter._connect_to_existing_account(rf.get("/"), sl)
+        sl.connect.assert_not_called()
+
     def test_no_connect_when_email_not_found(
         self,
         adapter: SocialAccountAdapter,

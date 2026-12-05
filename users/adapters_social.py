@@ -296,7 +296,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if not sociallogin.account.extra_data.get("verified", False):
             return  # Cannot trust unverified email for account linking
 
-        email: str = sociallogin.account.extra_data.get("email", "").lower().strip()
+        # ``or ""``: Discord sends the key with a null value for an account that has no email.
+        email: str = (sociallogin.account.extra_data.get("email") or "").lower().strip()
         if not email:
             return
 
