@@ -523,8 +523,15 @@ def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
     duty = duty_of(assignment)
     if duty.end <= timezone.now():
         return Outcome(error=_("This is over already."))
+    done = Outcome(
+        warning=_("Your spot is free again. The organizers will see that you gave it up."),
+    )
     with transaction.atomic():
         lock_staffing(duty.event_id)
+        # Read again under the lock: a double submit sends two requests that both loaded the row
+        # before either deleted it, and each recorded its own "given up" line.
+        if not Assignment.objects.filter(pk=assignment.pk).exists():
+            return done
         GivenUp.objects.create(
             user=user,
             role_id=assignment.role_id,
@@ -534,9 +541,7 @@ def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
         )
         assignment.delete()
         preferences.note_declined(user, duty)
-    return Outcome(
-        warning=_("Your spot is free again. The organizers will see that you gave it up."),
-    )
+    return done
 
 
 def can_take_now(duty: Duty, window: int | None = None) -> bool:

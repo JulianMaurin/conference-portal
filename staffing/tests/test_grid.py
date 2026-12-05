@@ -492,6 +492,21 @@ class TestGiveUp:
         assert response.redirect_chain[0][0] == f"{reverse('staffing_grid')}?event={talk.event_id}"
         assert b"Your spot is free again." in response.content
 
+    def test_double_give_up_is_recorded_once(
+        self,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """Two submits that both loaded the spot record one "given up", not two."""
+        assignment = put(moderator, make_talk("Tomorrow", offset=24 * 60))
+        first, second = (Assignment.objects.get(pk=assignment.pk) for _ in range(2))
+
+        services.give_up(moderator, first, "Ill")
+        services.give_up(moderator, second, "Ill")
+
+        assert GivenUp.objects.count() == 1
+
     def test_giving_up_a_past_duty_says_why_nothing_happened(
         self,
         client: Client,
