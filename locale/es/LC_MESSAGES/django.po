@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 00:15+0100\n"
+"POT-Creation-Date: 2026-11-23 02:45+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -718,10 +718,10 @@ msgstr "%(label)s ya es %(role)s aquí, y no se puede combinar."
 #: staffing/services.py:349
 #, python-format
 msgid ""
-"%(label)s will have under %(minutes)s minutes to change places: "
+"%(label)s will have %(minutes)s minutes or less to change places: "
 "%(talks)s%(suffix)s"
 msgstr ""
-"%(label)s tendrá menos de %(minutes)s minutos para cambiar de lugar: "
+"%(label)s tendrá %(minutes)s minutos o menos para cambiar de lugar: "
 "%(talks)s%(suffix)s"
 
 #: staffing/services.py:376
@@ -4083,7 +4083,7 @@ msgstr ""
 "independiente. Solo puede quitar Discord si su correo electrónico está "
 "asociado a la compra de una entrada."
 
-#: users/adapters_social.py:267
+#: users/adapters_social.py:271
 msgid "Your Discord account has been linked and the duplicate account removed."
 msgstr ""
 "Su cuenta de Discord se ha vinculado y se ha eliminado la cuenta duplicada."

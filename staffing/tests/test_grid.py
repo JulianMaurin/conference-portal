@@ -1085,7 +1085,7 @@ class TestConflicts:
 
         assert _holders(talk, chair_role) == [moderator.pk]
         warning = tight.context["staffing_warning"]
-        assert warning.startswith("mod@example.com will have under 5 minutes to change places")
+        assert warning.startswith("mod@example.com will have 5 minutes or less to change places")
         assert "Reception" in warning
         assert same_room.context["staffing_warning"] is None
 
@@ -1536,7 +1536,7 @@ def test_assign_without_htmx_flashes_the_outcome(
     warned = client.post(_assign_url(adjacent, chair_role), {"user_id": moderator.pk}, follow=True)
 
     assert b"is already on duty at the same time" in refused.content
-    assert b"minutes to change places" in warned.content
+    assert b"minutes or less to change places" in warned.content
 
 
 @pytest.mark.django_db

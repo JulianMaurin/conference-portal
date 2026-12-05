@@ -346,7 +346,7 @@ def _transition_warning(user: CustomUser, duty: Duty) -> str | None:
         return None
     duties, suffix = _duty_list(tight)
     return _(
-        "%(label)s will have under %(minutes)s minutes to change places: %(talks)s%(suffix)s",
+        "%(label)s will have %(minutes)s minutes or less to change places: %(talks)s%(suffix)s",
     ) % {
         "label": user.label(),
         "minutes": transition_minutes(duty.event),

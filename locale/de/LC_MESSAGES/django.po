@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 00:15+0100\n"
+"POT-Creation-Date: 2026-11-23 02:45+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -719,10 +719,10 @@ msgstr ""
 #: staffing/services.py:349
 #, python-format
 msgid ""
-"%(label)s will have under %(minutes)s minutes to change places: "
+"%(label)s will have %(minutes)s minutes or less to change places: "
 "%(talks)s%(suffix)s"
 msgstr ""
-"%(label)s hat weniger als %(minutes)s Minuten, um den Ort zu wechseln: "
+"%(label)s hat höchstens %(minutes)s Minuten, um den Ort zu wechseln: "
 "%(talks)s%(suffix)s"
 
 #: staffing/services.py:376
@@ -4117,7 +4117,7 @@ msgstr ""
 "Sie können Discord nur entfernen, wenn Ihre E-Mail-Adresse mit einem "
 "Ticketkauf verknüpft ist."
 
-#: users/adapters_social.py:267
+#: users/adapters_social.py:271
 msgid "Your Discord account has been linked and the duplicate account removed."
 msgstr "Ihr Discord-Konto wurde verknüpft und das doppelte Konto entfernt."
 

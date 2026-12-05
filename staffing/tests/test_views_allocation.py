@@ -565,7 +565,7 @@ def test_event_room_change_time_drives_the_grid_warning(
         HTTP_HX_REQUEST="true",
     )
 
-    assert "under 20 minutes to change places" in response.context["staffing_warning"]
+    assert "20 minutes or less to change places" in response.context["staffing_warning"]
 
 
 @pytest.mark.django_db
