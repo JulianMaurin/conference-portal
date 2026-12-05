@@ -290,6 +290,8 @@ def _asks_for(
     asks = Ask.objects.filter(_of_duties(duties)).select_related("profile__user", "role")
     if not everyone:
         asks = asks.filter(profile__user=user)
+    # A deactivated account cannot be given the duty, so its ask would only invite a refused click.
+    asks = asks.filter(profile__user__is_active=True)
     asks = list(asks)
     choices = preferences.choices_of({ask.profile_id for ask in asks})
     found: AskIndex = {}

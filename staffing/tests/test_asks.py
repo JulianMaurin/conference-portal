@@ -531,6 +531,29 @@ class TestWhoSeesAsks:
         assert 'name="choice"' in content
         assert reverse("staffing_ask", args=["talk", talk.pk, chair_role.pk]) not in content
 
+    def test_admin_does_not_see_the_ask_of_a_deactivated_account(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        chair_role: StaffRole,
+    ) -> None:
+        """Nobody can give that person the duty, so their ask is not shown as an option."""
+        talk = make_talk("Wanted", offset=TOMORROW)
+        services.ask(moderator, Duty(talk), chair_role)
+        moderator.is_active = False
+        moderator.save(update_fields=["is_active"])
+        client.force_login(admin_user)
+
+        response = client.get(
+            reverse("staffing_grid"), {"date": talk.start_time.date().isoformat()}
+        )
+
+        content = response.content.decode()
+        assert "Asked:" not in content
+        assert "mod@example.com" not in content
+
     def test_volunteer_does_not_see_other_asks(
         self,
         client: Client,
