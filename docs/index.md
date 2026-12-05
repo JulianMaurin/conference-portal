@@ -37,7 +37,7 @@ This codebase powers the public sites [talks.pycon.de](https://talks.pycon.de) a
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | Language     | [Python](https://www.python.org/) 3.14                                                          |
 | Framework    | [Django](https://www.djangoproject.com/) 6                                                      |
-| ASGI server  | [Daphne](https://github.com/django/daphne)                                                      |
+| ASGI server  | [uvicorn](https://www.uvicorn.org/), several worker processes                                   |
 | Auth         | [django-allauth](https://docs.allauth.org/) (email codes + Discord OAuth)                       |
 | Frontend     | [Tailwind CSS](https://tailwindcss.com/) v4, [HTMX](https://htmx.org/)                          |
 | Database     | SQLite (dev), [PostgreSQL](https://www.postgresql.org/) 18 (prod)                               |

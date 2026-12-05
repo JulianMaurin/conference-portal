@@ -100,21 +100,21 @@ name with no address is ignored, since there is nothing to send to.
 
 A single connection URL sets up the database.
 
-| Variable                    | Default                | Purpose                                                                         |
-| --------------------------- | ---------------------- | ------------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `sqlite:///db.sqlite3` | Connection string. Use a `postgres://...` URL in production.                    |
-| `DJANGO_CONN_MAX_AGE`       | `0`                    | Seconds to keep a connection open after a request. Keep `0` under Daphne/ASGI.  |
-| `DJANGO_CONN_HEALTH_CHECKS` | `True`                 | Detect and replace stale persistent connections.                                |
-| `DJANGO_DB_POOL`            | `False`                | Postgres + psycopg3 native connection pool. Leave off on SQLite and under ASGI. |
+| Variable                    | Default                | Purpose                                                                           |
+| --------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `sqlite:///db.sqlite3` | Connection string. Use a `postgres://...` URL in production.                      |
+| `DJANGO_CONN_MAX_AGE`       | `0`                    | Seconds to keep a connection open after a request. Keep `0` under ASGI (uvicorn). |
+| `DJANGO_CONN_HEALTH_CHECKS` | `True`                 | Detect and replace stale persistent connections.                                  |
+| `DJANGO_DB_POOL`            | `False`                | Postgres + psycopg3 native connection pool. Leave off on SQLite and under ASGI.   |
 
 !!! note "Connection pool vs `CONN_MAX_AGE`"
 
     These are mutually exclusive. With `DJANGO_DB_POOL=True` (Postgres only), Django manages a pool and
     `DJANGO_CONN_MAX_AGE` is ignored. Otherwise `DJANGO_CONN_MAX_AGE` applies, on any backend.
 
-!!! warning "Keep `DJANGO_CONN_MAX_AGE` at 0 under Daphne"
+!!! warning "Keep `DJANGO_CONN_MAX_AGE` at 0 under ASGI"
 
-    Django keeps a persistent connection per thread. Under Daphne (ASGI), the sync code of each request
+    Django keeps a persistent connection per thread. Under ASGI (uvicorn), the sync code of each request
     runs in whichever executor thread is free, so the next request rarely finds the connection that the
     last one left open. Each kept connection then sits idle until it expires, and under load they pile
     up until PostgreSQL reaches `max_connections` and refuses new ones. With `0`, each request opens a
@@ -399,6 +399,7 @@ lists them commented out.
 | `IMAGE_NAME`             | `ghcr.io/pioneershub/event-talks` | Image of the `django` service. The deploy script sets it.                   |
 | `IMAGE_TAG`              | a git sha                         | Tag of that image. The deploy script sets it and rolls back to the old one. |
 | `DJANGO_HOST_PORT`       | `8000`                            | Port on `127.0.0.1` the app is published on. One per site on a host.        |
+| `WEB_CONCURRENCY`        | `3`                               | uvicorn worker processes. Each uses about one core and roughly 275 MB.      |
 | `POSTGRES_USER`          | placeholder                       | Database user created by the `db` service. Must match `DATABASE_URL`.       |
 | `POSTGRES_PASSWORD`      | placeholder                       | That user's password. Must match `DATABASE_URL`.                            |
 | `POSTGRES_DB`            | placeholder                       | Database created by the `db` service. Must match `DATABASE_URL`.            |

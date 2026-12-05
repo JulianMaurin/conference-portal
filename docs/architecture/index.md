@@ -41,8 +41,8 @@ event-scoping rules live next to the models they protect.
 This package is the Django project itself. It holds the settings module, the root URL configuration,
 the ASGI and WSGI applications, and the `branding` context processor that injects the current
 event's name, logo, and links into every template. The app runs under
-[Daphne](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/settings.py) (ASGI)
-in production; the WSGI entry point remains available for tooling.
+[uvicorn](https://www.uvicorn.org/) (ASGI), as several worker processes, in production; the WSGI
+entry point remains available for tooling.
 
 ### `events/`
 
@@ -78,9 +78,9 @@ appear in clear text in logs, and `url` appends query parameters to URLs (used t
 ## Component overview
 
 A browser talks to nginx, which terminates TLS, serves static and media files directly, and proxies
-dynamic requests to Daphne. Daphne runs the Django ASGI application. Django reads and writes its
-data in SQLite (development) or PostgreSQL (production) and reaches out to a handful of external
-services for content and delivery.
+dynamic requests to uvicorn. uvicorn runs the Django ASGI application in several worker processes.
+Django reads and writes its data in SQLite (development) or PostgreSQL (production) and reaches out
+to a handful of external services for content and delivery.
 
 ```mermaid
 flowchart TB
@@ -91,7 +91,7 @@ flowchart TB
     end
 
     subgraph app["Application"]
-        daphne["Daphne (ASGI)"]
+        uvicorn["uvicorn (ASGI, N workers)"]
         django["Django apps<br/>events / talks / users"]
     end
 
@@ -109,8 +109,8 @@ flowchart TB
     end
 
     browser <--> nginx
-    nginx <--> daphne
-    daphne <--> django
+    nginx <--> uvicorn
+    uvicorn <--> django
     django --> sqlite
     django --> postgres
     django --> pretalx

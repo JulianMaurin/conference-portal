@@ -94,7 +94,7 @@ services:
     image: ${IMAGE_NAME:-talks-django}:${IMAGE_TAG:-latest}
     restart: unless-stopped
     # Runtime hardening (defense in depth on top of the non-root, minimal image): drop every Linux
-    # capability (Daphne binds the high port 8000 and needs none), block privilege escalation, and
+    # capability (uvicorn binds the high port 8000 and needs none), block privilege escalation, and
     # run with a read-only root filesystem. The app writes only to the mounted media/logs volumes
     # and to /tmp (HOME, and Python's temporary files), so /tmp is a small writable tmpfs.
     read_only: true

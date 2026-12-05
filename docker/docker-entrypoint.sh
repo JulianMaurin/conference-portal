@@ -5,7 +5,7 @@ set -eu
 
 # Apply database migrations. Retry a few times so a slow-to-accept-connections DB
 # (just-started container) doesn't kill the boot, but FAIL HARD if they never succeed:
-# starting Daphne on a half-migrated schema serves a broken app (e.g. queries referencing
+# starting the server on a half-migrated schema serves a broken app (e.g. queries referencing
 # columns a pending migration would add) and masks the real failure behind 500s.
 echo "Applying database migrations..."
 migrated=false
@@ -23,6 +23,6 @@ if [ "$migrated" != "true" ]; then
     exit 1
 fi
 
-# Start Daphne server
-echo "Starting Daphne server..."
+# Start the web server (the image's CMD: uvicorn with WEB_CONCURRENCY processes)
+echo "Starting the web server..."
 exec "$@"

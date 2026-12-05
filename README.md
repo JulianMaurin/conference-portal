@@ -43,7 +43,7 @@ and schedules, hosts live streams and Q&A, and plans which volunteer staffs whic
 | ------------ | ------------------------------------------------------ |
 | Language     | [Python] 3.14                                          |
 | Framework    | [Django] 6                                             |
-| ASGI server  | [Daphne]                                               |
+| ASGI server  | [uvicorn], several worker processes                    |
 | Auth         | [django-allauth] (email codes + Discord OAuth)         |
 | Frontend     | [Tailwind CSS] v4, [HTMX]                              |
 | Database     | SQLite (dev), [PostgreSQL] 18 (prod)                   |
@@ -241,7 +241,7 @@ This builds two targets:
 1. **django**: multi-stage image built on [Chainguard's](https://www.chainguard.dev/) hardened,
    minimal `wolfi-base` (no shell tooling like `curl`/`vim`; Python comes from Wolfi's `apk`
    package, not a download). Runs as a non-root user (UID 65532), with a pure-Python health check on
-   `/ht/` and Daphne as the ASGI server
+   `/ht/` and uvicorn as the ASGI server, with `WEB_CONCURRENCY` worker processes
 2. **staticfiles**: exports compiled static files to `docker/staticfiles/` for serving with Nginx
 
 ### Run
@@ -297,7 +297,6 @@ sudo systemctl reload nginx
 
 [MIT](LICENSE)
 
-[daphne]: https://github.com/django/daphne
 [django]: https://www.djangoproject.com/
 [django-allauth]: https://docs.allauth.org/
 [django-anymail]: https://anymail.dev/
@@ -315,3 +314,4 @@ sudo systemctl reload nginx
 [structlog]: https://www.structlog.org/
 [tailwind css]: https://tailwindcss.com/
 [uv]: https://docs.astral.sh/uv
+[uvicorn]: https://www.uvicorn.org/

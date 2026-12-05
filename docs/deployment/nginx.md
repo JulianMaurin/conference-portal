@@ -4,9 +4,9 @@ icon: lucide/globe
 
 # Nginx
 
-Nginx sits in front of the Daphne container. It terminates TLS, serves the static and media files
-straight from disk, blocks obvious scanner traffic before it ever reaches Django, and proxies
-everything else to Daphne. The example virtual host lives at
+Nginx sits in front of the Django container (uvicorn). It terminates TLS, serves the static and
+media files straight from disk, blocks obvious scanner traffic before it ever reaches Django, and
+proxies everything else to uvicorn. The example virtual host lives at
 [`nginx/talks.example.com`](https://github.com/PioneersHub/conference-portal/blob/main/nginx/talks.example.com).
 Copy it per site and substitute the domain.
 
@@ -14,7 +14,7 @@ Copy it per site and substitute the domain.
 
 ### Upstream and proxy
 
-Daphne is reached through a named upstream pointing at the container's published port:
+uvicorn is reached through a named upstream pointing at the container's published port:
 
 ```nginx
 upstream django_talks_app {
@@ -23,13 +23,13 @@ upstream django_talks_app {
 ```
 
 The catch-all `location /` proxies to that upstream over HTTP/1.1 with the `Upgrade`/`Connection`
-headers set, so WebSocket connections (Daphne is an ASGI server) work. It forwards `Host`,
+headers set, so WebSocket connections (uvicorn is an ASGI server) work. It forwards `Host`,
 `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host`, sets generous proxy
 buffers, and uses 60-second connect/send/read timeouts.
 
 !!! note "Bind only to localhost"
 
-    `compose.yaml` publishes Daphne on `127.0.0.1:8000`, so the app is only reachable from Nginx on the
+    `compose.yaml` publishes uvicorn on `127.0.0.1:8000`, so the app is only reachable from Nginx on the
     same host. If you co-locate a second site, set `DJANGO_HOST_PORT` in its `.env` to a free port and
     point its upstream here at that port.
 
@@ -102,7 +102,7 @@ for API clients and WebSocket connections. Requests over the limit get a `429`.
 
 ### Blocking scanner traffic early
 
-These checks run before any proxying, so blocked requests never reach Daphne (where even a 404 runs
+These checks run before any proxying, so blocked requests never reach Django (where even a 404 runs
 auth middleware and a DB session lookup):
 
 - Requests with an empty `User-Agent` get `444` (connection closed with no response). Real browsers
@@ -128,7 +128,7 @@ client_max_body_size 10m;
 ```
 
 Talk images are uploaded through the Django admin and routinely exceed Nginx's 1 MB default, which
-would otherwise reject them with an opaque `413` before reaching Daphne.
+would otherwise reject them with an opaque `413` before reaching Django.
 
 ## How static files are served
 
@@ -172,4 +172,4 @@ config expects. Run `sudo nginx -t` before reloading to catch syntax errors.
     The `limit_req_zone`/`limit_conn_zone`/`map` directives at the top of the file belong in the
     `http{}` context, not inside a `server{}` block. Also make sure `/etc/nginx/sites-available/default`
     has catch-all `default_server` blocks for ports 80 and 443 that return `444`. Otherwise direct-IP
-    and wrong-Host scans still reach Daphne.
+    and wrong-Host scans still reach Django.

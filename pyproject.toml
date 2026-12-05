@@ -32,7 +32,6 @@ classifiers = [
 ]
 dependencies = [
     "argon2-cffi>=25.1.0",
-    "daphne>=4.2.3",
     "django-allauth[socialaccount]>=65.23.1",
     "django-anymail[mailgun]>=15.3",
     "django-environ>=0.14.0",
@@ -55,6 +54,7 @@ dependencies = [
     "sentry-sdk>=3.0.2",
     "structlog>=26.1.0",
     "tenacity>=9.2.1",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]

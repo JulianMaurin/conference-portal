@@ -18,7 +18,7 @@ serves static and media files directly from disk.
 | [`docker-bake.hcl`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-bake.hcl)               | Buildx Bake definition for the `django` and `staticfiles-export` targets        |
 | [`compose.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.yaml)                     | Production Compose file: PostgreSQL 18 + the Django app                         |
 | [`compose.local.yaml`](https://github.com/PioneersHub/conference-portal/blob/main/docker/compose.local.yaml)         | Local override: serve static files from Django, mount `.local/` dirs            |
-| [`docker-entrypoint.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-entrypoint.sh)     | Container entrypoint: run migrations (with retry), then start Daphne            |
+| [`docker-entrypoint.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/docker-entrypoint.sh)     | Container entrypoint: run migrations (with retry), then start uvicorn           |
 | [`ensure_permissions.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/ensure_permissions.sh)   | Host-side script that sets ownership of the media, log, and static dirs         |
 | [`backup_db.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/backup_db.sh)                     | Timestamped `pg_dump` of the running database (see [Operations](operations.md)) |
 | [`deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh) | Server-side forced-command deploy script (see [CI/CD](ci-cd.md))                |
@@ -45,17 +45,21 @@ A multi-stage image built on Chainguard's hardened, minimal
     copied in root-owned and read-only.
 - **Non-root:** the container runs as wolfi-base's predefined `nonroot` account (UID/GID **65532**).
     No user is created at build time.
-- **Daphne:** the default command is `daphne -b 0.0.0.0 -p 8000 event_talks.asgi:application`. The
-    entrypoint applies database migrations first (three attempts, then it refuses to start rather
-    than serve a half-migrated schema).
+- **uvicorn:** the default command runs `uvicorn event_talks.asgi:application` on port 8000 with
+    `WEB_CONCURRENCY` worker processes (default 3). One process runs Django's sync code on about one
+    core, so the worker count is what lets the app use more cores; each worker holds roughly 275 MB.
+    It sets `--no-proxy-headers`, because Django decides what to trust from nginx, and
+    `--lifespan off`, because Django's ASGI handler has no lifespan support. The entrypoint applies
+    database migrations first (three attempts, then it refuses to start rather than serve a
+    half-migrated schema).
 - **Pure-Python health check:** since the image has no `curl` or `wget`, the `HEALTHCHECK` probes
     `http://127.0.0.1:8000/ht/?format=json` with `urllib` and asserts HTTP 200, so a redirect or a
     degraded response is never read as healthy.
 
 `compose.yaml` adds runtime hardening on top: a read-only root filesystem, all Linux capabilities
 dropped, `no-new-privileges`, and a small `tmpfs` on `/tmp` (the only writable paths are the mounted
-media and log volumes and `/tmp`). Daphne is published on `127.0.0.1:8000` only; nginx is the public
-entry point.
+media and log volumes and `/tmp`). uvicorn is published on `127.0.0.1:8000` only; nginx is the
+public entry point.
 
 ### staticfiles (the asset export)
 
@@ -154,7 +158,7 @@ Nothing site-specific is baked in at build time.
 
 - [CI/CD pipeline](ci-cd.md) - the automated, tag-driven build and deploy via GitHub Actions and
     GHCR, including the one-time server setup and rollback.
-- [Nginx](nginx.md) - the reverse proxy in front of Daphne: TLS, security headers, rate limiting,
+- [Nginx](nginx.md) - the reverse proxy in front of uvicorn: TLS, security headers, rate limiting,
     and static file serving.
 - [Operations](operations.md) - day-two concerns: backups, health checks, logs, and the Pretalx
     detect cron.

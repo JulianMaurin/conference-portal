@@ -340,3 +340,4 @@ strerror
 fstat
 CREAT
 RDWR
+uvicorn

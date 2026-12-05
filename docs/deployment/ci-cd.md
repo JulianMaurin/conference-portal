@@ -40,7 +40,7 @@ The image is **event-agnostic**: nothing about the site is baked in. `APP_DOMAIN
 arg, and `DEFAULT_EVENT`, `ALLOWED_HOSTS`, `CONTAINER_PREFIX`, branding and media/log paths are all
 read at runtime from each server's `.env`. So CI builds a single shared image per commit:
 
-- `ghcr.io/pioneershub/event-talks` - the runtime app (Daphne).
+- `ghcr.io/pioneershub/event-talks` - the runtime app (uvicorn).
 - `ghcr.io/pioneershub/event-talks-static` - the collected, content-hashed static assets (a
     `scratch` image; just files).
 
@@ -290,7 +290,7 @@ See [Operations](operations.md) for the day-two view of rollback and health chec
 ### Rollback and migrations
 
 A rollback puts back the **image**, not the **database**. The new container applies its migrations
-in its entrypoint, before Daphne starts and before the health check can fail. When `deploy-event`
+in its entrypoint, before uvicorn starts and before the health check can fail. When `deploy-event`
 then rolls back, the previous image starts on the new schema. Nothing undoes the migrations, and
 this is on purpose: an automatic reverse migration can drop columns and the data in them, and many
 migrations (data migrations, `RunSQL`) cannot be reversed at all. The same applies when you roll

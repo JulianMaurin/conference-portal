@@ -107,8 +107,8 @@ DATABASES["default"]["CONN_HEALTH_CHECKS"] = env.bool("DJANGO_CONN_HEALTH_CHECKS
 # Connection management. Two mutually exclusive strategies:
 #   1. ``DJANGO_DB_POOL=True`` (Postgres + psycopg3 only) uses Django's native connection pool, so a
 #      per-worker pool of warm connections is reused across requests. Requires ``psycopg[pool]``.
-#      Not recommended under Daphne/ASGI: the in-process pool can exhaust its fixed connection slots
-#      and never free them, causing PoolTimeout 500s.
+#      Not recommended under ASGI (uvicorn): the in-process pool can exhaust its fixed connection
+#      slots and never free them, causing PoolTimeout 500s.
 #   2. ``DJANGO_DB_POOL=False`` (default) uses ``CONN_MAX_AGE``. Works on any backend.
 # https://docs.djangoproject.com/en/dev/ref/settings/#std-setting-DATABASE-OPTIONS-postgresql
 _USE_DB_POOL = (
@@ -121,17 +121,18 @@ if _USE_DB_POOL:
         _msg = (
             "DJANGO_DB_POOL=True needs the psycopg pool package, which this install lacks. Add the "
             "'pool' extra to psycopg in pyproject.toml, or set DJANGO_DB_POOL=False (recommended "
-            "under Daphne)."
+            "under ASGI)."
         )
         raise ImproperlyConfigured(_msg)
     DATABASES["default"].setdefault("OPTIONS", {})
     DATABASES["default"]["OPTIONS"]["pool"] = True
 else:
     # Default 0: open a connection per request and close it at the end. Django keeps a persistent
-    # connection per thread, and under Daphne/ASGI the sync code of each request runs in whichever
-    # thread of the executor is free, so a connection kept open in one thread is rarely reused by
-    # the next request and just sits idle until it expires. Under load these pile up until Postgres
-    # hits max_connections and refuses new ones. Raise it only under WSGI; use PgBouncer otherwise.
+    # connection per thread, and under ASGI (uvicorn) the sync code of each request runs in
+    # whichever thread of the executor is free, so a connection kept open in one thread is rarely
+    # reused by the next request and just sits idle until it expires. Under load these pile up
+    # until Postgres hits max_connections and refuses new ones. Raise it only under WSGI; use
+    # PgBouncer otherwise.
     # https://docs.djangoproject.com/en/dev/ref/settings/#conn-max-age
     DATABASES["default"]["CONN_MAX_AGE"] = env.int("DJANGO_CONN_MAX_AGE", default=0)
 
@@ -147,9 +148,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Set explicitly rather than relying on Django's implicit local-memory default, because two
 # features depend on the backend being shared between workers: the allauth OAuth bearer token
 # (see ``users.adapters``) and the Q&A rate limiter. ``locmemcache://`` is per process, so with
-# more than one worker a "5 per 10 minutes" limit really allows 5 per worker. That is fine for
-# the current single-Daphne deployment and for dev/tests, but point ``DJANGO_CACHE_URL`` at
-# Redis before scaling out. Django ships a Redis backend, so only the ``redis`` client is needed.
+# more than one worker a "5 per 10 minutes" limit really allows 5 per worker. That is fine for dev
+# and tests, but the server runs several worker processes, so a deployment must point
+# ``DJANGO_CACHE_URL`` at Redis (docker/.env does). Django ships a Redis backend, so only the
+# ``redis`` client is needed.
 CACHES = {"default": env.cache("DJANGO_CACHE_URL", default="locmemcache://")}
 
 # LocMemCache holds 300 entries by default and, once full, culls a third of them at random on
@@ -192,8 +194,6 @@ DJANGO_APPS = [
 ]
 THIRD_PARTY_APPS = [
     "django_structlog",
-    # https://docs.djangoproject.com/en/dev/howto/deployment/asgi/daphne/
-    "daphne",
     "allauth",
     "allauth.account",
     "allauth.socialaccount",

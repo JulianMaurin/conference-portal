@@ -220,7 +220,12 @@ COPY --chown=root:root --chmod=0555 ./docker/docker-entrypoint.sh /usr/local/bin
 # docker/ensure_permissions.sh, which sets ownership of the mounted media/log volumes to that UID.
 USER nonroot:nonroot
 
-# Expose the port Daphne will run on
+# Server processes. One process runs Django's sync code on about one core, whatever the host has,
+# so more processes are what lets the app use more cores. Each one holds roughly 275 MB. The .env
+# can override it (WEB_CONCURRENCY), and uvicorn reads it when --workers is not given.
+ENV WEB_CONCURRENCY=3
+
+# Expose the port uvicorn listens on
 EXPOSE 8000
 
 # Healthcheck via the bundled Python (no curl/wget in the image). Asserts HTTP 200, so a redirect
@@ -230,4 +235,9 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD ["python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/ht/?format=json', timeout=4).status == 200 else 1)"]
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "event_talks.asgi:application"]
+# --no-proxy-headers: nginx is the only client, and Django decides what to trust from it
+#   (SECURE_PROXY_SSL_HEADER, ALLAUTH_TRUSTED_PROXY_COUNT), as it did under Daphne.
+# --lifespan off: Django's ASGI handler does not implement lifespan, and would log an error for it.
+CMD ["uvicorn", "event_talks.asgi:application", "--host", "0.0.0.0", "--port", "8000", \
+     "--no-proxy-headers", "--lifespan", "off", "--no-server-header", \
+     "--timeout-graceful-shutdown", "30"]

@@ -4,7 +4,7 @@
 #
 # This file only covers the talks.example.com virtual host.
 # Make sure /etc/nginx/sites-available/default has catch-all default_server blocks for ports 80 and
-# 443 that return 444, otherwise direct-IP and wrong-Host scans still reach Daphne.
+# 443 that return 444, otherwise direct-IP and wrong-Host scans still reach Django.
 
 # Rate limiting: 30 req/s per IP with configurable burst per location.
 # This cannot be too low, because many attendees share the same venue NAT IP.
@@ -24,7 +24,7 @@ map $http_user_agent $bad_ua {
     "" 1;
 }
 
-# Django/Daphne upstream.
+# Django (uvicorn) upstream.
 upstream django_talks_app {
     server 127.0.0.1:8000;
 }
@@ -54,7 +54,7 @@ server {
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
     # Talk images are uploaded through the Django admin and routinely exceed nginx's 1 MB
-    # default, which would otherwise reject them with an opaque 413 before reaching Daphne.
+    # default, which would otherwise reject them with an opaque 413 before reaching Django.
     client_max_body_size 10m;
 
     # ── Security headers ──────────────────────────────────────────────────────────────────────────
@@ -75,7 +75,7 @@ server {
     gzip_types application/atom+xml application/javascript application/json application/ld+json application/manifest+json application/rss+xml application/vnd.geo+json application/xml font/eot font/otf font/ttf image/svg+xml text/css text/javascript text/plain text/xml;
 
     # ── Early-reject junk requests ────────────────────────────────────────────────────────────────
-    # These checks run before any proxying, so blocked requests never reach Daphne
+    # These checks run before any proxying, so blocked requests never reach Django
     # (where even a 404 runs auth middleware + DB session lookup).
 
     # Empty User-Agent: primitive scanners. See the map{} block above.
@@ -137,7 +137,7 @@ server {
         add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
     }
 
-    # ── Django/Daphne app ─────────────────────────────────────────────────────────────────────────
+    # ── Django app ───────────────────────────────────────────────────────────────────────────────
     location / {
         # Per-IP concurrency: HTTP/2 multiplexes over one connection, so a real browser uses 1-2; 10
         # leaves room for API clients and websockets.

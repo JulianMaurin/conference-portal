@@ -2,7 +2,7 @@
 System checks for settings that must never reach production with a development value.
 
 ``migrate`` runs every registered check, and the container entrypoint runs ``migrate`` before it
-starts Daphne, so an error here stops a misconfigured container from serving traffic. The image
+starts the server, so an error here stops a misconfigured container from serving traffic. The image
 build only runs ``collectstatic``, which skips these checks, so a build with no real key still
 works.
 """

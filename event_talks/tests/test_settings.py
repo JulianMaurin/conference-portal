@@ -198,9 +198,9 @@ def test_conn_max_age_defaults_to_closing_connections_after_each_request() -> No
     """
     Without DJANGO_CONN_MAX_AGE, each request opens and closes its own database connection.
 
-    Under Daphne each request's sync code runs in whichever executor thread is free, and Django
-    keeps persistent connections per thread, so a kept connection is rarely reused. They pile up
-    until Postgres refuses new ones. A default of 0 avoids that unless someone opts in.
+    Under ASGI each request's sync code runs in whichever executor thread is free, and Django keeps
+    persistent connections per thread, so a kept connection is rarely reused. They pile up until
+    Postgres refuses new ones. A default of 0 avoids that unless someone opts in.
     """
     expression = 's.DATABASES["default"]["CONN_MAX_AGE"]'
     assert _settings_in_fresh_process({}, expression) == 0
