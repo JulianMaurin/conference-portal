@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Literal, cast
 
 from django.conf import settings
 from django.core.files.uploadedfile import InMemoryUploadedFile
+from django.db import transaction
 from matplotlib import font_manager
 from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 from pilmoji import Pilmoji  # type: ignore[attr-defined]
@@ -552,7 +553,15 @@ class TalkImageGenerator:
         image_format: _ImageFormat,
         ctx: ImportContext,
     ) -> None:
-        """Encode *final_img* and save it to ``talk.image`` via an in-memory upload."""
+        """
+        Encode *final_img* and save it to ``talk.image`` via an in-memory upload.
+
+        The previous file is deleted once the new card is saved and the transaction commits. The
+        storage never overwrites, so each rebuild left the old card behind under a new random
+        suffix. Deleting it any earlier would leave a rolled-back row pointing at a missing file.
+        Only generated cards get here: a chosen image is locked, and the importer does not rebuild
+        a locked one.
+        """
         buf = BytesIO()
         if image_format == "webp":
             final_img.save(buf, format="WEBP", quality=82, method=6)
@@ -562,6 +571,7 @@ class TalkImageGenerator:
             content_type, ext = "image/jpeg", "jpeg"
         buf.seek(0)
 
+        old_name = talk.image.name if talk.image else ""
         talk.image = InMemoryUploadedFile(
             buf,
             None,
@@ -571,6 +581,9 @@ class TalkImageGenerator:
             None,
         )
         talk.save()
+        if old_name and old_name != talk.image.name:
+            storage = talk.image.storage
+            transaction.on_commit(lambda: storage.delete(old_name))
 
         ctx.log(
             f"Generated talk image for: {talk.title}",

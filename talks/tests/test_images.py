@@ -2,12 +2,16 @@
 
 # ruff: noqa: D102, PLR2004
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 import pytest
+from django.db import transaction
+from model_bakery import baker
 from PIL import Image
 
+from talks.management.commands._pretalx.context import ImportContext
 from talks.management.commands._pretalx.images import (
     _AVATAR_SS_FACTOR,
     _DESIGN_WIDTH,
@@ -17,10 +21,14 @@ from talks.management.commands._pretalx.images import (
     _OUTPUT_WIDTH,
     TalkImageGenerator,
 )
+from talks.management.commands._pretalx.types import VerbosityLevel
+from talks.models import Talk
 
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
+
+    from pytest_django import Settings
 
 
 class TestResolveFontPath:
@@ -223,3 +231,46 @@ class TestScaleAwareLayout:
         """Output width should equal the design-time baseline."""
         assert _OUTPUT_WIDTH == _DESIGN_WIDTH
         assert _OUTPUT_HEIGHT == 1080
+
+
+@pytest.mark.django_db
+class TestSaveReplacesThePreviousCard:
+    """A rebuilt card replaces the old file instead of leaving it behind."""
+
+    def test_old_file_is_deleted(
+        self,
+        tmp_path: Path,
+        settings: Settings,
+        django_capture_on_commit_callbacks: Callable[..., Any],
+    ) -> None:
+        settings.MEDIA_ROOT = tmp_path
+        talk = baker.make(Talk, event__slug="cards")
+        ctx = ImportContext(verbosity=VerbosityLevel.NORMAL, log_fn=lambda *_args, **_kw: None)
+        card = Image.new("RGB", (8, 8))
+
+        with django_capture_on_commit_callbacks(execute=True):
+            TalkImageGenerator._save_image_to_talk(talk, card, "jpeg", ctx)
+            TalkImageGenerator._save_image_to_talk(talk, card, "jpeg", ctx)
+
+        cards = list((tmp_path / "talk_images" / "cards").iterdir())
+        assert cards == [Path(talk.image.path)]
+
+    def test_old_file_survives_a_rollback(self, tmp_path: Path, settings: Settings) -> None:
+        settings.MEDIA_ROOT = tmp_path
+        talk = baker.make(Talk, event__slug="cards")
+        ctx = ImportContext(verbosity=VerbosityLevel.NORMAL, log_fn=lambda *_args, **_kw: None)
+        card = Image.new("RGB", (8, 8))
+        TalkImageGenerator._save_image_to_talk(talk, card, "jpeg", ctx)
+        old_path = Path(talk.image.path)
+
+        def rebuild_then_fail() -> None:
+            with transaction.atomic():
+                TalkImageGenerator._save_image_to_talk(talk, card, "jpeg", ctx)
+                raise RuntimeError
+
+        with pytest.raises(RuntimeError):
+            rebuild_then_fail()
+
+        talk.refresh_from_db()
+        assert Path(talk.image.path) == old_path
+        assert old_path.exists()
