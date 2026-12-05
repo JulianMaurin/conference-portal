@@ -462,11 +462,6 @@ class AskDay:
         """Return the day the asks are on."""
         return timezone.localtime(self.asks[0].duty.start).date()
 
-    @property
-    def any_overlap(self) -> bool:
-        """Return whether any two asks of the day overlap, which is when the order matters."""
-        return any(item.overlaps for item in self.asks)
-
 
 def my_asks(
     user: CustomUser,

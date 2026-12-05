@@ -59,10 +59,6 @@ class QuestionQuerySet(models.QuerySet["Question"]):  # type: ignore[call-arg]
         """Return only answered questions."""
         return self.filter(status=Question.Status.ANSWERED)
 
-    def not_rejected(self) -> Self:
-        """Return questions that haven't been rejected."""
-        return self.exclude(status=Question.Status.REJECTED)
-
 
 class Question(models.Model):
     """Represents a question asked about a talk."""
@@ -169,12 +165,6 @@ class Question(models.Model):
             return self.votes_count
         # Otherwise calculate it dynamically
         return self.votes.count()
-
-    def user_has_voted(self, user: models.Model | None) -> bool:
-        """Check if a specific user has voted for this question."""
-        if not user or getattr(user, "is_anonymous", True):
-            return False
-        return self.votes.filter(user=user).exists()
 
     def mark_as_answered(self) -> None:
         """

@@ -149,22 +149,3 @@ class TestEventVisibility:
             str(Event.Visibility.PUBLIC),
         }
         assert str(Event.Visibility.HIDDEN) not in PUBLICLY_LISTED_VISIBILITIES
-
-    @pytest.mark.parametrize(
-        ("visibility", "listed", "videos"),
-        [
-            (Event.Visibility.HIDDEN, False, False),
-            (Event.Visibility.SCHEDULE_ONLY, True, False),
-            (Event.Visibility.PUBLIC, True, True),
-        ],
-    )
-    def test_derived_flags(
-        self,
-        visibility: str,
-        listed: bool,  # noqa: FBT001
-        videos: bool,  # noqa: FBT001
-    ) -> None:
-        """Listing and recording access follow the visibility state independently."""
-        event = baker.make(Event, visibility=visibility)
-        assert event.is_publicly_listed is listed
-        assert event.videos_are_public is videos

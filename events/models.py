@@ -206,16 +206,6 @@ class Event(models.Model):
     # ------------------------------------------------------------------
 
     @property
-    def is_publicly_listed(self) -> bool:
-        """Return whether anonymous visitors may browse this event's talks at all."""
-        return self.visibility in PUBLICLY_LISTED_VISIBILITIES
-
-    @property
-    def videos_are_public(self) -> bool:
-        """Return whether anonymous visitors may watch this event's recordings."""
-        return self.visibility == self.Visibility.PUBLIC
-
-    @property
     def qa_visible(self) -> bool:
         """Return whether the Q&A should be rendered at all."""
         return self.qa_mode != self.QAMode.DISABLED

@@ -216,9 +216,8 @@ Key fields: `talk` (`on_delete=CASCADE`), `content` (max 2000 characters), `user
 `pending`, `approved`, `answered`, `rejected`; defaults to `approved`), `flag_reason`, `created_at`,
 `updated_at`.
 
-`QuestionQuerySet` provides `with_vote_count()`, `sorted_by_votes()`, `pending()`, `approved()`,
-`answered()`, and `not_rejected()`. The `display_name` property obfuscates the author's email for
-the public author line.
+`QuestionQuerySet` provides `with_vote_count()`, `sorted_by_votes()`, `pending()`, `approved()`, and
+`answered()`. The `display_name` property obfuscates the author's email for the public author line.
 
 The `status` is driven by **moderators**: superusers, and users who have the event in their
 `staff_events`. On the Q&A page they approve, reject, or mark a question answered, which calls

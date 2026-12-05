@@ -52,14 +52,6 @@ class TestQuestionQuerySet:
         baker.make(Question, talk=talk, status=Question.Status.APPROVED)
         assert Question.objects.filter(talk=talk).answered().count() == 1
 
-    def test_not_rejected(self) -> None:
-        """Exclude REJECTED questions, keeping APPROVED and ANSWERED."""
-        talk = baker.make(Talk)
-        baker.make(Question, talk=talk, status=Question.Status.APPROVED)
-        baker.make(Question, talk=talk, status=Question.Status.REJECTED)
-        baker.make(Question, talk=talk, status=Question.Status.ANSWERED)
-        assert Question.objects.filter(talk=talk).not_rejected().count() == 2
-
 
 @pytest.mark.django_db
 class TestQuestionModel:
@@ -135,24 +127,6 @@ class TestQuestionModel:
         user = baker.make(CustomUser)
         baker.make(QuestionVote, question=q, user=user)
         assert q.vote_count == 1
-
-    def test_user_has_voted_true(self) -> None:
-        """Return True when the user has already voted on this question."""
-        q = baker.make(Question)
-        user = baker.make(CustomUser)
-        baker.make(QuestionVote, question=q, user=user)
-        assert q.user_has_voted(user) is True
-
-    def test_user_has_voted_false(self) -> None:
-        """Return False when the user has not voted on this question."""
-        q = baker.make(Question)
-        user = baker.make(CustomUser)
-        assert q.user_has_voted(user) is False
-
-    def test_user_has_voted_none(self) -> None:
-        """Return False when the user argument is None (anonymous)."""
-        q = baker.make(Question)
-        assert q.user_has_voted(None) is False
 
     def test_mark_as_answered(self) -> None:
         """Transition an approved question to ANSWERED status."""
