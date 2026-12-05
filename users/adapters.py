@@ -4,7 +4,7 @@ Custom account adapter for django-allauth (e-mail validation).
 The Discord social-login adapter lives in ``users.adapters_social``.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from json.decoder import JSONDecodeError
 from typing import TYPE_CHECKING, Any, cast, override
@@ -177,6 +177,14 @@ def public_access_suffices() -> bool:
     )
 
 
+@dataclass(frozen=True)
+class AuthorizationResult:
+    """Immutable outcome of checking whether an email may log in to an event."""
+
+    authorized: bool
+    pending: PendingAccess = field(default_factory=PendingAccess)
+
+
 class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     """
     Custom adapter for django-allauth that validates emails using an external API.
@@ -194,10 +202,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     """
 
     _selected_event: Event | None = None
-    # What the last successful validation API call said about the ticket; empty before one.
-    _ticket: TicketDetails = TicketDetails()
-    # How the last authorized email earned access to the selected event; "" when it needs none.
-    _grant_source: str = ""
+    _last_pending: PendingAccess = PendingAccess()
 
     @override
     def respond_user_inactive(self, request: HttpRequest, user: AbstractBaseUser) -> HttpResponse:
@@ -220,47 +225,51 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
 
         Nothing is written by the check itself: the email is only typed, not yet proven, so the
         caller keeps this and applies it once the person confirms the code sent to that address.
-        An email accepted without an API answer (whitelist, superuser, an existing member) still
-        gets access to the selected event, through the source its visibility implies.
         """
-        event = self._selected_event
-        if event is None:
-            return PendingAccess(ticket=self._ticket)
-        source = self._grant_source or access_source_for(event)
-        return PendingAccess(event_id=event.pk, source=source, ticket=self._ticket)
+        return self._last_pending
 
-    def is_email_authorized(self, email: str) -> bool:
+    @staticmethod
+    def _pending_for(
+        event: Event | None,
+        *,
+        source: str = "",
+        ticket: TicketDetails | None = None,
+    ) -> PendingAccess:
+        """Build a ``PendingAccess`` for *event*, defaulting source to the event's visibility."""
+        resolved_ticket = ticket if ticket is not None else TicketDetails()
+        if event is None:
+            return PendingAccess(ticket=resolved_ticket)
+        return PendingAccess(
+            event_id=event.pk,
+            source=source or access_source_for(event),
+            ticket=resolved_ticket,
+        )
+
+    def authorize_email(
+        self,
+        email: str,
+        event: Event | None = None,
+    ) -> AuthorizationResult:
         """
-        Validate if email is authorized for login to the selected event.
+        Evaluate whether *email* is authorized for *event* without mutating adapter state.
 
         Authorization order:
-        1. Whitelist / superuser → always allowed.
-        2. Deactivated account → always denied.
-        3. Public event → allowed with no ticket check (open registration).
-        4. Existing active user already linked to the event → allowed.
-        5. Existing user NOT yet linked → call event validation API.
-        6. New user → call event validation API (user will be created afterwards).
-
-        Writes nothing: what an accepted email earns comes from ``pending_access`` afterwards, and
-        the caller applies it once the email is proven.
-
-        Args:
-            email: The email address to validate
-
-        Returns:
-            bool: True if the email is authorized, False otherwise (including on API errors)
+        1. Whitelist / superuser -> always allowed.
+        2. Deactivated account -> always denied.
+        3. Public event -> allowed with no ticket check (open registration).
+        4. Existing active user already linked to the event -> allowed.
+        5. Existing user NOT yet linked -> call event validation API.
+        6. New user -> call event validation API (user will be created afterwards).
         """
         email = email.lower().strip()
         email_hash = email_for_log(email)
-        self._ticket = TicketDetails()
-        self._grant_source = ""
 
         # The whitelist needs no database, so it is answered before anything can fail.
         if _is_whitelisted(email, email_hash):
-            self._grant_source = EventAccessGrant.Source.PRIVILEGED
-            return True
-
-        event = self._selected_event
+            return AuthorizationResult(
+                authorized=True,
+                pending=self._pending_for(event, source=EventAccessGrant.Source.PRIVILEGED),
+            )
 
         # One lookup for the whole method. The superuser check below and every branch after it
         # ask about the same row, so fetching it once also settles what a failed fetch means:
@@ -269,21 +278,23 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         found, user = self._lookup_user(email, email_hash)
         if not found:
             # The lookup itself failed (database error), which is not a "no such user".
-            return False
+            return AuthorizationResult(authorized=False)
 
         # Above the is_active check, matching the documented order: an account that can reach the
         # admin site is not locked out of the site it administers by its own event configuration.
         if user is not None and user.is_superuser:
             logger.info("Admin authorized", email=email_hash)
-            self._grant_source = EventAccessGrant.Source.PRIVILEGED
-            return True
+            return AuthorizationResult(
+                authorized=True,
+                pending=self._pending_for(event, source=EventAccessGrant.Source.PRIVILEGED),
+            )
 
         # A deactivated/banned account is never authorized. Deny up front so we neither call the
         # external validation API nor re-link the user to the event, instead of relying on a later
         # allauth layer to block the login.
         if user is not None and not user.is_active:
             logger.warning("Authorization denied for inactive user", email=email_hash)
-            return False
+            return AuthorizationResult(authorized=False)
 
         # A public event has no ticket check: its content is already open, so the only things a
         # login still buys are Q&A, ratings and saved talks. Refusing to create an account here
@@ -295,10 +306,23 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 email=email_hash,
                 event_slug=event.slug,
             )
-            self._grant_source = EventAccessGrant.Source.OPEN_REGISTRATION
-            return True
+            return AuthorizationResult(
+                authorized=True,
+                pending=self._pending_for(event, source=EventAccessGrant.Source.OPEN_REGISTRATION),
+            )
 
         return self._authorize_by_ticket(email, email_hash, user, event)
+
+    def is_email_authorized(self, email: str) -> bool:
+        """
+        Validate if *email* is authorized for login to the selected event.
+
+        Delegates to :meth:`authorize_email` and keeps the returned ``PendingAccess`` for callers
+        that follow up with :meth:`pending_access`.
+        """
+        result = self.authorize_email(email, self._selected_event)
+        self._last_pending = result.pending
+        return result.authorized
 
     def _authorize_by_ticket(
         self,
@@ -306,7 +330,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         email_hash: str,
         user: CustomUser | None,
         event: Event | None,
-    ) -> bool:
+    ) -> AuthorizationResult:
         """
         Authorize against the event's ticket-validation API.
 
@@ -320,14 +344,17 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 email=email_hash,
                 event_slug=event.slug,
             )
-            return True
+            return AuthorizationResult(authorized=True, pending=self._pending_for(event))
 
-        if not self._validate_email_for_event(email, email_hash, event):
-            return False
+        ticket = self._validate_email_for_event(email, email_hash, event)
+        if ticket is None:
+            return AuthorizationResult(authorized=False)
 
         # The ticket earns access, granted by the caller once the email is proven.
-        self._grant_source = EventAccessGrant.Source.TICKET
-        return True
+        return AuthorizationResult(
+            authorized=True,
+            pending=self._pending_for(event, source=EventAccessGrant.Source.TICKET, ticket=ticket),
+        )
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -398,8 +425,12 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         email: str,
         email_hash: str,
         event: Event | None,
-    ) -> bool:
-        """Validate email using the event's validation API URL (or the global fallback)."""
+    ) -> TicketDetails | None:
+        """
+        Validate *email* using the event's validation API URL (or the global fallback).
+
+        Returns the parsed :class:`TicketDetails` when valid, or ``None`` when rejected.
+        """
         own_api = bool(event and event.validation_api_url)
         if event and own_api:
             api_url = event.validation_api_url
@@ -411,21 +442,19 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 "No validation API configured; denying non-privileged auth",
                 email=email_hash,
             )
-            return False
+            return None
 
         data = self._safe_call_validation_api(email, api_url, email_hash, "validating email")
-        is_valid = bool(data and data.get("valid", False))
-        if is_valid:
+        if data and data.get("valid", False):
             details = TicketDetails.from_validation(data)
             # The fallback API answers for every event without an API of its own, so its organizer
             # and volunteer flags say nothing about the event picked here. Trusting them made a
             # volunteer of one conference staff of every such event. Staff rights stay per event:
             # granted by that event's own API, or by an administrator.
-            self._ticket = details if own_api else replace(details, moderates=False)
             logger.info("Successfully validated email", email=email_hash)
-        else:
-            logger.warning("Email validation failed", email=email_hash)
-        return is_valid
+            return details if own_api else replace(details, moderates=False)
+        logger.warning("Email validation failed", email=email_hash)
+        return None
 
     @staticmethod
     def _call_validation_api(email: str, api_url: str) -> dict[str, Any]:
