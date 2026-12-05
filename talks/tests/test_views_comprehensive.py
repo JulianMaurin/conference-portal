@@ -22,6 +22,7 @@ from utils.test_perf import assert_no_n_plus_one
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from pathlib import Path
 
     from django.test.client import Client
     from pytest_django import Settings
@@ -55,6 +56,94 @@ class TestTalkDetailView:
         response = client.get(url)
         assert response.status_code == HTTPStatus.OK
         assert "Detail Talk" in response.content.decode()
+
+    @override_settings(MEDIA_URL="/media/")
+    def test_open_graph_meta_tags_with_image(
+        self,
+        client: Client,
+        user: CustomUser,
+        event: Event,
+    ) -> None:
+        """Emit absolute og:image and summary_large_image card when a talk has a card image."""
+        talk = baker.make(
+            Talk,
+            event=event,
+            title="Async Python at Scale",
+            abstract="Learn how to\nscale async services.",
+            image="talk_images/test/card.png",
+        )
+        client.force_login(user)
+        url = reverse("talk_detail", args=[talk.pk])
+        response = client.get(url)
+        assert response.status_code == HTTPStatus.OK
+        html = response.content.decode()
+        expected_desc = (
+            '<meta property="og:description" content="Learn how to scale async services." />'
+        )
+        expected_img = (
+            '<meta property="og:image" '
+            'content="http://testserver/media/talk_images/test/card.png" />'
+        )
+        assert '<meta property="og:type" content="article" />' in html
+        assert '<meta property="og:title" content="Async Python at Scale" />' in html
+        assert expected_desc in html
+        assert f'<meta property="og:url" content="http://testserver{url}" />' in html
+        assert expected_img in html
+        assert '<meta name="twitter:card" content="summary_large_image" />' in html
+
+    def test_open_graph_meta_tags_without_image_and_speaker_fallback(
+        self,
+        client: Client,
+        user: CustomUser,
+        event: Event,
+        tmp_path: Path,
+        settings: Settings,
+    ) -> None:
+        """Fall back to twitter:card=summary and speaker description when no image or abstract."""
+        settings.MEDIA_ROOT = tmp_path
+        speaker = baker.make(Speaker, name="Ada Lovelace")
+        talk = baker.make(
+            Talk,
+            event=event,
+            title="Analytical Engines",
+            abstract="",
+            description="",
+            image="",
+            external_image_url="",
+        )
+        talk.speakers.add(speaker)
+        client.force_login(user)
+        response = client.get(reverse("talk_detail", args=[talk.pk]))
+        assert response.status_code == HTTPStatus.OK
+        html = response.content.decode()
+        assert 'property="og:image"' not in html
+        assert '<meta name="twitter:card" content="summary" />' in html
+        assert f'content="Ada Lovelace ({event.name})"' in html
+
+    def test_open_graph_meta_tags_fall_back_to_title_without_speakers(
+        self,
+        client: Client,
+        user: CustomUser,
+        event: Event,
+        tmp_path: Path,
+        settings: Settings,
+    ) -> None:
+        """Fall back to the talk title when abstract, description, and speakers are empty."""
+        settings.MEDIA_ROOT = tmp_path
+        talk = baker.make(
+            Talk,
+            event=event,
+            title="Lightning Talk",
+            abstract="",
+            description="",
+            image="",
+            external_image_url="",
+        )
+        client.force_login(user)
+        response = client.get(reverse("talk_detail", args=[talk.pk]))
+        assert response.status_code == HTTPStatus.OK
+        html = response.content.decode()
+        assert '<meta property="og:description" content="Lightning Talk" />' in html
 
     def test_unauthenticated_user_redirected(self, client: Client, event: Event) -> None:
         """Redirect unauthenticated users to the login page."""

@@ -7,6 +7,7 @@ in ``talks.views_rating`` and the bookmark toggle in ``talks.views_saved``.
 
 from datetime import timedelta
 from http import HTTPStatus
+from textwrap import shorten
 from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
@@ -177,7 +178,25 @@ class TalkDetailView(DetailView[Talk]):
             include_unanswered=user_can_answer,
         )
 
+        image_url = talk.get_image_url()
+        context["talk_image_url"] = image_url
+        context["talk_og_image_url"] = (
+            self.request.build_absolute_uri(image_url) if image_url else ""
+        )
+        context["talk_meta_description"] = _talk_meta_description(talk)
+
         return context
+
+
+def _talk_meta_description(talk: Talk) -> str:
+    """Return a concise single-line description for meta and Open Graph tags."""
+    raw = (talk.abstract or talk.description or "").strip()
+    if raw:
+        return shorten(" ".join(raw.split()), width=200, placeholder="...")
+    speakers = talk.speaker_names
+    if speakers and talk.event:
+        return f"{speakers} ({talk.event.name})"
+    return speakers or talk.title
 
 
 def _official_qa_questions(

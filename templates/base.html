@@ -30,10 +30,20 @@
       })();
     </script>
     <meta name="description"
-          content="{% block meta_description %} {{ brand_meta_description }} {% endblock meta_description %}" />
+          content="{% block meta_description %}{{ brand_meta_description }}{% endblock meta_description %}" />
     <meta name="author"
           content="{{ brand_event_name }} {{ brand_made_by_name }}" />
     <meta name="keywords" content="Python, Data, Talks, Schedule, Conference" />
+    <meta property="og:site_name" content="{{ brand_title }}" />
+    {% block og_meta %}
+      <meta property="og:type" content="website" />
+      <meta property="og:title" content="{{ brand_title }}" />
+      <meta property="og:description" content="{{ brand_meta_description }}" />
+      {% if request %}<meta property="og:url" content="{{ request.build_absolute_uri }}" />{% endif %}
+      <meta name="twitter:card" content="summary" />
+      <meta name="twitter:title" content="{{ brand_title }}" />
+      <meta name="twitter:description" content="{{ brand_meta_description }}" />
+    {% endblock og_meta %}
     {% if brand_assets_subdir %}
       {% with base_path="images/"|add:brand_assets_subdir|add:"/" %}
         <link rel="icon" href="{% static base_path|add:'favicon.ico' %}" />
