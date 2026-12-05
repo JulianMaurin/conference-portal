@@ -763,6 +763,10 @@ def _own_assignment(user: CustomUser, assignment_id: int) -> Assignment:
 
 def _back_to_grid(request: HttpRequest, outcome: services.Outcome) -> HttpResponse:
     """Return to the grid with the outcome as a message, keeping the event and the day."""
+    # A refused change (giving up a duty that is already over, say) must say so; showing only
+    # warnings left the volunteer back on the grid with nothing changed and no reason given.
+    if outcome.error:
+        messages.error(request, outcome.error)
     if outcome.warning:
         messages.info(request, outcome.warning)
     event, day = request.POST.get("event", ""), request.POST.get("date", "")

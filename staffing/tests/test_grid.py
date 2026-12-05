@@ -492,6 +492,26 @@ class TestGiveUp:
         assert response.redirect_chain[0][0] == f"{reverse('staffing_grid')}?event={talk.event_id}"
         assert b"Your spot is free again." in response.content
 
+    def test_giving_up_a_past_duty_says_why_nothing_happened(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        chair_role: StaffRole,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """The refusal reaches the volunteer instead of a silent return to the grid."""
+        talk = make_talk("Yesterday", offset=-24 * 60)
+        assignment = put(moderator, talk)
+        client.force_login(moderator)
+
+        response = client.post(
+            reverse("staffing_give_up", args=[assignment.pk]), {"reason": "x"}, follow=True
+        )
+
+        assert _holders(talk, chair_role) == [moderator.pk]
+        assert b"This is over already." in response.content
+
     def test_another_volunteer_can_ask_for_it_at_once(
         self,
         client: Client,
