@@ -833,7 +833,7 @@ class QuestionUpdateView(
 # Moderator views
 def is_moderator(user: AbstractBaseUser | AnonymousUser, event: Event | None) -> bool:
     """
-    Check if the user moderates *event* (superuser, staff status, or staff for that event).
+    Check if the user moderates *event*: a superuser, or staff for that event.
 
     Delegates to ``talks.models.is_qa_moderator``, which is the same rule spelled where the access
     predicates can reach it without importing the view layer.
