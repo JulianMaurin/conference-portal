@@ -168,5 +168,16 @@
       minimumReleaseAge: "0 days",
       minimumReleaseAgeBehaviour: "timestamp-optional",
     },
+    {
+      // checks.yml pins the same postgres digest as docker/compose.yaml, so CI tests what production
+      // runs. depType "service" matches only services images, never the Action SHA pins.
+      description: "CI service images: same digest PR as the compose images",
+      matchManagers: ["github-actions"],
+      matchDepTypes: ["service"],
+      matchUpdateTypes: ["digest", "pinDigest"],
+      groupName: "Docker image digests",
+      minimumReleaseAge: "0 days",
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+    },
   ],
 }
