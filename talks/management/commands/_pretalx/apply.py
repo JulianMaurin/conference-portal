@@ -51,7 +51,8 @@ def apply_change(
     Apply *change* to the local database and mark it applied.
 
     Returns the affected :class:`~talks.models.Talk` (or ``None`` for DELETE). Wrapped in a single
-    transaction so a partial failure leaves nothing applied and the pending row untouched.
+    transaction so a partial failure leaves nothing applied and the pending row untouched. A
+    VANISHED row is a warning, not a change, so applying it raises and leaves it open.
     """
     if not change.is_pending:
         msg = f"Pending change {change.pk} is already applied or dismissed."
@@ -66,6 +67,15 @@ def apply_change(
                 talk = _apply_update(change)
             case PendingPretalxChange.Kind.DELETE:
                 _apply_delete(change)
+            case PendingPretalxChange.Kind.VANISHED:
+                # Pretalx usually cancels a talk rather than deleting it, so a missing submission
+                # may be a glitch or a moved talk. Deleting or hiding it stays a manual decision.
+                msg = (
+                    f"Pending change {change.pk} only warns that talk {change.pretalx_code} is no "
+                    "longer on Pretalx; there is nothing to apply. Edit, hide, or delete the talk "
+                    "by hand if needed, then dismiss this change."
+                )
+                raise ValueError(msg)
             case _:
                 msg = f"Unknown pending change kind: {change.kind!r}"
                 raise ValueError(msg)

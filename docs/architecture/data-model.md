@@ -262,7 +262,8 @@ Key fields:
 
 - `event` (`on_delete=CASCADE`) and `pretalx_code` - the submission this change concerns.
 - `talk` - the local talk it targets (`on_delete=SET_NULL`, null for a CREATE).
-- `kind` - `create`, `update`, or `delete`.
+- `kind` - `create`, `update`, `delete`, or `vanished` (a warning that Pretalx no longer returns the
+    talk's submission; it cannot be applied, only dismissed).
 - `field_diffs` - per-field `{field: {old, new}}` JSON; empty for create/delete.
 - `speaker_diffs` - speaker JSON `{added: [...], removed: [...], updated: [...]}`. `updated` lists
     the speakers on both sides whose name, biography, or avatar changed, with old and new values.

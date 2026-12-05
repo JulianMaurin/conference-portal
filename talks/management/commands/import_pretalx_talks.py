@@ -176,7 +176,13 @@ class Command(ProcessingMixin, BaseCommand):
                 pretalx_event_slug,
                 ctx,
             )
-            self._process_submissions(submissions, ctx)
+            # Hand over the client's skipped codes so the vanished-talk check knows this is the
+            # full live list. It stays None when the dev cache answered, which skips the check.
+            self._process_submissions(
+                submissions,
+                ctx,
+                unparsable_codes=pretalx_client.unparsable_codes,
+            )
 
         except CommandError:
             raise

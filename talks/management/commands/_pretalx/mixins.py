@@ -8,7 +8,7 @@ Command mixins that compose with :class:`~django.core.management.base.BaseComman
 # ruff: noqa: BLE001
 
 import traceback
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from django.db import transaction
 
@@ -37,7 +37,8 @@ from talks.management.commands._pretalx.talks import (
 )
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.management.commands._pretalx.validation import is_valid_submission
-from talks.models import PendingPretalxChange, Talk
+from talks.management.commands._pretalx.vanished import find_vanished_talks
+from talks.models import MAX_PRETALX_CODE_LENGTH, PendingPretalxChange, Talk
 
 
 if TYPE_CHECKING:
@@ -158,8 +159,17 @@ class ProcessingMixin(LoggingMixin):
         self,
         submissions: Sequence[Submission],
         ctx: ImportContext,
+        *,
+        unparsable_codes: Sequence[str] | None = None,
     ) -> None:
-        """Import every submission: validate, create/update/delete talks, generate images."""
+        """
+        Import every submission: validate, create/update/delete talks, generate images.
+
+        Pass *unparsable_codes* (the client's list, possibly empty) only when *submissions* is the
+        complete live list for the event. Only then are talks missing from it flagged as vanished;
+        the default ``None`` skips that check, so a caller with a partial list cannot flag every
+        other talk.
+        """
         stats = _new_stats(len(submissions))
         # Fresh per-run buffer so a re-run doesn't email last run's diffs.
         self._detected_changes = []
@@ -187,12 +197,67 @@ class ProcessingMixin(LoggingMixin):
             "SUCCESS",
         )
 
-        if ctx.detect_only and maybe_send_digest(self._detected_changes, ctx):
+        self._flag_vanished_talks(submissions, unparsable_codes, ctx)
+
+        # Not limited to detect-only: a direct import records vanished talks too, and an admin
+        # should hear about those. The digest itself only goes out for rows not emailed before.
+        if not ctx.dry_run and maybe_send_digest(self._detected_changes, ctx):
             ctx.log(
                 f"Sent Pretalx digest for {len(self._detected_changes)} change(s)",
                 VerbosityLevel.NORMAL,
                 "SUCCESS",
             )
+
+    def _flag_vanished_talks(
+        self,
+        submissions: Sequence[Submission],
+        unparsable_codes: Sequence[str] | None,
+        ctx: ImportContext,
+    ) -> None:
+        """
+        Warn about local talks that Pretalx no longer returns, without touching the talks.
+
+        Each one is logged and, outside a dry run, recorded as a VANISHED pending change, so it
+        shows up in the admin queue and the digest. Re-running keeps refreshing the same open row.
+        If the submission comes back, the normal per-submission handling closes or replaces it.
+        """
+        for talk in find_vanished_talks(submissions, unparsable_codes, ctx):
+            ctx.log(
+                f"Talk '{talk.title}' ({talk.pretalx_code}) is no longer returned by Pretalx; "
+                "left unchanged for an admin to review",
+                VerbosityLevel.NORMAL,
+                "WARNING",
+            )
+            if len(talk.pretalx_code) > MAX_PRETALX_CODE_LENGTH:
+                # Not a Pretalx code at all, so the link was edited by hand. The column cannot hold
+                # it, and PostgreSQL would fail the whole run here, outside any per-talk handling.
+                ctx.log(
+                    f"Not recording talk '{talk.title}': its link does not end in a Pretalx code",
+                    VerbosityLevel.NORMAL,
+                    "WARNING",
+                )
+                continue
+            self._record_detected(
+                ctx,
+                pretalx_code=talk.pretalx_code,
+                kind=PendingPretalxChange.Kind.VANISHED,
+                talk=talk,
+                field_diffs={},
+                speaker_diffs={"added": [], "removed": []},
+                pretalx_payload={"pretalx_link": talk.pretalx_link, "title": talk.title},
+            )
+
+    def _record_detected(self, ctx: ImportContext, **change: Any) -> None:
+        """
+        Record a pending change for the admin queue and the digest, unless this is a dry run.
+
+        ``--dry-run`` promises no database writes, also when it is combined with ``--detect-only``,
+        so every pending row goes through here instead of calling ``record_pending_change`` itself.
+        """
+        if ctx.dry_run:
+            return
+        recorded, _ = record_pending_change(event=ctx.event_obj, **change)
+        self._detected_changes.append(recorded)
 
     @staticmethod
     def _log_mode_banners(ctx: ImportContext) -> None:
@@ -361,8 +426,8 @@ class ProcessingMixin(LoggingMixin):
             return "skipped"
 
         if ctx.detect_only:
-            change, _ = record_pending_change(
-                event=ctx.event_obj,
+            self._record_detected(
+                ctx,
                 pretalx_code=data.code,
                 kind=PendingPretalxChange.Kind.DELETE,
                 talk=existing_talk,
@@ -370,7 +435,6 @@ class ProcessingMixin(LoggingMixin):
                 speaker_diffs={"added": [], "removed": [], "updated": []},
                 pretalx_payload={"pretalx_link": data.pretalx_link, "title": data.title},
             )
-            self._detected_changes.append(change)
             ctx.log(
                 f"DETECT: would delete talk {data.title}",
                 VerbosityLevel.DETAILED,
@@ -455,8 +519,8 @@ class ProcessingMixin(LoggingMixin):
             )
             return "unchanged"
 
-        change, _ = record_pending_change(
-            event=ctx.event_obj,
+        self._record_detected(
+            ctx,
             pretalx_code=data.code,
             kind=PendingPretalxChange.Kind.UPDATE,
             talk=existing_talk,
@@ -464,7 +528,6 @@ class ProcessingMixin(LoggingMixin):
             speaker_diffs=speaker_diffs,
             pretalx_payload=build_submission_payload(data, speakers, ctx),
         )
-        self._detected_changes.append(change)
         ctx.log(
             f"DETECT: pending UPDATE for talk {data.title}",
             VerbosityLevel.DETAILED,
@@ -526,8 +589,8 @@ class ProcessingMixin(LoggingMixin):
         can decide whether to import it.
         """
         if ctx.detect_only:
-            change, _ = record_pending_change(
-                event=ctx.event_obj,
+            self._record_detected(
+                ctx,
                 pretalx_code=data.code,
                 kind=PendingPretalxChange.Kind.CREATE,
                 talk=None,
@@ -535,7 +598,6 @@ class ProcessingMixin(LoggingMixin):
                 speaker_diffs=diff_speakers(None, speakers),
                 pretalx_payload=build_submission_payload(data, speakers, ctx),
             )
-            self._detected_changes.append(change)
             ctx.log(
                 f"DETECT: pending CREATE for new talk {data.title}",
                 VerbosityLevel.DETAILED,

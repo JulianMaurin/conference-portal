@@ -42,6 +42,9 @@ class PendingPretalxChange(models.Model):
         CREATE = "create", _("Create")
         UPDATE = "update", _("Update")
         DELETE = "delete", _("Delete")
+        # Warning only: the talk is still here but Pretalx no longer returns its submission.
+        # Nothing is applied automatically; an admin decides what to do with the talk.
+        VANISHED = "vanished", _("Vanished from Pretalx")
 
     event = models.ForeignKey(
         "events.Event",
@@ -64,7 +67,10 @@ class PendingPretalxChange(models.Model):
     kind = models.CharField(
         max_length=10,
         choices=Kind.choices,
-        help_text=_("Whether this change would create, update, or delete the talk"),
+        help_text=_(
+            "Whether this change would create, update, or delete the talk, or only warns that it is"
+            " no longer on Pretalx"
+        ),
     )
     field_diffs = models.JSONField(
         default=dict,
@@ -205,6 +211,9 @@ class PendingPretalxChange(models.Model):
         if self.kind == self.Kind.DELETE:
             talk_title = self.talk.title if self.talk else self.pretalx_code
             return f"DELETE talk '{talk_title}'"
+        if self.kind == self.Kind.VANISHED:
+            talk_title = self.talk.title if self.talk else self.pretalx_code
+            return f"VANISHED talk '{talk_title}' ({self.pretalx_code}) is no longer on Pretalx"
         # UPDATE
         fields = sorted(self.field_diffs)
         speaker_bits: list[str] = []

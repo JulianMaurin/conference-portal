@@ -1140,6 +1140,48 @@ class TestDetectOnlyMode:
         assert "title" in change.field_diffs
         assert change.field_diffs["title"]["new"] == "Test Talk Title"
 
+    @pytest.mark.parametrize(
+        ("state", "talk_exists"),
+        [(State.confirmed, False), (State.confirmed, True), (State.withdrawn, True)],
+        ids=["create", "update", "delete"],
+    )
+    def test_dry_run_with_detect_only_records_nothing(
+        self,
+        command: Command,
+        mock_submission: Submission,
+        state: State,
+        *,
+        talk_exists: bool,
+    ) -> None:
+        """``--dry-run`` writes nothing, also when it is combined with ``--detect-only``."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        mock_submission.state = state
+        pretalx_url = "https://pretalx.com/evt"
+        if talk_exists:
+            baker.make(
+                Talk,
+                title="Old Title",
+                pretalx_link=f"{pretalx_url}/talk/{mock_submission.code}",
+                event=event,
+            )
+
+        ctx = _ctx(
+            log_fn=command._log,
+            detect_only=True,
+            dry_run=True,
+            skip_images=True,
+            pretalx_event_url=pretalx_url,
+            event_obj=event,
+        )
+        # The class-level default list is shared; a full run resets it the same way.
+        command._detected_changes = []
+
+        result = command._process_single_submission(mock_submission, ctx)
+
+        assert result == "detected"
+        assert not PendingPretalxChange.objects.exists()
+        assert command._detected_changes == []
+
     def test_detect_does_not_create_rooms(
         self,
         command: Command,

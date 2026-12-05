@@ -21,6 +21,8 @@ this page is the operator's manual. For the bare flag reference of the command i
     `DEFAULT_EVENT` so admins do not need shell access.
 - A plain-text email digest goes to `PRETALX_DIGEST_RECIPIENTS` (or the admin list) at the end of
     any detect run that found at least one pending change not emailed before.
+- A local talk whose submission Pretalx no longer returns is never deleted automatically: the run
+    logs a warning and records it for review (see [Vanished talks](#vanished-talks)).
 
 ## Modes
 
@@ -70,6 +72,31 @@ An error inside one submission only counts it as failed, and the run goes on. A 
 wrong token, or Pretalx is down) or an unexpected error stops the run. The command then logs the
 error and exits with a non-zero status. A cron monitor then sees the failure, and the "Check Pretalx
 now" button shows the error.
+
+### Vanished talks
+
+Pretalx normally keeps a withdrawn or rejected talk and only changes its state, which the importer
+handles as a delete (see the modes above). A submission that is missing from the API response
+altogether is unusual: someone deleted it on Pretalx, or it moved to another event. The importer
+never deletes or hides such a talk by itself. At the end of each run it compares the event's local
+talks that have a `pretalx_link` with the codes Pretalx returned, and for each talk that is missing:
+
+- logs a warning naming the talk and its code;
+- records a `vanished` pending change (except under `--dry-run`), in direct mode as well as in
+    `--detect-only` mode, so it shows up in the admin queue and in the
+    [email digest](#email-digest).
+
+A `vanished` row cannot be applied (the admin action reports an error for it). Look at the talk,
+edit, hide, or delete it by hand if needed, then dismiss the row. If the submission comes back on
+Pretalx, the next run closes the row by itself.
+
+The check only runs when the run certainly saw the whole event, so it never flags talks by mistake:
+
+- it is skipped when the submissions came from the `--use-cache` dev cache instead of a live fetch;
+- it is skipped when Pretalx returned no submissions at all (more likely a token or URL problem than
+    every talk deleted at once);
+- a submission the client could not parse still counts as present, and if one of them had no
+    readable code the whole check is skipped for that run.
 
 ## Rooms (event-scoped, matched by Pretalx id)
 
@@ -172,7 +199,8 @@ flowchart LR
 
 Each row carries:
 
-- `event`, `pretalx_code`, `kind` (`create` / `update` / `delete`).
+- `event`, `pretalx_code`, `kind` (`create` / `update` / `delete` / `vanished`, see
+    [Vanished talks](#vanished-talks)).
 - `talk` FK (`null` for `create`, set to `null` on `delete`).
 - `field_diffs` - `{field: {"old": ..., "new": ...}}` for update.
 - `speaker_diffs` - `{"added": [...], "removed": [...], "updated": [...]}`. "updated" lists the
@@ -218,10 +246,10 @@ Closed (applied or dismissed) rows stay in the table as an audit trail and are f
 
 ### Email digest
 
-At the end of a `--detect-only` run, the importer sends a single plain-text email to the configured
-recipients, but only when the run found at least one pending change that has not been emailed
-before. The body lists every pending row the run saw, with its summary (`.summarize()`), marks the
-new ones with `[NEW]`, and ends with an admin URL.
+At the end of a `--detect-only` run (or of a direct run that recorded a vanished talk), the importer
+sends a single plain-text email to the configured recipients, but only when the run found at least
+one pending change that has not been emailed before. The body lists every pending row the run saw,
+with its summary (`.summarize()`), marks the new ones with `[NEW]`, and ends with an admin URL.
 
 Each row remembers when it was emailed (`notified_at`). A cron job that runs every 10 minutes
 therefore sends one email when a change first appears, not one per run while it waits for triage. If
@@ -306,6 +334,7 @@ The importer is split into small modules under
 | `pending.py`        | Detect-only: build diff, upsert `PendingPretalxChange` rows      |
 | `apply.py`          | Apply a pending row back onto a live `Talk`                      |
 | `digest.py`         | Build and send the summary email                                 |
+| `vanished.py`       | Find local talks whose submission Pretalx no longer returns      |
 | `validation.py`     | Input validation helpers for fetched submission data             |
 
 The admin glue is in

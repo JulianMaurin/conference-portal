@@ -4,6 +4,11 @@ from enum import Enum
 from typing import Protocol
 
 
+#: Stand-in the client records for an unparsable submission whose code could not be read. The
+#: vanished-talk check looks for it, so both sides must use this one constant.
+UNKNOWN_CODE = "?"
+
+
 class VerbosityLevel(Enum):
     """Django management-command verbosity levels (mirrors the built-in ``--verbosity`` flag)."""
 

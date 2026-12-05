@@ -27,7 +27,7 @@ from tenacity import (
 )
 
 from talks.management.commands._pretalx.pretalx_models import Event, Submission
-from talks.management.commands._pretalx.types import VerbosityLevel
+from talks.management.commands._pretalx.types import UNKNOWN_CODE, VerbosityLevel
 
 
 if TYPE_CHECKING:
@@ -104,6 +104,11 @@ class PretalxClient:
         self._timeout = timeout or 60.0
         # ``set_throttling`` is what actually binds ``_get_throttled``; declare the type here.
         self._get_throttled: Callable[..., httpx2.Response]
+        #: Codes of the submissions the last :meth:`submissions` call skipped as unparsable
+        #: (``"?"`` when a record had no readable code). ``None`` until a live fetch has run, for
+        #: example when the dev cache answered instead. The importer needs it to tell "Pretalx no
+        #: longer has this talk" apart from "the talk came back but could not be read".
+        self.unparsable_codes: list[str] | None = None
         self.set_throttling(calls=calls_per_second, seconds=1)
 
     def set_throttling(self, calls: int, seconds: int) -> None:
@@ -147,7 +152,10 @@ class PretalxClient:
         """List all submissions for *event_slug*, fully paginated and validated."""
         endpoint = f"/api/events/{event_slug}/submissions/"
         first_page = self._get_json(endpoint, {"expand": SUBMISSION_EXPAND})
-        return list(self._validate_each(self._paginate(first_page)))
+        skipped: list[str] = []
+        submissions = list(self._validate_each(self._paginate(first_page), skipped))
+        self.unparsable_codes = skipped
+        return submissions
 
     def event(self, event_slug: str) -> Event | None:
         """Return the :class:`Event` for *event_slug*, or ``None`` if it fails to validate."""
@@ -159,16 +167,30 @@ class PretalxClient:
             return None
 
     @staticmethod
-    def _validate_each(raw_items: Iterator[JSONDict]) -> Iterator[Submission]:
+    def _validate_each(raw_items: Iterator[JSONDict], skipped: list[str]) -> Iterator[Submission]:
         """Validate each raw submission, skipping (and logging) any that do not parse."""
         for raw in raw_items:
             try:
                 yield Submission.model_validate(raw)
             except ValidationError as exc:
-                # ``raw`` is typed as a dict, but a malformed page could place a non-dict in
-                # ``results``; guard so reading its code cannot raise inside the error handler.
-                code = raw.get("code", "?") if isinstance(raw, dict) else "?"
+                code = _readable_code(raw)
                 logger.warning("Skipping unparsable submission %s: %s", code, exc)
+                skipped.append(code)
+
+
+def _readable_code(raw: object) -> str:
+    """
+    Return the submission code of an unparsable record, or ``UNKNOWN_CODE`` if it has none.
+
+    A null, empty, or non-string code must become ``UNKNOWN_CODE`` too: the vanished-talk check only
+    stands down on that value, and ``"None"`` or ``""`` would let it flag a talk that is still on
+    Pretalx. ``raw`` is typed as a dict, but a malformed page could place anything in ``results``,
+    so this must not raise inside the error handler.
+    """
+    code = raw.get("code") if isinstance(raw, dict) else None
+    if isinstance(code, str) and code.strip():
+        return code.strip()
+    return UNKNOWN_CODE
 
 
 def fetch_submissions(

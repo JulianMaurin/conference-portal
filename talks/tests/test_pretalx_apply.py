@@ -431,3 +431,25 @@ class TestSpeakerProfileChanges:
 def _make_event_two() -> Event:
     """Return a second event, for a change that must not collide with the first one's talks."""
     return Event.objects.create(slug="evt2", name="Evt2", year=2099)
+
+
+class TestApplyVanished:
+    """A VANISHED row is a warning: applying it never deletes or changes the talk."""
+
+    def test_apply_refuses_and_keeps_the_talk(self) -> None:
+        """Applying raises, the talk survives, and the row stays open for a dismiss."""
+        event = _make_event()
+        talk = baker.make(Talk, event=event, pretalx_link="https://pretalx.com/evt/talk/GONE01")
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="GONE01",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.VANISHED,
+        )
+
+        with pytest.raises(ValueError, match="nothing to apply"):
+            apply_change(change)
+
+        assert Talk.objects.filter(pk=talk.pk).exists()
+        change.refresh_from_db()
+        assert change.is_pending

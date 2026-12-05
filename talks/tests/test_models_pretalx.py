@@ -155,3 +155,16 @@ class TestSummarize:
             kind=PendingPretalxChange.Kind.DELETE,
         )
         assert "Doomed" in change.summarize()
+
+    def test_vanished_summary_names_the_talk_and_code(self) -> None:
+        """VANISHED summary says which local talk Pretalx no longer returns."""
+        talk = baker.make(Talk, title="Missing Talk")
+        change = PendingPretalxChange(
+            event=_make_event(),
+            pretalx_code="GONE01",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.VANISHED,
+        )
+        assert change.summarize() == (
+            "VANISHED talk 'Missing Talk' (GONE01) is no longer on Pretalx"
+        )

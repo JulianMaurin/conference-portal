@@ -1,0 +1,270 @@
+"""Tests for the importer's warning about talks whose submission Pretalx no longer returns."""
+
+from io import StringIO
+from typing import TYPE_CHECKING, Any
+from unittest.mock import Mock
+
+import pytest
+from django.core import mail
+from django.core.management import call_command
+from model_bakery import baker
+
+from events.models import Event
+from talks.management.commands._pretalx.context import ImportContext
+from talks.management.commands._pretalx.types import LogFn, VerbosityLevel
+from talks.management.commands._pretalx.vanished import find_vanished_talks
+from talks.management.commands.import_pretalx_talks import Command
+from talks.models import PendingPretalxChange, Talk
+from talks.tests._pretalx_factory import make_submission
+
+
+if TYPE_CHECKING:
+    import respx
+    from pytest_django import Settings
+
+
+pytestmark = pytest.mark.django_db
+
+URL = "https://pretalx.com/evt"
+
+
+def _ctx(event: Event, log_fn: LogFn | None = None, **overrides: Any) -> ImportContext:
+    """Return a context for *event* that never draws images or downloads avatars."""
+    return ImportContext(
+        verbosity=VerbosityLevel.NORMAL,
+        # A Mock swallows the log lines of tests that only check the database.
+        log_fn=log_fn or Mock(),
+        skip_images=True,
+        no_avatars=True,
+        pretalx_event_url=URL,
+        event_obj=event,
+        **overrides,
+    )
+
+
+def _talk(event: Event, code: str, title: str = "Local Talk") -> Talk:
+    """Create a local talk linked to submission *code* on Pretalx."""
+    return baker.make(Talk, event=event, title=title, pretalx_link=f"{URL}/talk/{code}")
+
+
+@pytest.fixture
+def event() -> Event:
+    """Return the event being imported."""
+    return Event.objects.create(slug="evt", name="Evt", year=2099)
+
+
+@pytest.fixture
+def command() -> Command:
+    """Return a command whose output goes nowhere."""
+    cmd = Command()
+    cmd.stdout = StringIO()  # type: ignore[assignment]
+    cmd.stderr = StringIO()  # type: ignore[assignment]
+    return cmd
+
+
+class TestFindVanishedTalks:
+    """``find_vanished_talks`` only reports talks it can be sure are gone."""
+
+    def test_reports_a_talk_missing_from_the_submissions(self, event: Event) -> None:
+        """A local talk whose code Pretalx did not return is reported; present ones are not."""
+        _talk(event, "KEEP01")
+        gone = _talk(event, "GONE01")
+
+        found = find_vanished_talks([make_submission(code="KEEP01")], [], _ctx(event))
+
+        assert found == [gone]
+
+    def test_ignores_talks_without_link_and_other_events(self, event: Event) -> None:
+        """Talks added by hand (no link) and talks of another event are never reported."""
+        baker.make(Talk, event=event, pretalx_link="")
+        other = Event.objects.create(slug="other", name="Other", year=2098)
+        _talk(other, "OTHER1")
+
+        assert find_vanished_talks([make_submission(code="KEEP01")], [], _ctx(event)) == []
+
+    def test_unparsable_submission_counts_as_present(self, event: Event) -> None:
+        """A submission Pretalx returned but the client could not read is not vanished."""
+        _talk(event, "BAD001")
+
+        found = find_vanished_talks([make_submission(code="KEEP01")], ["bad001"], _ctx(event))
+
+        assert found == []
+
+    @pytest.mark.parametrize(
+        ("submission_codes", "unparsable_codes"),
+        [
+            pytest.param(["KEEP01"], None, id="not-a-live-fetch"),
+            pytest.param(["KEEP01"], ["?"], id="skipped-record-without-code"),
+            pytest.param([], [], id="empty-response"),
+        ],
+    )
+    def test_reports_nothing_when_the_list_may_be_incomplete(
+        self,
+        event: Event,
+        submission_codes: list[str],
+        unparsable_codes: list[str] | None,
+    ) -> None:
+        """Without a certainly complete list, no talk is reported at all."""
+        _talk(event, "GONE01")
+        submissions = [make_submission(code=code) for code in submission_codes]
+
+        assert find_vanished_talks(submissions, unparsable_codes, _ctx(event)) == []
+
+
+class TestImportFlagsVanishedTalks:
+    """A full import records vanished talks for review and never deletes them."""
+
+    @pytest.fixture(autouse=True)
+    def _recipients(self, settings: Settings) -> None:
+        """Configure one digest recipient so emails can be asserted."""
+        settings.PRETALX_DIGEST_RECIPIENTS = ["ops@example.com"]
+        settings.DEFAULT_FROM_EMAIL = "bot@example.com"
+
+    def test_direct_import_records_and_emails_once(self, command: Command, event: Event) -> None:
+        """The talk stays, a VANISHED row appears, and a second run sends no second email."""
+        gone = _talk(event, "GONE01", title="Gone Talk")
+        submissions = [make_submission(code="KEEP01")]
+
+        ctx = _ctx(event, log_fn=command._log)
+        command._process_submissions(submissions, ctx, unparsable_codes=[])
+        command._process_submissions(submissions, ctx, unparsable_codes=[])
+
+        assert Talk.objects.filter(pk=gone.pk).exists()
+        change = PendingPretalxChange.objects.get(kind=PendingPretalxChange.Kind.VANISHED)
+        assert change.talk == gone
+        assert change.pretalx_code == "GONE01"
+        assert change.is_pending
+        assert len(mail.outbox) == 1
+        assert "VANISHED talk 'Gone Talk'" in mail.outbox[0].body
+        assert "no longer returned by Pretalx" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    def test_detect_only_records_the_row(self, command: Command, event: Event) -> None:
+        """Detect-only mode puts the warning in the same review queue."""
+        _talk(event, "GONE01")
+
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event, detect_only=True),
+            unparsable_codes=[],
+        )
+
+        assert PendingPretalxChange.objects.filter(
+            kind=PendingPretalxChange.Kind.VANISHED,
+            pretalx_code="GONE01",
+        ).exists()
+
+    def test_dry_run_only_logs(self, command: Command, event: Event) -> None:
+        """A dry run writes nothing, not even the pending row."""
+        _talk(event, "GONE01")
+
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event, log_fn=command._log, dry_run=True),
+            unparsable_codes=[],
+        )
+
+        assert not PendingPretalxChange.objects.exists()
+        assert "no longer returned by Pretalx" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    def test_caller_without_full_list_flags_nothing(self, command: Command, event: Event) -> None:
+        """The default (no unparsable list) means a possibly partial list: nothing is flagged."""
+        _talk(event, "GONE01")
+
+        command._process_submissions([make_submission(code="KEEP01")], _ctx(event))
+
+        assert not PendingPretalxChange.objects.filter(
+            kind=PendingPretalxChange.Kind.VANISHED,
+        ).exists()
+
+    def test_row_is_closed_when_the_submission_returns(
+        self,
+        command: Command,
+        event: Event,
+    ) -> None:
+        """Once Pretalx returns the submission again, the open warning is closed as obsolete."""
+        _talk(event, "BACK01", title="A Talk")
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        change = PendingPretalxChange.objects.get(pretalx_code="BACK01")
+        assert change.is_pending
+
+        command._process_submissions(
+            [make_submission(code="KEEP01"), make_submission(code="BACK01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+
+        change.refresh_from_db()
+        assert change.is_dismissed
+
+    def test_row_is_closed_when_the_code_returns_in_another_case(
+        self,
+        command: Command,
+        event: Event,
+    ) -> None:
+        """The row stores the code from the link, so the lookup must ignore the case."""
+        _talk(event, "back01", title="A Talk")
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        change = PendingPretalxChange.objects.get(pretalx_code="back01")
+
+        command._process_submissions(
+            [make_submission(code="KEEP01"), make_submission(code="BACK01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+
+        change.refresh_from_db()
+        assert change.is_dismissed
+
+    def test_link_without_a_pretalx_code_is_only_logged(
+        self,
+        command: Command,
+        event: Event,
+    ) -> None:
+        """A path segment too long for a code cannot be stored, so it is logged, not recorded."""
+        _talk(event, "x" * 40)
+
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event, log_fn=command._log),
+            unparsable_codes=[],
+        )
+
+        assert not PendingPretalxChange.objects.exists()
+        assert "does not end in a Pretalx code" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+
+def test_command_runs_the_check_on_a_live_fetch(httpx2_mock: respx.Router, event: Event) -> None:
+    """End to end: the command hands the live list to the check, so a missing talk is flagged."""
+    event.pretalx_url = URL
+    event.save(update_fields=["pretalx_url"])
+    _talk(event, "GONE01")
+    httpx2_mock.get(host="pretalx.com", path="/api/events/evt/submissions/").respond(
+        json={
+            "count": 1,
+            "next": None,
+            "results": [{"code": "KEEP01", "title": "T", "state": "confirmed", "speakers": []}],
+        },
+    )
+
+    call_command(
+        "import_pretalx_talks",
+        "--event-slug=evt",
+        "--api-token=tok",
+        "--detect-only",
+        "--no-use-cache",
+        stdout=StringIO(),
+        stderr=StringIO(),
+    )
+
+    assert PendingPretalxChange.objects.filter(
+        kind=PendingPretalxChange.Kind.VANISHED,
+        pretalx_code="GONE01",
+    ).exists()

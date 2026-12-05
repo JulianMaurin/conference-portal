@@ -24,7 +24,7 @@ from talks.management.commands._pretalx.client import (
     throttle,
 )
 from talks.management.commands._pretalx.context import ImportContext
-from talks.management.commands._pretalx.types import VerbosityLevel
+from talks.management.commands._pretalx.types import UNKNOWN_CODE, VerbosityLevel
 
 
 if TYPE_CHECKING:
@@ -86,6 +86,32 @@ def test_submissions_skips_unparsable_records(httpx2_mock: respx.Router) -> None
     submissions = _client().submissions("evt")
 
     assert [s.code for s in submissions] == ["GOOD"]
+
+
+def test_submissions_records_the_codes_it_skipped(httpx2_mock: respx.Router) -> None:
+    """Skipped codes are kept so the importer does not report those talks as vanished."""
+    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(
+        json=_page([_sub("GOOD"), {"code": "BAD"}, {"title": "no code"}]),
+    )
+    client = _client()
+    assert client.unparsable_codes is None  # nothing fetched yet
+
+    client.submissions("evt")
+
+    assert client.unparsable_codes == ["BAD", UNKNOWN_CODE]
+
+
+@pytest.mark.parametrize("code", [None, "", "   ", 42])
+def test_submissions_records_an_unreadable_code_as_unknown(
+    httpx2_mock: respx.Router, code: object
+) -> None:
+    """A null, blank, or non-string code counts as unknown, so the vanished check stands down."""
+    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([{"code": code}]))
+    client = _client()
+
+    client.submissions("evt")
+
+    assert client.unparsable_codes == [UNKNOWN_CODE]
 
 
 def test_submissions_sends_expand_query(httpx2_mock: respx.Router) -> None:

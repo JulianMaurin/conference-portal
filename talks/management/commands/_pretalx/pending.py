@@ -193,10 +193,16 @@ _REVIEWED_FIELDS = ("kind", "field_diffs", "speaker_diffs")
 
 
 def _find_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | None:
-    """Return the single open (neither applied nor dismissed) row for the submission."""
+    """
+    Return the single open (neither applied nor dismissed) row for the submission.
+
+    The code is matched case-insensitively, like ``pretalx_code_q`` matches the talk itself. A
+    VANISHED row stores the code as it appears in the talk's link, which may differ in case from the
+    code Pretalx returns, and the row must still be found once the submission comes back.
+    """
     return PendingPretalxChange.objects.filter(
         event=event,
-        pretalx_code=pretalx_code,
+        pretalx_code__iexact=pretalx_code,
         applied_at__isnull=True,
         dismissed_at__isnull=True,
     ).first()
