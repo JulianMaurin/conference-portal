@@ -361,4 +361,26 @@
     var cell = event.target.closest && event.target.closest('.chair-cell[data-block]');
     if (cell) { setBlockHover(cell.getAttribute('data-block'), false); }
   });
+
+  // ── Web Share / copy-link button ────────────────────────────────────────────────────────────
+  document.addEventListener('click', function (event) {
+    var btn = event.target.closest && event.target.closest('[data-share-url]');
+    if (!btn) { return; }
+    var url = btn.getAttribute('data-share-url') || globalThis.location.href;
+    var title = btn.getAttribute('data-share-title') || document.title;
+    if (navigator.share) {
+      navigator.share({ title: title, url: url }).catch(function () {});
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      var label = btn.querySelector('[data-share-label]');
+      var copied = btn.getAttribute('data-copied-label') || 'Copied!';
+      navigator.clipboard.writeText(url).then(function () {
+        if (!label) { return; }
+        var original = label.textContent;
+        label.textContent = copied;
+        setTimeout(function () { label.textContent = original; }, 2000);
+      }).catch(function () {});
+    }
+  });
 })();

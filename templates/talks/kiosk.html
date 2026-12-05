@@ -75,18 +75,32 @@
                       {% endif %}
                     </div>
                     {% if card.current_talk %}
-                      <p class="{% if focused_room %}text-3xl md:text-5xl{% else %}text-2xl{% endif %} font-bold text-white leading-tight">
-                        {{ card.current_talk.title }}
-                      </p>
-                      {% if card.current_talk.speaker_names %}
-                        <p class="{% if focused_room %}text-xl md:text-2xl{% else %}text-base{% endif %} text-gray-300 mt-2">
-                          {{ card.current_talk.speaker_names }}
-                        </p>
-                      {% endif %}
-                      <p class="text-sm text-gray-400 mt-2">
-                        {{ card.current_talk.start_time|date:"H:i" }} - {{ card.current_talk.end_time|date:"H:i" }}
-                        {% if card.current_talk.track %}| {{ card.current_talk.track }}{% endif %}
-                      </p>
+                      <div class="flex flex-wrap items-start justify-between gap-6">
+                        <div class="min-w-0 flex-1">
+                          <p class="{% if focused_room %}text-3xl md:text-5xl{% else %}text-2xl{% endif %} font-bold text-white leading-tight">
+                            {{ card.current_talk.title }}
+                          </p>
+                          {% if card.current_talk.speaker_names %}
+                            <p class="{% if focused_room %}text-xl md:text-2xl{% else %}text-base{% endif %} text-gray-300 mt-2">
+                              {{ card.current_talk.speaker_names }}
+                            </p>
+                          {% endif %}
+                          <p class="text-sm text-gray-400 mt-2">
+                            {{ card.current_talk.start_time|date:"H:i" }} - {{ card.current_talk.end_time|date:"H:i" }}
+                            {% if card.current_talk.track %}| {{ card.current_talk.track }}{% endif %}
+                          </p>
+                        </div>
+                        {% if focused_room and card.current_talk.event.qa_visible %}
+                          <figure class="shrink-0 text-center">
+                            <img src="{% url 'talk_questions_qr' card.current_talk.pk %}"
+                                 alt="{% trans 'Scan for live Q&A' %}"
+                                 width="144"
+                                 height="144"
+                                 class="w-36 h-36 rounded-lg bg-white p-1.5" />
+                            <figcaption class="text-xs text-gray-300 mt-1">{% trans "Scan for Q&A" %}</figcaption>
+                          </figure>
+                        {% endif %}
+                      </div>
                     {% else %}
                       <p class="text-lg text-gray-400">{% trans "No session currently in progress." %}</p>
                     {% endif %}

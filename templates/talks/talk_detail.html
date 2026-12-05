@@ -513,7 +513,43 @@
               {% trans "Transcription" %}
             </a>
           {% endif %}
+          {% translate "Link copied!" as copied_label %}
+          <button type="button"
+                  data-share-url="{{ request.build_absolute_uri }}"
+                  data-share-title="{{ talk.title }}"
+                  data-copied-label="{{ copied_label }}"
+                  class="btn-secondary inline-flex items-center justify-center gap-2 min-h-12 px-4 rounded-lg">
+            {% svg 'paper-airplane' "h-4 w-4" %}
+            <span data-share-label>{% trans "Share" %}</span>
+          </button>
         </div>
+        <details class="mt-6 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+          <summary class="cursor-pointer font-medium text-sm text-heading select-none">
+            {% trans "QR codes for this talk" %}
+          </summary>
+          <div class="mt-4 flex flex-wrap gap-6">
+            <figure class="text-center">
+              <img src="{% url 'talk_qr' talk.pk %}"
+                   alt="{% trans 'QR code for this talk' %}"
+                   width="160"
+                   height="160"
+                   loading="lazy"
+                   class="w-40 h-40 rounded bg-white p-1 border border-gray-200" />
+              <figcaption class="text-xs text-subtle mt-1">{% trans "Talk page" %}</figcaption>
+            </figure>
+            {% if talk.event.qa_visible %}
+              <figure class="text-center">
+                <img src="{% url 'talk_questions_qr' talk.pk %}"
+                     alt="{% trans 'QR code for talk Q&A' %}"
+                     width="160"
+                     height="160"
+                     loading="lazy"
+                     class="w-40 h-40 rounded bg-white p-1 border border-gray-200" />
+                <figcaption class="text-xs text-subtle mt-1">{% trans "Live Q&A" %}</figcaption>
+              </figure>
+            {% endif %}
+          </div>
+        </details>
       </div>
     </article>
   </div>

@@ -62,6 +62,8 @@ OPEN_ENDPOINTS = [
     ("dashboard_stats", "none"),
     ("talk_detail", "pk"),
     ("talk_ical", "pk"),
+    ("talk_qr", "pk"),
+    ("talk_questions_qr", "pk"),
     ("saved_talks_feed", "signed_token"),
     # Answers with a redirect to the talk rather than a body, so the assertion below checks
     # where it sends the visitor rather than the status alone.

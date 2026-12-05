@@ -42,6 +42,7 @@ from .views_qa import (
     reject_question,
     vote_question,
 )
+from .views_qr import talk_qr_view, talk_questions_qr_view
 from .views_rating import delete_rating, get_talk_rating_stats, rate_talk
 from .views_saved import merge_saved_talks, toggle_save_talk
 from .views_schedule import schedule_view
@@ -57,6 +58,12 @@ urlpatterns = [
     path("chairs/", legacy_chair_grid_redirect, name="chair_grid"),
     path("<int:pk>/", login_not_required(TalkDetailView.as_view()), name="talk_detail"),
     path("<int:pk>/calendar.ics", login_not_required(talk_ical_view), name="talk_ical"),
+    path("<int:pk>/qr.svg", login_not_required(talk_qr_view), name="talk_qr"),
+    path(
+        "<int:pk>/questions/qr.svg",
+        login_not_required(talk_questions_qr_view),
+        name="talk_questions_qr",
+    ),
     path("dashboard-stats/", login_not_required(dashboard_stats), name="dashboard_stats"),
     path("upcoming-talks/", login_not_required(upcoming_talks), name="upcoming_talks"),
     # Rating URLs

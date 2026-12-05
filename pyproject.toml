@@ -52,6 +52,7 @@ dependencies = [
     "pilmoji>=2.0.5",
     "pydantic>=2.14.4",
     "pymdown-extensions>=13.1.2",
+    "segno>=1.6.6",
     "sentry-sdk>=3.0.2",
     "structlog>=26.1.0",
     "tenacity>=9.2.1",
