@@ -73,7 +73,11 @@
     if (form) { form.hidden = !opening; }
     if (!opening) {
       var textarea = widget.querySelector('textarea[data-saved]');
-      if (textarea) { textarea.value = textarea.dataset.saved; }
+      if (textarea) {
+        textarea.value = textarea.dataset.saved;
+        // Setting value fires no input event, so the counter below kept the discarded draft's count.
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     }
   });
 
