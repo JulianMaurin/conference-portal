@@ -12,6 +12,8 @@ from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
 from django.utils.translation import gettext_lazy as _
 
+from utils.admin import LIST_AND_FORM
+
 from .emails import promote_primary_email
 from .forms import (
     CustomUserChangeForm,
@@ -472,7 +474,11 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             return self.fieldsets
         return self.regular_user_fieldsets
 
-    @admin.action(description=_("Mark selected users' emails as verified"))
+    @admin.action(
+        description=_("Mark this user's emails as verified"),
+        description_plural=_("Mark selected users' emails as verified"),
+        location=LIST_AND_FORM,
+    )
     def verify_email(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
         """Mark selected user emails as verified in one UPDATE, falling back per row on conflict."""
         unverified = EmailAddress.objects.filter(user__in=queryset, verified=False)

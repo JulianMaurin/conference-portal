@@ -17,6 +17,7 @@ from django.utils.translation import gettext_lazy as _
 
 from talks.management.commands._pretalx.apply import apply_change
 from talks.models import PendingPretalxChange
+from utils.admin import LIST_AND_FORM
 
 
 if TYPE_CHECKING:
@@ -125,7 +126,11 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
     # Bulk actions
     # ------------------------------------------------------------------
 
-    @admin.action(description=_("Apply selected pending Pretalx changes"))
+    @admin.action(
+        description=_("Apply this pending Pretalx change"),
+        description_plural=_("Apply selected pending Pretalx changes"),
+        location=LIST_AND_FORM,
+    )
     def apply_changes(
         self,
         request: HttpRequest,
@@ -166,7 +171,11 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
             # Always surface at least one message so the admin sees feedback.
             self.message_user(request, _("No changes were applied."), level=messages.WARNING)
 
-    @admin.action(description=_("Dismiss selected pending Pretalx changes"))
+    @admin.action(
+        description=_("Dismiss this pending Pretalx change"),
+        description_plural=_("Dismiss selected pending Pretalx changes"),
+        location=LIST_AND_FORM,
+    )
     def dismiss_changes(
         self,
         request: HttpRequest,

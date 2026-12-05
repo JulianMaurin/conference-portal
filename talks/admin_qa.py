@@ -12,6 +12,8 @@ from django.db.models import Count, Exists, OuterRef
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from utils.admin import LIST_AND_FORM
+
 from .models_qa import Answer, Question, QuestionVote
 
 
@@ -140,7 +142,11 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
         updated = queryset.update(**fields)
         self.message_user(request, message_template % {"count": updated})
 
-    @admin.action(description=_("Send selected questions back for review"))
+    @admin.action(
+        description=_("Send this question back for review"),
+        description_plural=_("Send selected questions back for review"),
+        location=LIST_AND_FORM,
+    )
     def mark_as_pending(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """Move selected questions back into the moderation queue."""
         self._bulk_set_status(
@@ -150,7 +156,11 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
             _("%(count)d question(s) are now pending review."),
         )
 
-    @admin.action(description=_("Reject selected questions (hide from public)"))
+    @admin.action(
+        description=_("Reject this question (hide from public)"),
+        description_plural=_("Reject selected questions (hide from public)"),
+        location=LIST_AND_FORM,
+    )
     def reject_questions(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """Mark selected questions as rejected, hiding them from public view."""
         self._bulk_set_status(
@@ -160,7 +170,11 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
             _("%(count)d question(s) have been rejected."),
         )
 
-    @admin.action(description=_("Mark selected questions as answered"))
+    @admin.action(
+        description=_("Mark this question as answered"),
+        description_plural=_("Mark selected questions as answered"),
+        location=LIST_AND_FORM,
+    )
     def mark_as_answered(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """Mark selected questions as answered, clearing any auto-flag like ``mark_as_answered``."""
         self._bulk_set_status(
@@ -171,7 +185,11 @@ class QuestionAdmin(admin.ModelAdmin[Question]):
             clear_flag=True,
         )
 
-    @admin.action(description=_("Approve selected questions"))
+    @admin.action(
+        description=_("Approve this question"),
+        description_plural=_("Approve selected questions"),
+        location=LIST_AND_FORM,
+    )
     def approve_questions(self, request: HttpRequest, queryset: QuerySet[Question]) -> None:
         """
         Mark selected questions as approved, clearing any auto-flag.
