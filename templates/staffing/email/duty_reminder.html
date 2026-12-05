@@ -1,0 +1,30 @@
+{% load i18n %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{% trans "Volunteer Duty Reminder" %}</title>
+  </head>
+  <body style="font-family: sans-serif; color: #1f2937; line-height: 1.5;">
+    <p>{% blocktranslate with name=user.label %}Hi {{ name }},{% endblocktranslate %}</p>
+    <p>
+      {% blocktranslate with role=role.name place=duty.place_name start=local_start|date:"H:i" end=local_end|date:"H:i" %}This is a reminder for your upcoming volunteer duty as <strong>{{ role }}</strong> at <strong>{{ place }}</strong> ({{ start }} - {{ end }}).{% endblocktranslate %}
+    </p>
+    <ul>
+      <li>
+        <strong>{% trans "Duty:" %}</strong> {{ duty.title }}
+      </li>
+      <li>
+        <strong>{% trans "Event:" %}</strong> {{ event.name }}
+      </li>
+      <li>
+        <strong>{% trans "Time:" %}</strong> {{ local_start|date:"D, M j, Y H:i" }} - {{ local_end|date:"H:i" }}
+      </li>
+      <li>
+        <strong>{% trans "Place:" %}</strong> {{ duty.place_name }}
+      </li>
+    </ul>
+    {% if role.description %}<p>{{ role.description }}</p>{% endif %}
+    <p>{% trans "Thank you for volunteering!" %}</p>
+  </body>
+</html>

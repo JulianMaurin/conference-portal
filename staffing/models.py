@@ -364,6 +364,11 @@ class Assignment(models.Model):
         blank=True,
         related_name="assignments",
     )
+    reminder_sent_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When the pre-duty reminder email was sent for this assignment."),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -838,6 +843,12 @@ class StaffingSettings(models.Model):
         choices=Fairness.choices,
         default=Fairness.NORMAL,
         help_text=_("How much an even load counts against the volunteers' preferences."),
+    )
+    reminder_minutes_before = models.PositiveSmallIntegerField(
+        default=30,
+        help_text=_(
+            "Minutes before a duty starts to email the assigned volunteer. 0 disables reminders.",
+        ),
     )
 
     class Meta:

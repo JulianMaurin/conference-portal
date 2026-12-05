@@ -1,0 +1,215 @@
+"""Tests for pre-duty volunteer reminder emails and the send_staffing_reminders command."""
+
+from datetime import timedelta
+from typing import TYPE_CHECKING
+
+import pytest
+from django.core import mail
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.utils import timezone
+from model_bakery import baker
+
+from events.models import Event
+from staffing.models import (
+    Assignment,
+    Shift,
+    StaffingSettings,
+    StaffRole,
+    Station,
+    SwapOffer,
+)
+from staffing.reminders import send_due_reminders
+from staffing.swaps import accept_swap
+from talks.models import Room, Talk
+from users.models import CustomUser
+
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
+
+@pytest.mark.django_db
+class TestStaffingReminders:
+    """Due duties are emailed once; out-of-window, disabled, or revoked ones are skipped."""
+
+    def test_sends_due_talk_and_shift_reminders_once(self) -> None:
+        """Due talk and shift duties are emailed once; a second run is a no-op."""
+        event = Event.objects.create(name="PyCon Reminders", slug="pycon-rem", year=2099)
+        talk_role = StaffRole.objects.get(event=event)
+        shift_role = StaffRole.objects.create(
+            event=event,
+            name="Badge Desk",
+            scope=StaffRole.Scope.SHIFTS,
+        )
+        room = Room.objects.create(event=event, name="Hall 1")
+        station = Station.objects.create(event=event, name="Lobby")
+
+        now = timezone.now()
+        due_talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            title="Starting Soon",
+            start_time=now + timedelta(minutes=20),
+            duration=timedelta(minutes=30),
+        )
+        far_talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            title="Much Later",
+            start_time=now + timedelta(hours=3),
+            duration=timedelta(minutes=30),
+        )
+        past_talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            title="Already Started",
+            start_time=now - timedelta(minutes=5),
+            duration=timedelta(minutes=30),
+        )
+        due_shift = Shift.objects.create(
+            station=station,
+            start=now + timedelta(minutes=15),
+            end=now + timedelta(hours=1),
+        )
+
+        alice = baker.make(CustomUser, email="alice-rem@example.com", display_name="Alice")
+        alice.staff_events.add(event)
+        bob = baker.make(CustomUser, email="bob-rem@example.com", display_name="Bob")
+        bob.staff_events.add(event)
+
+        a_talk = Assignment.objects.create(talk=due_talk, role=talk_role, user=alice)
+        Assignment.objects.create(talk=far_talk, role=talk_role, user=alice)
+        Assignment.objects.create(talk=past_talk, role=talk_role, user=alice)
+        a_shift = Assignment.objects.create(shift=due_shift, role=shift_role, user=bob)
+
+        summary = send_due_reminders(now=now)
+        assert summary.sent == 2  # noqa: PLR2004
+        assert summary.failed == 0
+        assert len(mail.outbox) == 2  # noqa: PLR2004
+        recipients = {msg.to[0] for msg in mail.outbox}
+        assert recipients == {"alice-rem@example.com", "bob-rem@example.com"}
+
+        a_talk.refresh_from_db()
+        a_shift.refresh_from_db()
+        assert a_talk.reminder_sent_at == now
+        assert a_shift.reminder_sent_at == now
+
+        # Second run does not double-send.
+        second = send_due_reminders(now=now)
+        assert second.sent == 0
+        assert len(mail.outbox) == 2  # noqa: PLR2004
+
+    def test_skips_disabled_event_and_revoked_or_inactive_volunteers(self) -> None:
+        """Events with reminder_minutes_before=0, inactive users, and non-staff are skipped."""
+        event = Event.objects.create(name="Off Conf", slug="off-conf", year=2099)
+        StaffingSettings.objects.create(event=event, reminder_minutes_before=0)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Room 1")
+        now = timezone.now()
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            start_time=now + timedelta(minutes=10),
+        )
+        alice = baker.make(CustomUser, email="disabled@example.com")
+        alice.staff_events.add(event)
+        Assignment.objects.create(talk=talk, role=role, user=alice)
+
+        assert send_due_reminders(now=now).sent == 0
+
+        # Re-enable reminders, but remove Alice from event staff -> skipped.
+        StaffingSettings.objects.filter(event=event).update(reminder_minutes_before=30)
+        alice.staff_events.remove(event)
+        res = send_due_reminders(now=now)
+        assert res.sent == 0
+        assert res.skipped == 1
+
+    def test_swap_resets_reminder_sent_at_for_new_holder(self) -> None:
+        """When an already-reminded assignment is swapped, the new volunteer gets a reminder."""
+        event = Event.objects.create(name="Swap Rem", slug="swap-rem", year=2099)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Hall X")
+        now = timezone.now()
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            start_time=now + timedelta(minutes=25),
+            duration=timedelta(minutes=30),
+        )
+        alice = baker.make(CustomUser, email="alice-sr@example.com")
+        bob = baker.make(CustomUser, email="bob-sr@example.com")
+        alice.staff_events.add(event)
+        bob.staff_events.add(event)
+
+        assignment = Assignment.objects.create(
+            talk=talk,
+            role=role,
+            user=alice,
+            reminder_sent_at=now - timedelta(minutes=2),
+        )
+        offer = SwapOffer.objects.create(assignment=assignment, offered_by=alice)
+        outcome = accept_swap(bob, offer)
+        assert outcome.error is None
+
+        assignment.refresh_from_db()
+        assert assignment.user_id == bob.pk
+        assert assignment.reminder_sent_at is None
+
+        summary = send_due_reminders(now=now)
+        assert summary.sent == 1
+        assert mail.outbox[0].to == ["bob-sr@example.com"]
+
+    def test_delivery_error_clears_claim_for_retry(self, mocker: MockerFixture) -> None:
+        """A mail backend error resets reminder_sent_at so the next cron tick can retry."""
+        event = Event.objects.create(name="Err Conf", slug="err-conf", year=2099)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Room E")
+        now = timezone.now()
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            start_time=now + timedelta(minutes=15),
+        )
+        user = baker.make(CustomUser, email="fail-rem@example.com")
+        user.staff_events.add(event)
+        assignment = Assignment.objects.create(talk=talk, role=role, user=user)
+
+        mocker.patch("staffing.reminders.send_mail", side_effect=OSError("SMTP down"))
+        summary = send_due_reminders(now=now)
+        assert summary.failed == 1
+        assert summary.sent == 0
+        assignment.refresh_from_db()
+        assert assignment.reminder_sent_at is None
+
+    def test_management_command_dry_run_and_unknown_event(self) -> None:
+        """CLI --dry-run sends no mail and leaves DB untouched; unknown --event raises."""
+        event = Event.objects.create(name="CLI Rem", slug="cli-rem", year=2099)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Room C")
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            start_time=timezone.now() + timedelta(minutes=10),
+        )
+        user = baker.make(CustomUser, email="dry-rem@example.com")
+        user.staff_events.add(event)
+        assignment = Assignment.objects.create(talk=talk, role=role, user=user)
+
+        call_command("send_staffing_reminders", event=event.slug, dry_run=True)
+        assert len(mail.outbox) == 0
+        assignment.refresh_from_db()
+        assert assignment.reminder_sent_at is None
+
+        call_command("send_staffing_reminders", event=event.slug)
+        assert len(mail.outbox) == 1
+
+        with pytest.raises(CommandError, match="No event with the slug"):
+            call_command("send_staffing_reminders", event="missing-event")

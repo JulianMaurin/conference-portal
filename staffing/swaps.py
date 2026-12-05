@@ -144,7 +144,10 @@ def accept_swap(user: CustomUser, offer: SwapOffer) -> services.Outcome:
         assignment.locked = False
         assignment.flag = ""
         assignment.flagged_at = None
-        assignment.save(update_fields=["user", "source", "locked", "flag", "flagged_at"])
+        assignment.reminder_sent_at = None
+        assignment.save(
+            update_fields=["user", "source", "locked", "flag", "flagged_at", "reminder_sent_at"],
+        )
 
         locked.status = SwapOffer.Status.ACCEPTED
         locked.accepted_by = user
