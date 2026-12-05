@@ -335,6 +335,22 @@ class TestRunPages:
         assert b"hx-trigger" not in lost.content
         assert b"did not finish" in lost.content
 
+    def test_run_from_the_command_line_names_nobody(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        event: Event,
+    ) -> None:
+        """A run of ``allocate_staff`` has no author, so the page does not say "by" anyone."""
+        run = AllocationRun.objects.create(event=event, status=AllocationRun.Status.FAILED)
+        client.force_login(admin_user)
+
+        response = client.get(reverse("staffing_allocation_detail", args=[run.pk]))
+
+        content = response.content.decode()
+        assert "Run of " in content
+        assert " by " not in content.split("Run of ", 1)[1].split("</p>", 1)[0]
+
     def test_failed_run_shows_the_error(
         self,
         client: Client,

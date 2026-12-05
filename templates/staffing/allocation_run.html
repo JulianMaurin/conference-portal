@@ -17,7 +17,11 @@
     <div id="run-body"
          {% if is_running %} hx-get="{% url 'staffing_allocation_detail' run.pk %}" hx-trigger="every 2s" hx-select="#run-body" hx-target="#run-body" hx-swap="outerHTML"{% endif %}>
       <p class="text-sm text-muted mb-4">
-        {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" who=run.created_by.label mode=run.get_mode_display %}Run of {{ when }} by {{ who }}. {{ mode }}.{% endblocktranslate %}
+        {% if run.created_by %}
+          {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" who=run.created_by.label mode=run.get_mode_display %}Run of {{ when }} by {{ who }}. {{ mode }}.{% endblocktranslate %}
+        {% else %}
+          {% blocktranslate with when=run.created_at|date:"SHORT_DATETIME_FORMAT" mode=run.get_mode_display %}Run of {{ when }}. {{ mode }}.{% endblocktranslate %}
+        {% endif %}
       </p>
       {% if is_running %}
         <output class="alert-info block mb-4">
