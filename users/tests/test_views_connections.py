@@ -409,6 +409,18 @@ class TestAddEmailView:
         assert response.status_code == HTTPStatus.OK
         assert b"already in use" in response.content
 
+    def test_older_verified_email_of_other_user_is_taken(
+        self,
+        client: Any,
+        discord_user: CustomUser,
+        email_user: CustomUser,
+    ) -> None:
+        """An address another account kept as verified still logs into it, so it is taken."""
+        EmailAddress.objects.create(user=email_user, email="kept@example.com", verified=True)
+        client.force_login(discord_user)
+        response = client.post(reverse("add_email"), {"email": "kept@example.com"})
+        assert b"already in use" in response.content
+
     def test_email_taken_probe_is_rate_limited(
         self,
         client: Any,

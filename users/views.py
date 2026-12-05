@@ -17,7 +17,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model, logout
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, IntegrityError
+from django.db import DatabaseError, IntegrityError, transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
@@ -118,11 +118,17 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
             form.add_error("email", _("This email is not authorized for access."))
             return self.form_invalid(form)  # type: ignore[return-value]
 
-        # If the email is authorized, create user if needed
-        UserModel = get_user_model()  # noqa: N806  # NOSONAR(S117)
-        if not UserModel.objects.filter(email=email).exists():
+        # If the email is authorized, create user if needed. ``for_login_email`` also finds an
+        # account by an older verified address, which is the account allauth sends the code to.
+        UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
+        existing_user = UserModel.objects.for_login_email(email)
+        if existing_user is None:
             try:
-                return self._create_new_user(email, event, email_hash, adapter)
+                # A savepoint, so a failed insert does not abort the request's transaction
+                # (ATOMIC_REQUESTS): on PostgreSQL the next query would raise and turn the form
+                # error below into a 500.
+                with transaction.atomic():
+                    return self._create_new_user(email, event, email_hash, adapter)
             except (IntegrityError, ValidationError) as exc:
                 logger.warning("Failed to create user", email=email_hash, error=str(exc))
                 form.add_error(
@@ -144,9 +150,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
 
         # Associate existing user with the selected event
         if event:
-            existing_user = cast("CustomUser | None", UserModel.objects.filter(email=email).first())
-            if existing_user:
-                grant_event_access(existing_user, event, access_source_for(event))
+            grant_event_access(existing_user, event, access_source_for(event))
 
         # Proceed with standard login code process
         logger.info("Form is valid", email=email_hash)

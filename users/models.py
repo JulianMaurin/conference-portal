@@ -8,7 +8,7 @@ This module provides:
 """
 
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar, TypedDict, Unpack
+from typing import TYPE_CHECKING, Any, ClassVar, TypedDict, Unpack, cast
 
 from allauth.account.models import EmailAddress
 from django.conf import settings
@@ -57,6 +57,26 @@ class CreateUserExtraFields(TypedDict, total=False):
 
 class CustomUserManager(BaseUserManager["CustomUser"]):
     """Manage user operations with email-based authentication."""
+
+    def for_login_email(self, email: str) -> CustomUser | None:
+        """
+        Return the account a login with *email* belongs to, or None when there is none yet.
+
+        The account's own email first, then any other verified address it holds. Adding an email
+        replaces ``CustomUser.email`` and keeps the old address as a verified ``EmailAddress``, and
+        allauth sends the login code to whoever owns that address. Looking only at
+        ``CustomUser.email`` took such a login for a new signup, and creating that user then broke
+        allauth's unique verified email constraint.
+        """
+        email = email.strip().lower()
+        if user := self.filter(email=email).first():
+            return user
+        address = (
+            EmailAddress.objects.filter(email__iexact=email, verified=True)
+            .select_related("user")
+            .first()
+        )
+        return cast("CustomUser", address.user) if address else None
 
     def create_user(
         self,

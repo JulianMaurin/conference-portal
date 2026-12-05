@@ -286,9 +286,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         """
         UserModel = _user_model()  # noqa: N806  # NOSONAR(S117)
         try:
-            return True, UserModel.objects.get(email=email)
-        except UserModel.DoesNotExist:
-            return True, None
+            return True, UserModel.objects.for_login_email(email)
         except DatabaseError:  # pragma: no cover
             logger.exception("Database error looking up user", email=email_hash)
             return False, None

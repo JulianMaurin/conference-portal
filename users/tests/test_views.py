@@ -4,6 +4,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from allauth.account.models import EmailAddress
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.middleware import SessionMiddleware
@@ -234,13 +235,8 @@ def test_form_valid_user_creation_error(
     mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
     # Make sure the user doesn't exist but creation fails
-    mock_filter = mocker.MagicMock()
-    mock_filter.exists.return_value = False
-    mock_qs = mocker.MagicMock()
-    mock_qs.filter.return_value = mock_filter
-
     mock_user_model = mocker.MagicMock()
-    mock_user_model.objects = mock_qs
+    mock_user_model.objects.for_login_email.return_value = None
     mock_user_model.objects.create_user.side_effect = Exception("User creation failed")
 
     # Patch at the exact point it's used in the view
@@ -289,13 +285,8 @@ def test_form_valid_user_creation_integrity_error(
     mock_adapter.is_email_authorized.return_value = True
     mocker.patch("users.views.get_adapter", return_value=mock_adapter)
 
-    mock_filter = mocker.MagicMock()
-    mock_filter.exists.return_value = False
-    mock_qs = mocker.MagicMock()
-    mock_qs.filter.return_value = mock_filter
-
     mock_user_model = mocker.MagicMock()
-    mock_user_model.objects = mock_qs
+    mock_user_model.objects.for_login_email.return_value = None
     mock_user_model.objects.create_user.side_effect = IntegrityError("Duplicate email")
 
     mocker.patch("users.views.get_user_model", return_value=mock_user_model)
@@ -320,3 +311,59 @@ def test_get_context_data_includes_timeout(
         assert response.status_code == HTTPStatus.OK
         expected_timeout_minutes = 300 // 60
         assert response.context["login_code_timeout_minutes"] == expected_timeout_minutes
+
+
+@pytest.mark.django_db
+def test_form_valid_secondary_verified_email_logs_into_that_account(
+    request_factory: RequestFactory,
+    view: CustomRequestLoginCodeView,
+    mocker: MockerFixture,
+    allauth_settings: None,
+    user_model: type[Any],
+) -> None:
+    """
+    An older verified address of an account logs into that account; it is not a new signup.
+
+    Adding an email replaces ``CustomUser.email`` and keeps the old address verified. Treating a
+    login with it as new broke allauth's unique verified email constraint (a 500 on PostgreSQL).
+    """
+    user = user_model.objects.create_user(email="new@example.com")
+    EmailAddress.objects.create(user=user, email="old@example.com", verified=True, primary=False)
+    form = mocker.MagicMock()
+    form.cleaned_data = {"email": "old@example.com"}
+    view.request = request_factory.post(reverse("account_login"))
+    mock_adapter = mocker.MagicMock()
+    mock_adapter.is_email_authorized.return_value = True
+    mocker.patch("users.views.get_adapter", return_value=mock_adapter)
+    create = mocker.patch.object(view, "_create_new_user")
+    mocker.patch(
+        "users.views.RequestLoginCodeView.form_valid", return_value=HttpResponse(b"success")
+    )
+
+    response = view.form_valid(form)
+
+    create.assert_not_called()
+    assert response.content == b"success"
+    assert user_model.objects.count() == 1
+
+
+@pytest.mark.django_db
+class TestForLoginEmail:
+    """CustomUser.objects.for_login_email finds the account a login address belongs to."""
+
+    def test_by_the_account_email(self, user_model: type[Any]) -> None:
+        """The account's own address matches, whatever its case."""
+        user = user_model.objects.create_user(email="me@example.com")
+        assert user_model.objects.for_login_email(" Me@Example.com ") == user
+
+    def test_by_another_verified_address(self, user_model: type[Any]) -> None:
+        """An older verified address still leads to the account."""
+        user = user_model.objects.create_user(email="new@example.com")
+        EmailAddress.objects.create(user=user, email="old@example.com", verified=True)
+        assert user_model.objects.for_login_email("old@example.com") == user
+
+    def test_not_by_an_unverified_address(self, user_model: type[Any]) -> None:
+        """An address nobody confirmed is not proof of the account."""
+        user = user_model.objects.create_user(email="new@example.com")
+        EmailAddress.objects.create(user=user, email="maybe@example.com", verified=False)
+        assert user_model.objects.for_login_email("maybe@example.com") is None

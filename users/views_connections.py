@@ -217,7 +217,9 @@ def _start_email_verification(
         return limited
 
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-    if UserModel.objects.filter(email=email).exclude(pk=user.pk).exists():
+    # Also an older verified address of another account: it still logs into that account.
+    owner = UserModel.objects.for_login_email(email)
+    if owner is not None and owner.pk != user.pk:
         return str(_("This email address is already in use by another account."))
 
     # Validate via the authorization API (same as login)
