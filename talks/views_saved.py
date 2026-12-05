@@ -17,7 +17,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from .models import SavedTalk, Talk
-from .utils import is_htmx_request
+from .utils import htmx_details, is_htmx_request
 
 
 if TYPE_CHECKING:
@@ -61,7 +61,7 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
 
     if is_htmx:
         # Schedule cards use a compact icon-only partial (no text label).
-        hx_target = request.headers.get("HX-Target", "")
+        hx_target = htmx_details(request).target or ""
         template = (
             "talks/partials/schedule_save_button.html"
             if hx_target.startswith("sched-save-")

@@ -21,6 +21,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
+from django_htmx.http import reswap, retarget
 
 from .models import (
     COMMENT_MAX_LENGTH,
@@ -53,9 +54,8 @@ def _rating_error_response(
             status=status,
         )
         response["HX-Error-Fragment"] = "1"
-        response["HX-Retarget"] = "#rating-error"
-        response["HX-Reswap"] = "innerHTML"
-        return response
+        retarget(response, "#rating-error")
+        return reswap(response, "innerHTML")
     messages.error(request, message)
     return redirect("talk_detail", pk=talk_id)
 

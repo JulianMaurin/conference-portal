@@ -29,6 +29,7 @@ from django.utils.translation import (
 )
 from django.views.decorators.http import require_POST, require_safe
 from django.views.generic import CreateView, ListView, UpdateView
+from django_htmx.http import reselect, reswap, retarget
 
 from utils.ratelimit import RateLimit, claim, question_limits, refund, seconds_until_reset
 
@@ -118,10 +119,9 @@ def _qa_error_response(
             status=status,
         )
         response[QA_ERROR_HEADER] = "1"
-        response["HX-Retarget"] = _QA_ERROR_TARGET
-        response["HX-Reswap"] = "innerHTML"
-        response["HX-Reselect"] = _QA_ERROR_SELECT
-        return response
+        retarget(response, _QA_ERROR_TARGET)
+        reswap(response, "innerHTML")
+        return reselect(response, _QA_ERROR_SELECT)
     messages.error(request, message)
     return redirect("talk_questions", talk_id=talk_id)
 

@@ -1,9 +1,10 @@
 """Utilities for the talks app."""
 
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.db.models import Q
+from django.http import HttpRequest
 
 from .models import Talk
 
@@ -11,12 +12,23 @@ from .models import Talk
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
-    from django.http import HttpRequest
+    from django_htmx.middleware import HtmxDetails
+
+
+class HtmxHttpRequest(HttpRequest):
+    """An ``HttpRequest`` as ``HtmxMiddleware`` leaves it, for the type checker."""
+
+    htmx: HtmxDetails
+
+
+def htmx_details(request: HttpRequest) -> HtmxDetails:
+    """Return the HTMX headers of *request*, as ``django-htmx`` parsed them."""
+    return cast("HtmxHttpRequest", request).htmx
 
 
 def is_htmx_request(request: HttpRequest) -> bool:
     """Return True when *request* was issued by HTMX."""
-    return request.headers.get("HX-Request") == "true"
+    return bool(htmx_details(request))
 
 
 def parse_iso_date(value: str | None) -> date | None:

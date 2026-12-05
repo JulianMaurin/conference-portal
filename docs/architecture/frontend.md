@@ -57,14 +57,15 @@ The compiled output is served as a regular static file, linked from `base.html`.
 
 [HTMX](https://htmx.org/) drives every dynamic interaction. The script is vendored under
 [`static/js/htmx.min.js`](https://github.com/PioneersHub/conference-portal/blob/main/static/js/htmx.min.js)
-and loaded in `base.html`, alongside `idiomorph-ext.min.js` for morph-style swaps. The `django_htmx`
-app and its middleware are installed so views can detect HTMX requests.
+and loaded in `base.html`, alongside `idiomorph-ext.min.js` for morph-style swaps.
 
-The shared rule on the server side is simple: a request is from HTMX when it carries the
-`HX-Request: true` header. The helper `is_htmx_request()` in
-[`talks/utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/utils.py)
-encapsulates that check, and views branch on it to return either a full page or just the fragment
-that changed.
+On the server, [django-htmx](https://django-htmx.readthedocs.io/) parses the HTMX request headers.
+Its middleware attaches them to the request as `request.htmx`. The helpers `htmx_details()` and
+`is_htmx_request()` in
+[`talks/utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/utils.py) read
+that object with the right type. Views branch on `is_htmx_request()` to return either a full page or
+only the fragment that changed. Responses set HTMX headers with the `django_htmx.http` helpers, for
+example `retarget()` and `reswap()`, not by hand.
 
 Because one URL can return two different bodies, `event_talks.middleware.VaryOnHtmxMiddleware` adds
 `Vary: HX-Request` to every response. Without it, the browser can cache a fragment under the page
