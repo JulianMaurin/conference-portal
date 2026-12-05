@@ -310,6 +310,54 @@ class TestSpamHeuristicsInTheViews:
         question.refresh_from_db()
         assert question.status == Question.Status.APPROVED
 
+    @pytest.mark.parametrize(
+        ("before", "flagged_before", "after", "flagged_after"),
+        [
+            (
+                "Could you share the slides?",
+                "",
+                "Deals at buy-now.com and more at deals.xyz",
+                "many_links",
+            ),
+            (
+                "Deals at buy-now.com and more at deals.xyz",
+                "many_links",
+                "Could you share the slides?",
+                "",
+            ),
+        ],
+        ids=["links-edited-in", "links-edited-out"],
+    )
+    def test_editing_a_pending_question_updates_its_flag(
+        self,
+        client: Client,
+        talk: Talk,
+        asker: CustomUser,
+        before: str,
+        flagged_before: str,
+        after: str,
+        flagged_after: str,
+    ) -> None:
+        """A question still waiting for review is flagged by what it says now, not what it said."""
+        question = baker.make(
+            Question,
+            talk=talk,
+            user=asker,
+            content=before,
+            status=Question.Status.PENDING,
+            flag_reason=flagged_before,
+        )
+        client.force_login(asker)
+
+        client.post(
+            reverse("question_edit", kwargs={"question_id": question.pk}),
+            {"content": after},
+        )
+
+        question.refresh_from_db()
+        assert question.status == Question.Status.PENDING
+        assert question.flag_reason == flagged_after
+
     def test_editing_links_into_an_answered_question_sends_it_back(
         self,
         client: Client,

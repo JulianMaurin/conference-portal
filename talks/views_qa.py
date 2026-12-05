@@ -720,7 +720,10 @@ class QuestionUpdateView(
         reason = spam_flag_reason(question.content)
         holds = question.talk.event.qa_holds_for_review or bool(reason)
         sent_back = holds and was_published
-        if sent_back:
+        if sent_back or question.status == Question.Status.PENDING:
+            # A question still waiting gets the reason for its new wording too. Otherwise links
+            # edited into it stayed unflagged for the moderator, and an edit that removed them
+            # kept the old flag.
             question.status = Question.Status.PENDING
             question.flag_reason = reason
 
