@@ -81,6 +81,7 @@ test = [
     "pytest-httpx2>=1.0.0",
     "pytest-mock>=3.17.0",
     "pytest-random-order>=1.2.0",
+    "time-machine>=3.6.0",
 ]
 prod = [
     # psycopg3 (a.k.a. `psycopg`) is the actively-maintained successor to psycopg2.

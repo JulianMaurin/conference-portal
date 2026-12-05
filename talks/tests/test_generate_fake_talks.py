@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from django.core.mail import EmailMessage
     from django.test import Client
     from pytest_django import Settings
+    from time_machine import TimeMachineFixture
 
 
 @pytest.fixture(autouse=True)
@@ -1021,6 +1022,20 @@ class TestFakeVolunteers:
         "--rooms-tutorials=Tut1",
         "--event-slug=fake-staffing",
     )
+
+    @pytest.fixture(autouse=True)
+    def _midday(self, time_machine: TimeMachineFixture) -> None:
+        """
+        Run at noon, local time, so the event always spans exactly the two days asked for.
+
+        The command pins one talk 15 minutes after now. From 23:45 local time that talk starts on
+        the next day, the stations open shifts on that day too, and the shift counts below no longer
+        hold.
+        """
+        noon = datetime.combine(
+            timezone.localdate(), time(12), tzinfo=timezone.get_current_timezone()
+        )
+        time_machine.move_to(noon)
 
     def test_creates_volunteers_roles_and_declarations(self) -> None:
         """Volunteers are staff for the event, and most of them declared something usable."""
