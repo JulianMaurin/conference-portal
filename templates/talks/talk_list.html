@@ -154,6 +154,14 @@
         {% include "talks/partials/filter_selects.html" with oob=True %}
         {# djlint:on #}
       {% endif %}
+      {% comment %}
+        The fingerprint of this list. Only the container's poll includes it, and the view answers
+        204 while it still matches, so an unchanged list is not rendered again.
+      {% endcomment %}
+      <input type="hidden"
+             id="list-fingerprint"
+             name="fp"
+             value="{{ list_fingerprint }}">
       <div class="space-y-3 sm:space-y-4">
         {% for talk in talks %}
           {% comment %}
@@ -259,10 +267,14 @@
       </div>
     {% endpartialdef %}
     <!-- Talks container that references the partial -->
+    {% comment %}
+      A hidden tab skips the poll, and polls once when it is shown again (static/js/site.js).
+    {% endcomment %}
     <div id="talks-container"
          class="space-y-4"
          hx-get="{% url 'talk_list' %}"
-         hx-include="#filters-form, #search-form"
-         hx-trigger="every 300s">{% partial talk-list %}</div>
+         hx-include="#filters-form, #search-form, #list-fingerprint"
+         hx-trigger="every 300s, poll-now"
+         data-poll-when-visible>{% partial talk-list %}</div>
   </div>
 {% endblock content %}

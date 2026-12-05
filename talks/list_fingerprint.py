@@ -1,0 +1,97 @@
+"""
+A short hash of everything the talk list shows, so its 5-minute poll can skip an unchanged list.
+
+The list page polls itself to refresh the live badges and pick up new recordings. Each poll used to
+render the whole list again, as costly as a full page load, although almost every poll changes
+nothing. The rendered list carries this fingerprint, the poll sends it back, and the view answers
+204 (htmx keeps the page as it is) while it still matches.
+
+A fingerprint must change whenever the rendered list could. That is the talks themselves (also a
+talk added or removed), how many of them have started or ended (the live badges), their ratings, the
+room recordings that give a talk its video link, the events' settings (visibility unlocks videos),
+and the viewer: language, saved talks, and the event access that decides what they see. Polls that
+differ only in a field the list does not show cost one extra render, never a stale page.
+"""
+
+import hashlib
+import json
+from typing import TYPE_CHECKING, Any, cast
+
+from django.db.models import Count, Max, Q
+from django.utils import timezone
+from django.utils.translation import get_language
+
+from events.models import Event
+from talks.models import TIMING_MARGIN, Streaming
+from talks.models_rating import Rating, SavedTalk
+
+
+if TYPE_CHECKING:
+    from django.http import HttpRequest
+
+    from talks.models import TalkQuerySet
+    from users.models import CustomUser
+
+#: The query parameter that carries the fingerprint. It is left out of the hash itself.
+FINGERPRINT_PARAM = "fp"
+
+
+def talk_list_fingerprint(request: HttpRequest, talks: TalkQuerySet) -> str:
+    """
+    Return the fingerprint of the list *request* renders from *talks*.
+
+    *talks* is every talk the page draws on, including the ones the filters hide, since the filter
+    dropdowns are rebuilt from them in the same response.
+    """
+    now = timezone.now()
+    parts: list[Any] = [
+        _query(request),
+        get_language(),
+        _viewer(request),
+        list(
+            talks.order_by()
+            .aggregate(
+                count=Count("pk"),
+                changed=Max("updated_at"),
+                # The same rule as Talk.get_timing, margin included, since these drive its badges.
+                started=Count("pk", filter=Q(start_time__lte=now + TIMING_MARGIN)),
+                ended=Count("pk", filter=Q(end_time__lt=now - TIMING_MARGIN)),
+            )
+            .values(),
+        ),
+        list(
+            Rating.objects.filter(talk__in=talks.values("pk"))
+            .aggregate(count=Count("pk"), changed=Max("updated_at"))
+            .values(),
+        ),
+        list(
+            Streaming.objects.filter(room__in=talks.values("room"))
+            .order_by("pk")
+            .values_list("pk", "start_time", "end_time", "video_link", "transcription_url"),
+        ),
+        list(Event.objects.filter(pk__in=talks.values("event")).order_by("pk").values()),
+    ]
+    encoded = json.dumps(parts, default=str, sort_keys=True).encode()
+    return hashlib.sha256(encoded).hexdigest()[:32]
+
+
+def _query(request: HttpRequest) -> str:
+    """Return the request's query string without the fingerprint, in a stable order."""
+    query = request.GET.copy()
+    query.pop(FINGERPRINT_PARAM, None)
+    return "&".join(f"{key}={sorted(query.getlist(key))}" for key in sorted(query))
+
+
+def _viewer(request: HttpRequest) -> list[Any]:
+    """Return what about the viewer changes the list: who they are, their saves, their access."""
+    if not request.user.is_authenticated:
+        return ["anonymous"]
+    user = cast("CustomUser", request.user)
+    return [
+        user.pk,
+        user.is_staff,
+        user.is_superuser,
+        sorted(SavedTalk.objects.filter(user=user).values_list("talk_id", flat=True)),
+        sorted(user.events.values_list("pk", flat=True)),
+        sorted(user.staff_events.values_list("pk", flat=True)),
+    ]

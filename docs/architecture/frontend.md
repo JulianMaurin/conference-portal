@@ -101,10 +101,10 @@ the htmx 4 names, for example `htmx:after:swap` and `htmx:after:process`.
     debouncing keystrokes (`keyup changed delay:300ms`) and reacting to select changes.
     `hx-push-url="true"` keeps the URL shareable, `hx-include` submits both forms together, and an
     `hx-indicator` spinner shows during the request. The list container itself also polls
-    (`every 300s`) so a long-open list stays current. Matched terms are wrapped with the `highlight`
-    filter. The event-dependent selects come from `partials/filter_selects.html`, rendered once in
-    the form and once with `hx-swap-oob` so switching event cannot leave another event's room or
-    track selected.
+    (`every 300s`) so a long-open list stays current. It answers 204 while its fingerprint still
+    matches, and a hidden tab skips it. Matched terms are wrapped with the `highlight` filter. The
+    event-dependent selects come from `partials/filter_selects.html`, rendered once in the form and
+    once with `hx-swap-oob` so switching event cannot leave another event's room or track selected.
 - **Ratings.** The rating widget posts a score (and optional comment) and the view returns the
     re-rendered widget. It also uses out-of-band swaps to update the star summary shown next to the
     talk title elsewhere on the page, so a single response updates two places at once.

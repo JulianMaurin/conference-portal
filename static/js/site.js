@@ -136,6 +136,26 @@
     }
   });
 
+  // ── Polls in hidden tabs ────────────────────────────────────────────────────────────────────
+  // A list left open in a background tab refreshed itself every few minutes for nobody. An element
+  // marked data-poll-when-visible skips its poll while the tab is hidden, and polls once (its
+  // poll-now trigger) when the tab is shown again, so a returning reader never waits out a whole
+  // interval with stale live badges.
+  document.body.addEventListener('htmx:before:request', function (event) {
+    var source = event.target;
+    if (document.hidden && source.hasAttribute && source.hasAttribute('data-poll-when-visible')) {
+      source.dataset.pollSkipped = 'true';
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { return; }
+    document.querySelectorAll('[data-poll-skipped]').forEach(function (element) {
+      delete element.dataset.pollSkipped;
+      globalThis.htmx.trigger(element, 'poll-now');
+    });
+  });
+
   // ── Filter panels ───────────────────────────────────────────────────────────────────────────
   // Marked up closed, which is right on a phone: six open dropdowns push the results off the
   // screen. From md up there is room for them in a row, so open them there.

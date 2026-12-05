@@ -215,7 +215,10 @@ The talk pages lean on HTMX so common interactions happen without a full page re
 - **URL push**: `hx-push-url="true"` keeps the address bar in sync, so a filtered view is
     bookmarkable and survives a refresh.
 - **Auto-refresh**: the container re-fetches every 300 seconds so timing badges (Happening now /
-    Upcoming / Completed) stay current during the event.
+    Upcoming / Completed) stay current during the event. The list carries a fingerprint of what it
+    shows (`talks/list_fingerprint.py`), and the poll sends it back. While nothing changed, the view
+    answers 204 and htmx keeps the page, so an unchanged poll costs a few aggregate queries instead
+    of a full render. A tab in the background skips the poll and polls once when it is shown again.
 - **Bookmark toggle**: the save button posts to `toggle_save_talk` and swaps itself with the updated
     state. Schedule cards use a compact icon-only partial; list and detail pages use the labeled
     button. The view picks the partial based on the `HX-Target` header.

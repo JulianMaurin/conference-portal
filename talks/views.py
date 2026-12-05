@@ -6,6 +6,7 @@ in ``talks.views_rating`` and the bookmark toggle in ``talks.views_saved``.
 """
 
 from datetime import timedelta
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
@@ -27,6 +28,7 @@ from staffing.services import staffing_for
 from staffing.views import staffing_grid_url
 from utils.params import parse_id
 
+from .list_fingerprint import FINGERPRINT_PARAM, talk_list_fingerprint
 from .models import (
     TIMING_MARGIN,
     Rating,
@@ -204,6 +206,26 @@ class TalkListView(ListView[Talk]):
             return ["talks/talk_list.html#talk-list"]
         return [cast("str", self.template_name)]  # type: ignore[redundant-cast]
 
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """
+        Render the list, or answer 204 to a poll whose list has not changed.
+
+        The page's 5-minute poll sends the fingerprint of the list it shows. htmx swaps nothing on a
+        204, so an unchanged list costs a few aggregate queries instead of a full render.
+        """
+        sent = request.GET.get(FINGERPRINT_PARAM)
+        if sent and wants_htmx_fragment(request) and sent == self._fingerprint():
+            return HttpResponse(status=HTTPStatus.NO_CONTENT)
+        return super().get(request, *args, **kwargs)
+
+    def _fingerprint(self) -> str:
+        """Return the fingerprint of the list this request renders, computed once per request."""
+        if not hasattr(self, "_list_fingerprint"):
+            self._list_fingerprint = talk_list_fingerprint(
+                self.request, self._filter_options_queryset()
+            )
+        return self._list_fingerprint
+
     def get_queryset(self) -> QuerySet[Talk]:
         """Get the list of talks filtered by room, date, track, presentation type, and query."""
         queryset = self._base_queryset()
@@ -319,6 +341,7 @@ class TalkListView(ListView[Talk]):
         self._add_selected_filters(context)
         search_options = self._add_search_and_status(context)
         context["filters_active"] = _filters_active(context, search_options)
+        context["list_fingerprint"] = self._fingerprint()
 
         # Build a set of saved talk IDs for the current user. Anonymous visitors keep their
         # bookmarks in the browser, so there is nothing to look up for them.
