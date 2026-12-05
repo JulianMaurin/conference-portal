@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from talks.management.commands._pretalx.pretalx_models import State
 from talks.management.commands._pretalx.types import VerbosityLevel
-from talks.models import Speaker
+from talks.models import MAX_IMAGE_URL_LENGTH, MAX_SPEAKER_NAME_LENGTH, Speaker
 
 
 if TYPE_CHECKING:
@@ -12,6 +12,28 @@ if TYPE_CHECKING:
 
     from talks.management.commands._pretalx.context import ImportContext
     from talks.management.commands._pretalx.pretalx_models import Submission, SubmissionSpeaker
+
+
+# ------------------------------------------------------------------
+# Field policy
+# ------------------------------------------------------------------
+
+
+def stored_name(data: SubmissionSpeaker) -> str:
+    """Return the speaker name as stored: cut to the column's length."""
+    return data.name[:MAX_SPEAKER_NAME_LENGTH]
+
+
+def stored_avatar(data: SubmissionSpeaker) -> str:
+    """
+    Return the avatar URL as stored, or "" when it does not fit the column.
+
+    A cut URL points nowhere, so a URL that is too long is dropped instead. PostgreSQL rejects an
+    over-long value, and speakers are upserted in one batch before the per-talk savepoints, so one
+    such URL used to abort the whole import.
+    """
+    url = data.avatar_url or ""
+    return url if len(url) <= MAX_IMAGE_URL_LENGTH else ""
 
 
 # ------------------------------------------------------------------
@@ -41,16 +63,16 @@ def get_or_create_speaker(
             "SUCCESS",
         )
         return Speaker(
-            name=speaker_data.name,
+            name=stored_name(speaker_data),
             biography=speaker_data.biography or "",
-            avatar=speaker_data.avatar_url or "",
+            avatar=stored_avatar(speaker_data),
             pretalx_id=speaker_data.code,
         )
 
     speaker = Speaker.objects.create(
-        name=speaker_data.name,
+        name=stored_name(speaker_data),
         biography=speaker_data.biography or "",
-        avatar=speaker_data.avatar_url or "",
+        avatar=stored_avatar(speaker_data),
         pretalx_id=speaker_data.code,
     )
     ctx.log(
@@ -82,16 +104,13 @@ def maybe_update_speaker(
     if ctx.dry_run:
         return
 
+    name = stored_name(speaker_data)
     bio = speaker_data.biography or ""
-    avatar = speaker_data.avatar_url or ""
-    if (
-        existing.name == speaker_data.name
-        and existing.biography == bio
-        and existing.avatar == avatar
-    ):
+    avatar = stored_avatar(speaker_data)
+    if existing.name == name and existing.biography == bio and existing.avatar == avatar:
         return
 
-    existing.name = speaker_data.name
+    existing.name = name
     existing.biography = bio
     existing.avatar = avatar
     existing.save()
@@ -199,7 +218,7 @@ def _detect_visual_changes(
     changed: set[str] = set()
     for pretalx_id, current_name, current_avatar in existing:
         new = speakers_data[pretalx_id]
-        if current_name != new.name or current_avatar != (new.avatar_url or ""):
+        if current_name != stored_name(new) or current_avatar != stored_avatar(new):
             changed.add(pretalx_id)
     return changed
 
@@ -212,8 +231,8 @@ def _detect_visual_changes(
 def _build_speaker(data: SubmissionSpeaker) -> Speaker:
     """Build a new (unsaved) Speaker from submission data."""
     return Speaker(
-        name=data.name,
+        name=stored_name(data),
         biography=data.biography or "",
-        avatar=data.avatar_url or "",
+        avatar=stored_avatar(data),
         pretalx_id=data.code,
     )

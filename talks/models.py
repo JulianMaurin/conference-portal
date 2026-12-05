@@ -43,6 +43,8 @@ MAX_ROOM_NAME_LENGTH = 50
 MAX_SPEAKER_NAME_LENGTH = 200
 MAX_TALK_TITLE_LENGTH = 250
 MAX_TRACK_NAME_LENGTH = 100
+# Image URLs from Pretalx can be signed CDN or Gravatar links, far past URLField's default of 200.
+MAX_IMAGE_URL_LENGTH = 2048
 
 
 class Room(models.Model):
@@ -252,6 +254,7 @@ class Speaker(models.Model):
     )
 
     avatar = models.URLField(
+        max_length=MAX_IMAGE_URL_LENGTH,
         blank=True,
         help_text=_("URL to the speaker's avatar image"),
     )
@@ -628,6 +631,7 @@ class Talk(models.Model):
         help_text=_("Track or category of the talk"),
     )
     external_image_url = models.URLField(
+        max_length=MAX_IMAGE_URL_LENGTH,
         blank=True,
         default="",
         help_text=_("URL to an externally hosted image"),
@@ -1253,6 +1257,7 @@ __all__ = [
     "EMPTY_TRACK_NAME",
     "FAR_FUTURE",
     "LIGHTNING_TRACK_NAME",
+    "MAX_IMAGE_URL_LENGTH",
     "MAX_PRETALX_CODE_LENGTH",
     "MAX_PRETALX_ID_LENGTH",
     "MAX_PRONOUNS_LENGTH",

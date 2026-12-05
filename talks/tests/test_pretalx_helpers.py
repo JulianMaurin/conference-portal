@@ -46,7 +46,14 @@ from talks.management.commands._pretalx.talks import (
 )
 from talks.management.commands._pretalx.types import LogFn, VerbosityLevel
 from talks.management.commands._pretalx.validation import is_valid_submission
-from talks.models import MAX_TALK_TITLE_LENGTH, Room, Speaker, Talk
+from talks.models import (
+    MAX_IMAGE_URL_LENGTH,
+    MAX_SPEAKER_NAME_LENGTH,
+    MAX_TALK_TITLE_LENGTH,
+    Room,
+    Speaker,
+    Talk,
+)
 from talks.tests._pretalx_factory import DEFAULT_START, make_speaker, make_submission
 
 
@@ -492,6 +499,39 @@ class TestSpeakerHelpers:
         refreshed = Speaker.objects.get(pretalx_id="SPK-1")
         # The default mocked submission's first speaker overrides the existing row.
         assert refreshed.name != "Old"
+
+    def test_batch_upsert_keeps_long_avatars_and_drops_oversized_ones(self) -> None:
+        """
+        A 300-character signed avatar URL is stored; one past the column is dropped, not cut.
+
+        On PostgreSQL either used to raise DataError inside the one bulk upsert, which runs before
+        the per-talk savepoints and so aborted the whole import. SQLite never enforced the length.
+        """
+        long_url = "https://cdn.example.com/a.png?sig=" + "x" * 266
+        too_long = "https://cdn.example.com/a.png?sig=" + "x" * MAX_IMAGE_URL_LENGTH
+        long_name = "N" * (MAX_SPEAKER_NAME_LENGTH + 20)
+        submission = make_submission(
+            speakers=[
+                make_speaker(code="LONG", name=long_name, avatar_url=long_url),
+                make_speaker(code="HUGE", avatar_url=too_long),
+            ],
+        )
+
+        changed = batch_create_or_update_speakers([submission], _ctx())
+
+        assert Speaker.objects.get(pretalx_id="LONG").avatar == long_url
+        assert Speaker.objects.get(pretalx_id="LONG").name == long_name[:MAX_SPEAKER_NAME_LENGTH]
+        assert Speaker.objects.get(pretalx_id="HUGE").avatar == ""
+        # A re-run sees the stored values as unchanged, so no card is regenerated for nothing.
+        assert batch_create_or_update_speakers([submission], _ctx()) == set()
+        assert changed == set()
+
+    def test_submission_data_drops_an_oversized_image_url(self) -> None:
+        """The talk image follows the same rule as the avatar."""
+        too_long = "https://cdn.example.com/i.png?sig=" + "x" * MAX_IMAGE_URL_LENGTH
+        submission = make_submission(image=too_long)
+
+        assert SubmissionData(submission, "https://pretalx.com/evt").image_url == ""
 
     def test_batch_create_or_update_speakers_no_update_skips_changes(self) -> None:
         """--no-update creates new speakers but leaves existing rows untouched."""

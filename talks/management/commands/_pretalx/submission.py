@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from talks.models import (
     FAR_FUTURE,
+    MAX_IMAGE_URL_LENGTH,
     MAX_ROOM_NAME_LENGTH,
     MAX_TALK_TITLE_LENGTH,
     MAX_TRACK_NAME_LENGTH,
@@ -37,7 +38,9 @@ class SubmissionData:
         self.abstract = submission.abstract or ""
         self.description = submission.description or ""
         self.pretalx_link = f"{pretalx_event_url.rstrip('/')}/talk/{submission.code}"
-        self.image_url = submission.image or ""
+        image_url = submission.image or ""
+        # Dropped, not cut, when too long: a cut URL points nowhere. See ``stored_avatar``.
+        self.image_url = image_url if len(image_url) <= MAX_IMAGE_URL_LENGTH else ""
         self.room = (submission.room_name or "")[:MAX_ROOM_NAME_LENGTH]
         self.pretalx_room_id = submission.room_pretalx_id
         self.track = (submission.track_name or "")[:MAX_TRACK_NAME_LENGTH]
