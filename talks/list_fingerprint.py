@@ -8,9 +8,13 @@ nothing. The rendered list carries this fingerprint, the poll sends it back, and
 
 A fingerprint must change whenever the rendered list could. That is the talks themselves (also a
 talk added or removed), how many of them have started or ended (the live badges), their ratings, the
-room recordings that give a talk its video link, the events' settings (visibility unlocks videos),
-and the viewer: language, saved talks, and the event access that decides what they see. Polls that
-differ only in a field the list does not show cost one extra render, never a stale page.
+speakers and rooms shown on each talk, the room recordings that give a talk its video link, the
+events' settings (visibility unlocks videos), and the viewer: language, saved talks, and the event
+access that decides what they see. Speakers and rooms are hashed by content, not by
+``Talk.updated_at``, because the Pretalx import renames them without saving the talk.
+
+Polls that differ only in a field the list does not show cost one extra render. Anything else the
+list draws from must be added here, or an open list keeps answering 204 after it changed.
 """
 
 import hashlib
@@ -22,7 +26,7 @@ from django.utils import timezone
 from django.utils.translation import get_language
 
 from events.models import Event
-from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming
+from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming, Talk
 from talks.models_rating import Rating, SavedTalk
 
 
@@ -64,6 +68,12 @@ def talk_list_fingerprint(request: HttpRequest, talks: TalkQuerySet) -> str:
             .aggregate(count=Count("pk"), changed=Max("updated_at"))
             .values(),
         ),
+        # Which speakers each talk has and what they are called, since the list shows the names.
+        list(
+            Talk.speakers.through.objects.filter(talk__in=talks.values("pk"))
+            .order_by("talk_id", "speaker_id")
+            .values_list("talk_id", "speaker_id", "speaker__name"),
+        ),
         list(
             Streaming.objects.filter(room__in=talks.values("room"))
             .order_by("pk")
@@ -72,15 +82,16 @@ def talk_list_fingerprint(request: HttpRequest, talks: TalkQuerySet) -> str:
         [
             (
                 pk,
+                name,
                 status
                 if status != Room.CapacityStatus.OPEN
                 and updated_at is not None
                 and now - updated_at <= ROOM_CAPACITY_STATUS_TTL
                 else Room.CapacityStatus.OPEN,
             )
-            for pk, status, updated_at in Room.objects.filter(pk__in=talks.values("room"))
+            for pk, name, status, updated_at in Room.objects.filter(pk__in=talks.values("room"))
             .order_by("pk")
-            .values_list("pk", "capacity_status", "capacity_status_updated_at")
+            .values_list("pk", "name", "capacity_status", "capacity_status_updated_at")
         ],
         list(Event.objects.filter(pk__in=talks.values("event")).order_by("pk").values()),
     ]

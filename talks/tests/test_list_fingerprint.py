@@ -18,7 +18,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming, Talk
+from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Speaker, Streaming, Talk
 from talks.models_rating import Rating, SavedTalk
 from users.models import CustomUser
 
@@ -163,6 +163,29 @@ class TestEveryChangeTheListShowsRendersIt:
 
         with time_machine.travel(talk.end_time + TIMING_MARGIN + timedelta(seconds=30)):
             assert _poll(client, event, fingerprint) == HTTPStatus.OK
+
+    def test_a_renamed_speaker(self, client: Client, event: Event, talk: Talk) -> None:
+        """The Pretalx import renames a speaker with an upsert that never saves the talk."""
+        speaker = baker.make(Speaker, name="Old Name")
+        talk.speakers.add(speaker)
+        fingerprint = _fingerprint(client, event)
+        Speaker.objects.filter(pk=speaker.pk).update(name="New Name")
+
+        assert _poll(client, event, fingerprint) == HTTPStatus.OK
+
+    def test_a_speaker_added_to_a_talk(self, client: Client, event: Event, talk: Talk) -> None:
+        """A change to the speaker links alone, as the import's M2M update makes it."""
+        fingerprint = _fingerprint(client, event)
+        talk.speakers.add(baker.make(Speaker))
+
+        assert _poll(client, event, fingerprint) == HTTPStatus.OK
+
+    def test_a_renamed_room(self, client: Client, event: Event, room: Room, talk: Talk) -> None:
+        """The import renames a room in place, leaving the talk row as it was."""
+        fingerprint = _fingerprint(client, event)
+        Room.objects.filter(pk=room.pk).update(name="Renamed Hall")
+
+        assert _poll(client, event, fingerprint) == HTTPStatus.OK
 
     def test_a_new_rating(self, client: Client, event: Event, talk: Talk) -> None:
         """The rating summary on the card."""
