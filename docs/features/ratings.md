@@ -43,8 +43,8 @@ Anyone else sees no widget. A post from them gets a 403 with "You cannot rate th
 
 ## Rating a talk
 
-The star widget lives on the talk detail page
-([`templates/talks/partials/rating_widget.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/partials/rating_widget.html)).
+The star widget lives on the talk detail page (the `rating-widget` partial in
+[`templates/talks/talk_detail.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/talk_detail.html)).
 The flow:
 
 1. The attendee clicks a star. The widget posts the score to `rate_talk`.

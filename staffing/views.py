@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from .services import Outcome, RoleSlots
 
 
-GRID_TABLE_TEMPLATE = "staffing/partials/grid_table.html"
+GRID_TABLE_TEMPLATE = "staffing/grid.html#grid-table"
 # The value of the event filter that asks for every event. An empty value cannot mean that: it is
 # what a link without a filter sends, which shows the default event.
 

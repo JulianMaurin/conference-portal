@@ -80,7 +80,7 @@ def _render_rating_htmx_response(
         # Preserve in-progress comment text on star clicks (not saved to DB)
         "draft_comment": request.POST.get("comment") if not is_comment_save else None,
     }
-    widget_html = render(request, "talks/partials/rating_widget.html", context).content.decode()
+    widget_html = render(request, "talks/talk_detail.html#rating-widget", context).content.decode()
     oob_html = render(
         request,
         "talks/partials/title_star_rating_oob.html",
