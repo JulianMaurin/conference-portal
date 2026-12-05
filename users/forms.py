@@ -18,6 +18,8 @@ from django.contrib.auth.forms import ReadOnlyPasswordHashField
 from django.utils.translation import gettext_lazy as _
 
 from .adapters import public_access_suffices
+from .adapters_social import DISCORD_PROVIDER
+from .display_auth_cache import forget_authorized
 from .models import CustomUser
 
 
@@ -258,8 +260,7 @@ class PasswordlessDisconnectForm(DisconnectForm):  # type: ignore[misc]
             self._validate_disconnect_safe(account)
         return cleaned_data
 
-    @staticmethod
-    def _validate_disconnect_safe(account: SocialAccount) -> None:
+    def _validate_disconnect_safe(self, account: SocialAccount) -> None:
         """Raise a validation error if removing *account* would lock the user out."""
         has_other_accounts = (
             SocialAccount.objects.filter(user_id=account.user_id).exclude(pk=account.pk).exists()
@@ -283,5 +284,19 @@ class PasswordlessDisconnectForm(DisconnectForm):  # type: ignore[misc]
         # active (an archived public event does not prove a ticket for the running conference).
         adapter = cast("AccountAdapter", get_account_adapter())
         if not adapter.can_login_by_email(verified_email, allow_public=public_access_suffices()):
+            self._show_disconnect_refused(account, verified_email)
             error_key = "email_not_authorized"
             raise social_adapter.validation_error(error_key)
+
+    def _show_disconnect_refused(self, account: SocialAccount, email: str) -> None:
+        """
+        Make the page this refusal renders agree with it, and forget the page's kept yes.
+
+        The connections view sets its flags from a cached yes before this form runs, so without this
+        the re-rendered page still offered the disconnect it had just refused, and kept offering it
+        until the cached yes expired.
+        """
+        forget_authorized(email)
+        self.request.can_disconnect = False
+        self.request.disconnect_blocked_reason = "email_not_authorized"
+        self.request.needs_ticket_email = account.provider == DISCORD_PROVIDER

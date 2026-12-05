@@ -253,6 +253,96 @@ class TestConnectionsView:
 # ---------------------------------------------------------------------------
 
 
+class TestConnectionsPageReusesTheTicketCheck:
+    """The page shows a recent ticket-API answer; the disconnect form never relies on it."""
+
+    @patch("users.views_connections.get_adapter")
+    def test_two_page_loads_call_the_ticket_api_once(
+        self,
+        mock_get_adapter: Any,
+        client: Any,
+        email_user: CustomUser,
+        email_user_with_discord: SocialAccount,
+    ) -> None:
+        """A second load within the cache period reuses the first answer."""
+        mock_get_adapter.return_value.can_login_by_email.return_value = True
+        client.force_login(email_user)
+
+        client.get(reverse("socialaccount_connections"))
+        response = client.get(reverse("socialaccount_connections"))
+
+        assert "Remove selected" in response.content.decode()
+        assert mock_get_adapter.return_value.can_login_by_email.call_count == 1
+
+    @patch("users.views_connections.get_adapter")
+    def test_a_no_is_not_cached(
+        self,
+        mock_get_adapter: Any,
+        client: Any,
+        email_user: CustomUser,
+        email_user_with_discord: SocialAccount,
+    ) -> None:
+        """A no can mean the API timed out, so the next load asks again and can show the button."""
+        mock_get_adapter.return_value.can_login_by_email.side_effect = [False, True]
+        client.force_login(email_user)
+
+        client.get(reverse("socialaccount_connections"))
+        response = client.get(reverse("socialaccount_connections"))
+
+        assert "Remove selected" in response.content.decode()
+
+    @patch("users.forms.get_account_adapter")
+    @patch("users.views_connections.get_adapter")
+    def test_disconnect_asks_the_api_again_despite_a_cached_yes(
+        self,
+        mock_view_adapter: Any,
+        mock_form_adapter: Any,
+        client: Any,
+        email_user: CustomUser,
+        email_user_with_discord: SocialAccount,
+    ) -> None:
+        """A ticket refunded since the page loaded blocks the disconnect, cached answer or not."""
+        mock_view_adapter.return_value.can_login_by_email.return_value = True
+        mock_form_adapter.return_value.can_login_by_email.return_value = False
+        client.force_login(email_user)
+        client.get(reverse("socialaccount_connections"))
+
+        client.post(reverse("socialaccount_connections"), {"account": email_user_with_discord.pk})
+
+        assert SocialAccount.objects.filter(pk=email_user_with_discord.pk).exists()
+        mock_form_adapter.return_value.can_login_by_email.assert_called_once()
+
+    @patch("users.forms.get_account_adapter")
+    @patch("users.views_connections.get_adapter")
+    def test_a_refused_disconnect_drops_the_cached_yes(
+        self,
+        mock_view_adapter: Any,
+        mock_form_adapter: Any,
+        client: Any,
+        email_user: CustomUser,
+        email_user_with_discord: SocialAccount,
+    ) -> None:
+        """
+        The page the refusal renders hides the button, and the next load asks the API again.
+
+        Otherwise the page kept offering a disconnect the form had just refused, for as long as the
+        stale yes stayed in the cache.
+        """
+        mock_view_adapter.return_value.can_login_by_email.return_value = True
+        mock_form_adapter.return_value.can_login_by_email.return_value = False
+        client.force_login(email_user)
+        client.get(reverse("socialaccount_connections"))
+
+        response = client.post(
+            reverse("socialaccount_connections"), {"account": email_user_with_discord.pk}
+        )
+        client.get(reverse("socialaccount_connections"))
+
+        assert "Remove selected" not in response.content.decode()
+        assert "Connect Ticket Email" in response.content.decode()
+        assert mock_view_adapter.return_value.can_login_by_email.call_count == 2  # noqa: PLR2004
+
+
 class TestDisconnectProtection:
     """Verify that allauth prevents disconnecting Discord for passwordless users."""
 

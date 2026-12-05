@@ -36,6 +36,7 @@ from django.views.decorators.http import require_http_methods
 from events.models import Event
 from users.adapters import public_access_suffices
 from users.adapters_social import DISCORD_PROVIDER
+from users.display_auth_cache import remember_authorized, was_authorized
 from users.emails import promote_primary_email
 from users.pending_access import PendingAccess
 from utils.email_utils import email_for_log, obfuscate_email
@@ -70,6 +71,27 @@ class _ConnectionStatus:
         return self.has_discord and self.has_verified_email and not self.email_authorized
 
 
+def _email_authorized_for_display(request: HttpRequest, email: str) -> bool:
+    """
+    Return whether *email* can sign in on its own, reusing a recent answer.
+
+    ``can_login_by_email`` calls every active event's ticket API with retries, and the page used to
+    do that on every load. The page only displays the answer: the disconnect form asks the API again
+    before it removes anything, and clears the kept answer when it says no (users.forms).
+
+    Only a yes is kept. ``can_login_by_email`` also answers no when the ticket API times out, and a
+    cached no would hide the disconnect option for the whole period after one bad moment.
+    """
+    allow_public = public_access_suffices()
+    if was_authorized(email, allow_public=allow_public):
+        return True
+    adapter = cast("AccountAdapter", get_adapter(request))
+    authorized = adapter.can_login_by_email(email, allow_public=allow_public)
+    if authorized:
+        remember_authorized(email, allow_public=allow_public)
+    return authorized
+
+
 def _connection_status(request: HttpRequest, user: CustomUser) -> _ConnectionStatus:
     """Look up Discord membership, primary verified email, and API authorization."""
     has_discord = SocialAccount.objects.filter(user=user, provider=DISCORD_PROVIDER).exists()
@@ -79,13 +101,9 @@ def _connection_status(request: HttpRequest, user: CustomUser) -> _ConnectionSta
         .values_list("email", flat=True)
         .first()
     )
-    email_authorized = False
-    if verified_email:
-        adapter = cast("AccountAdapter", get_adapter(request))
-        email_authorized = adapter.can_login_by_email(
-            verified_email,
-            allow_public=public_access_suffices(),
-        )
+    email_authorized = (
+        _email_authorized_for_display(request, verified_email) if verified_email else False
+    )
     return _ConnectionStatus(
         has_discord=has_discord,
         verified_email=verified_email,
