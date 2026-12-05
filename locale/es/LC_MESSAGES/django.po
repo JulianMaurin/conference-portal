@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: conference-portal\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-22 05:12+0100\n"
+"POT-Creation-Date: 2026-11-23 00:08+0100\n"
 "PO-Revision-Date: 2026-06-17 21:03+0200\n"
 "Last-Translator: Julio Batista Silva <python@juliobs.com>\n"
 "Language-Team: Julio Batista Silva <python@juliobs.com>\n"
@@ -21,7 +21,7 @@ msgstr ""
 #: talks/models.py:724 talks/templatetags/nav_tags.py:87
 #: templates/base.html:133 templates/talks/partials/dashboard_stats.html:31
 #: templates/talks/partials/dashboard_stats.html:63
-#: templates/talks/talk_list.html:10 users/adapters.py:520
+#: templates/talks/talk_list.html:10 users/adapters.py:521
 msgid "Talks"
 msgstr "Charlas"
 
@@ -45,7 +45,7 @@ msgstr "Alemán"
 msgid "Spanish"
 msgstr "Español"
 
-#: events/admin.py:29 users/models.py:245
+#: events/admin.py:29 users/models.py:246
 msgid "users"
 msgstr "usuarios"
 
@@ -4062,7 +4062,7 @@ msgstr "Gestionar cuentas conectadas"
 msgid "Permanently delete your account and all associated data."
 msgstr "Elimine de forma permanente su cuenta y todos los datos asociados."
 
-#: users/adapters_social.py:86
+#: users/adapters_social.py:87
 msgid ""
 "You cannot remove Discord without a verified email address. Please add and "
 "verify an email first."
@@ -4070,7 +4070,7 @@ msgstr ""
 "No puede quitar Discord sin una dirección de correo electrónico verificada. "
 "Añada y verifique un correo electrónico primero."
 
-#: users/adapters_social.py:90
+#: users/adapters_social.py:91
 msgid ""
 "Your email is not authorized for independent login. You can only remove "
 "Discord if your email is associated with a ticket purchase."
@@ -4079,7 +4079,7 @@ msgstr ""
 "independiente. Solo puede quitar Discord si su correo electrónico está "
 "asociado a la compra de una entrada."
 
-#: users/adapters_social.py:249
+#: users/adapters_social.py:267
 msgid "Your Discord account has been linked and the duplicate account removed."
 msgstr ""
 "Su cuenta de Discord se ha vinculado y se ha eliminado la cuenta duplicada."
@@ -4096,7 +4096,7 @@ msgstr "Verificado"
 msgid "Not verified"
 msgstr "No verificado"
 
-#: users/admin.py:100 users/models.py:380
+#: users/admin.py:100 users/models.py:381
 msgid "Event access grant"
 msgstr "Concesión de acceso al evento"
 
@@ -4115,12 +4115,12 @@ msgstr "Información personal"
 #: users/admin.py:179
 msgid ""
 "Events this user has access to, and the ones where they are staff. To make "
-"someone staff for one event only, add it to \"Staff for events\" and leave "
-"\"Staff status\" unchecked."
+"someone staff for an event, add it to \"Staff for events\". \"Staff status\" "
+"only opens the admin site."
 msgstr ""
 "Eventos a los que este usuario tiene acceso y aquellos en los que forma "
-"parte del personal. Para que alguien sea personal de un solo evento, añádalo "
-"a «Personal de eventos» y deje «Es staff» sin marcar."
+"parte del personal. Para que alguien sea personal de un evento, añádalo a "
+"«Personal de eventos». «Es staff» solo da acceso al sitio de administración."
 
 #: users/admin.py:186
 msgid "Permissions"
@@ -4174,7 +4174,7 @@ msgstr "Seleccione el tipo de usuario"
 msgid "Full Name"
 msgstr "Nombre completo"
 
-#: users/admin.py:414 users/models.py:457
+#: users/admin.py:414 users/models.py:458
 msgid "Tickets"
 msgstr "Entradas"
 
@@ -4327,18 +4327,19 @@ msgstr "personal de eventos"
 #: users/models.py:217
 msgid ""
 "Events where this user moderates the Q&A and can chair sessions, while "
-"staying a regular attendee everywhere else. Users with staff status do not "
-"need this."
+"staying a regular attendee everywhere else. Staff status alone does not do "
+"this. Only superusers do not need it."
 msgstr ""
 "Eventos en los que este usuario modera las preguntas y respuestas y puede "
 "moderar sesiones, mientras sigue siendo un asistente normal en todos los "
-"demás. Los usuarios marcados como «Es staff» no lo necesitan."
+"demás. «Es staff» por sí solo no lo hace. Solo los superusuarios no lo "
+"necesitan."
 
-#: users/models.py:223
+#: users/models.py:224
 msgid "preferred language"
 msgstr "idioma preferido"
 
-#: users/models.py:228
+#: users/models.py:229
 msgid ""
 "Language for the interface and emails. Leave blank to follow the browser or "
 "site default."
@@ -4346,39 +4347,39 @@ msgstr ""
 "Idioma de la interfaz y de los correos electrónicos. Deje en blanco para "
 "seguir el del navegador o el predeterminado del sitio."
 
-#: users/models.py:244
+#: users/models.py:245
 msgid "user"
 msgstr "usuario"
 
-#: users/models.py:355
+#: users/models.py:356
 msgid "Ticket validated by the event API"
 msgstr "Entrada validada por la API del evento"
 
-#: users/models.py:356
+#: users/models.py:357
 msgid "Open registration (public event, no check)"
 msgstr "Registro abierto (evento público, sin comprobación)"
 
-#: users/models.py:357
+#: users/models.py:358
 msgid "Discord role"
 msgstr "Rol de Discord"
 
-#: users/models.py:358
+#: users/models.py:359
 msgid "Transferred from a merged account"
 msgstr "Transferido de una cuenta fusionada"
 
-#: users/models.py:373
+#: users/models.py:374
 msgid "How this user got access to this event."
 msgstr "Cómo obtuvo este usuario acceso a este evento."
 
-#: users/models.py:381
+#: users/models.py:382
 msgid "Event access grants"
 msgstr "Concesiones de acceso a eventos"
 
-#: users/models.py:449
+#: users/models.py:450
 msgid "Unique ticket identifier for this event."
 msgstr "Identificador único de la entrada para este evento."
 
-#: users/models.py:456
+#: users/models.py:457
 msgid "Ticket"
 msgstr "Entrada"
 
@@ -4426,7 +4427,7 @@ msgstr "Su cuenta se ha eliminado."
 msgid "Please enter a valid email address."
 msgstr "Introduzca una dirección de correo electrónico válida."
 
-#: users/views_connections.py:223
+#: users/views_connections.py:223 users/views_connections.py:372
 msgid "This email address is already in use by another account."
 msgstr "Esta dirección de correo electrónico ya está en uso por otra cuenta."
 
@@ -4453,11 +4454,11 @@ msgstr "El código de verificación ha caducado. Solicite uno nuevo."
 msgid "Too many incorrect attempts. Please request a new code."
 msgstr "Demasiados intentos incorrectos. Solicite un código nuevo."
 
-#: users/views_connections.py:348
+#: users/views_connections.py:379
 msgid "Your email address has been verified successfully."
 msgstr "Su dirección de correo electrónico se ha verificado correctamente."
 
-#: users/views_connections.py:371
+#: users/views_connections.py:393
 #, python-format
 msgid "%sEmail Verification Code"
 msgstr "%sCódigo de verificación de correo electrónico"
