@@ -118,7 +118,7 @@ def test_volunteer_availability_allocate_grid_ical_swap_and_checkin_journey() ->
     # 5. Organizer checks Bob in on the on-site check-in board.
     checkin_resp = admin_client.post(
         reverse("staffing_checkin_toggle", kwargs={"assignment_id": assignment.pk}),
-        {"minutes": "60"},
+        {"minutes": "60", "checked": "1"},
         HTTP_HX_REQUEST="true",
     )
     assert checkin_resp.status_code == HTTPStatus.OK

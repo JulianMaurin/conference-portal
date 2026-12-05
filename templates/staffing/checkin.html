@@ -109,6 +109,9 @@
                                 hx-disable="find button[type='submit']">
                             {% csrf_token %}
                             <input type="hidden" name="minutes" value="{{ window_minutes }}" />
+                            <input type="hidden"
+                                   name="checked"
+                                   value="{% if slot.checked_in_at %}0{% else %}1{% endif %}" />
                             <button type="submit"
                                     class="{% if slot.checked_in_at %}btn-neutral{% else %}btn-primary{% endif %} inline-flex items-center justify-center min-h-11 sm:min-h-9 text-sm sm:text-xs px-4 py-2 sm:px-3 sm:py-1.5 rounded">
                               {% if slot.checked_in_at %}

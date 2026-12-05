@@ -169,23 +169,29 @@ def checkin_board_view(request: HttpRequest) -> HttpResponse:
 
 @require_POST
 def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
-    """Toggle an assigned volunteer's on-site check-in status."""
+    """
+    Set an assigned volunteer's on-site check-in status to the one the organizer clicked.
+
+    The form posts the wanted state (``checked`` is "1" or "0") instead of asking for a flip. Two
+    organizers checking in the same person, a double click, or a click on a board that has not
+    refreshed yet would otherwise undo each other.
+    """
     user = _admin(request)
     assignment = get_object_or_404(with_duty(Assignment.objects.all()), pk=assignment_id)
     duty = duty_of(assignment)
     if not staffing_events(user).filter(pk=duty.event_id).exists():
         raise Http404
+    wanted = request.POST.get("checked")
+    if wanted not in {"0", "1"}:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
 
     with transaction.atomic():
         services.lock_staffing(duty.event_id)
         locked = Assignment.objects.select_for_update().filter(pk=assignment.pk).first()
-        if locked is not None:
-            if locked.checked_in_at is None:
-                locked.checked_in_at = timezone.now()
-                locked.checked_in_by = user
-            else:
-                locked.checked_in_at = None
-                locked.checked_in_by = None
+        # Already in the wanted state: keep who checked them in, and when.
+        if locked is not None and (locked.checked_in_at is not None) != (wanted == "1"):
+            locked.checked_in_at = timezone.now() if wanted == "1" else None
+            locked.checked_in_by = user if wanted == "1" else None
             locked.save(update_fields=["checked_in_at", "checked_in_by"])
 
     window_minutes = _parse_window(request)

@@ -94,7 +94,7 @@ class TestOnSiteCheckInBoard:
         # Toggle check-in on via HTMX.
         htmx_resp = client.post(
             reverse("staffing_checkin_toggle", kwargs={"assignment_id": assignment.pk}),
-            {"minutes": "60"},
+            {"minutes": "60", "checked": "1"},
             headers={"HX-Request": "true"},
         )
         assert htmx_resp.status_code == HTTPStatus.OK
@@ -107,12 +107,67 @@ class TestOnSiteCheckInBoard:
         # Toggle check-in back off via plain POST.
         plain_resp = client.post(
             reverse("staffing_checkin_toggle", kwargs={"assignment_id": assignment.pk}),
-            {"minutes": "60"},
+            {"minutes": "60", "checked": "0"},
         )
         assert plain_resp.status_code == HTTPStatus.FOUND
         refreshed = Assignment.objects.get(pk=assignment.pk)
         assert refreshed.checked_in_at is None
         assert refreshed.checked_in_by_id is None
+
+    def test_a_repeated_check_in_keeps_the_volunteer_checked_in(self, client: Client) -> None:
+        """Two organizers (or a double click) checking in one person must not undo each other."""
+        event = Event.objects.create(name="Twice Conf", slug="twice-conf-ci", year=2099)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Room T")
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            start_time=timezone.now() + timedelta(minutes=10),
+            duration=timedelta(minutes=30),
+        )
+        first = baker.make(CustomUser, email="first-org@example.com", is_superuser=True)
+        second = baker.make(CustomUser, email="second-org@example.com", is_superuser=True)
+        vol = baker.make(CustomUser, email="vol-twice@example.com")
+        vol.staff_events.add(event)
+        assignment = Assignment.objects.create(talk=talk, role=role, user=vol)
+        url = reverse("staffing_checkin_toggle", kwargs={"assignment_id": assignment.pk})
+
+        client.force_login(first)
+        client.post(url, {"minutes": "60", "checked": "1"})
+        checked_at = Assignment.objects.get(pk=assignment.pk).checked_in_at
+        client.force_login(second)
+        client.post(url, {"minutes": "60", "checked": "1"})
+
+        refreshed = Assignment.objects.get(pk=assignment.pk)
+        assert refreshed.checked_in_at == checked_at
+        assert refreshed.checked_in_by_id == first.pk
+
+    def test_a_post_without_the_wanted_state_is_refused(self, client: Client) -> None:
+        """A request that does not say which state it wants changes nothing."""
+        event = Event.objects.create(name="Bare Conf", slug="bare-conf-ci", year=2099)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Room B")
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            start_time=timezone.now() + timedelta(minutes=10),
+            duration=timedelta(minutes=30),
+        )
+        admin = baker.make(CustomUser, email="bare-org@example.com", is_superuser=True)
+        vol = baker.make(CustomUser, email="vol-bare@example.com")
+        vol.staff_events.add(event)
+        assignment = Assignment.objects.create(talk=talk, role=role, user=vol)
+
+        client.force_login(admin)
+        resp = client.post(
+            reverse("staffing_checkin_toggle", kwargs={"assignment_id": assignment.pk}),
+            {"minutes": "60"},
+        )
+
+        assert resp.status_code == HTTPStatus.BAD_REQUEST
+        assert Assignment.objects.get(pk=assignment.pk).checked_in_at is None
 
     def test_access_restricted_to_staffing_admins_only(self, client: Client) -> None:
         """Regular volunteers and attendees get 403 on both board and toggle endpoints."""
