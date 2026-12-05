@@ -144,7 +144,9 @@ class Command(ProcessingMixin, BaseCommand):
 
         event_slug = resolve_event_slug(ctx)
         if not event_slug:
-            return
+            # Fail with a non-zero status, so a cron monitor notices a run that did nothing.
+            msg = "No event slug: pass --event-slug or --pretalx-event-url, or set DEFAULT_EVENT."
+            raise CommandError(msg)
 
         event_obj, created = get_or_create_event(event_slug, ctx)
 

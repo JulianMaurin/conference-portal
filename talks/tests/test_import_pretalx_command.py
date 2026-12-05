@@ -54,6 +54,7 @@ from talks.tests._pretalx_factory import make_speaker, make_submission
 
 
 if TYPE_CHECKING:
+    from pytest_django import Settings
     from pytest_mock import MockerFixture
 
 
@@ -1781,6 +1782,31 @@ class TestCommandFailureStatus:
 
         with pytest.raises(CommandError, match="bad payload"):
             self._run()
+
+    def test_missing_event_slug_raises(self, settings: Settings) -> None:
+        """With no slug from any source the run did nothing, which must not look like success."""
+        settings.DEFAULT_EVENT = ""
+
+        with pytest.raises(CommandError, match="No event slug"):
+            call_command(
+                "import_pretalx_talks",
+                "--event-slug=",
+                "--api-token=tok",
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+
+    def test_bad_pretalx_url_raises(self) -> None:
+        """A URL with no event path is a clear error, not a traceback from inside the split."""
+        with pytest.raises(CommandError, match="Not a Pretalx event URL"):
+            call_command(
+                "import_pretalx_talks",
+                "--event-slug=evt",
+                "--pretalx-event-url=pretalx.com",
+                "--api-token=tok",
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
 
 
 @pytest.mark.django_db

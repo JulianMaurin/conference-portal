@@ -14,6 +14,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from django.core.management import CommandError
 from model_bakery import baker
 
 from events.models import Event
@@ -244,6 +245,12 @@ class TestEventHelpers:
             "https://pretalx.com",
             "pyconde",
         )
+
+    @pytest.mark.parametrize("url", ["pyconde", "https://pretalx.com/", "/pyconde", ""])
+    def test_split_pretalx_url_rejects_a_url_without_event(self, url: str) -> None:
+        """A URL without a host and an event path fails the command cleanly."""
+        with pytest.raises(CommandError, match="Not a Pretalx event URL"):
+            split_pretalx_url(url)
 
     def test_maybe_update_event_name_updates_when_created(self) -> None:
         """A freshly-created Event with a generic slug adopts the API event name."""

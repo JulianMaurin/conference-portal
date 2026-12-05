@@ -6,7 +6,9 @@ Django :class:`~events.models.Event` row.
 """
 
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
+from django.core.management import CommandError
 from django.utils import timezone
 
 from events.models import Event
@@ -87,8 +89,18 @@ def resolve_pretalx_url(
 
 
 def split_pretalx_url(pretalx_event_url: str) -> tuple[str, str]:
-    """Split a Pretalx event URL into ``(base_url, event_slug)``."""
-    base_url, event_slug = pretalx_event_url.rstrip("/").rsplit("/", 1)
+    """
+    Split a Pretalx event URL into ``(base_url, event_slug)``.
+
+    Raises ``CommandError`` for a URL with no event path, so a typo in ``--pretalx-event-url`` or in
+    ``Event.pretalx_url`` fails the command with a clear message instead of a traceback.
+    """
+    url = pretalx_event_url.rstrip("/")
+    parsed = urlparse(url)
+    if not (parsed.scheme and parsed.netloc and parsed.path.strip("/")):
+        msg = f"Not a Pretalx event URL: {pretalx_event_url!r} (expected https://host/event-slug)"
+        raise CommandError(msg)
+    base_url, _, event_slug = url.rpartition("/")
     return base_url, event_slug
 
 
