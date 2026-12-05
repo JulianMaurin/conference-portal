@@ -4,191 +4,147 @@ icon: lucide/eye
 
 # Event visibility and public access
 
-An event's audience changes over its life. While it runs, only ticket holders should reach the
-recordings. Months later the videos go up on YouTube and there is nothing left to protect. The
-programme itself, titles, abstracts and speakers, was published on Pretalx before the event even
-started.
+An event changes audience over its lifecycle. Before and during the conference, ticket holders watch
+the live streams and recordings. Months later, organizers publish recordings publicly on YouTube.
 
-`Event.visibility` and `Event.qa_mode` let one event move through those stages from the admin, with
-no code change.
+`Event.visibility` and `Event.qa_mode` control these stages directly from Django Admin with no code
+deploy.
 
 Source:
 [`events/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/events/models.py),
 [`talks/models.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py).
 
-## The three visibility states
+## Visibility states
 
 | State           | Anonymous visitor sees                | Recordings          |
 | --------------- | ------------------------------------- | ------------------- |
-| `HIDDEN`        | nothing                               | ticket holders only |
-| `SCHEDULE_ONLY` | titles, abstracts, speakers, schedule | ticket holders only |
-| `PUBLIC`        | everything                            | anyone              |
+| `HIDDEN`        | Nothing                               | Ticket holders only |
+| `SCHEDULE_ONLY` | Titles, abstracts, speakers, schedule | Ticket holders only |
+| `PUBLIC`        | Everything                            | Anyone              |
 
-New events default to `HIDDEN`, which is the behaviour the site had before this existed. Opening an
-event up is always a deliberate act.
+Every new event starts as `HIDDEN`. Opening an event to anonymous visitors is always an explicit
+admin choice. Most events move from `HIDDEN` during planning, to `SCHEDULE_ONLY` when the program
+publishes, and finally to `PUBLIC` once recordings go public.
 
-A typical event walks the table top to bottom: hidden while the programme is still moving,
-schedule-only once it is announced, and public a few months after the videos are on YouTube.
+### Listing access
 
-### Who sees what
+`TalkQuerySet.accessible_to(user)` decides which talks a user can list. Superusers see all talks.
+Every other visitor sees talks on active events where at least one condition holds:
 
-Listing access is decided in one place, `TalkQuerySet.accessible_to`. Everyone except superusers
-sees talks on **active** events only, and within those the union of two sets: talks on events they
-hold a ticket for, and talks on events that are not hidden.
+- The user holds membership in `event` through `user.events`.
+- The event visibility is `SCHEDULE_ONLY` or `PUBLIC`.
 
-Deactivating an event (`is_active = False`) therefore takes it off the site for everyone, ticket
-holders included. It is already gone from the event picker, so anything still reachable would only
-be reachable by whoever kept a direct link. Superusers keep seeing it, which is how it gets fixed.
+Setting `Event.is_active` to `False` removes the event from every non-superuser view, including
+direct links for ticket holders. Superusers still see inactive events so they can maintain them.
 
-The case worth stating plainly is that **being logged in is not itself access**. A visitor with an
-account but no ticket for a hidden event sees exactly what an anonymous visitor sees. Logging in
-adds your own events to the public set; it does not unlock anything else.
+Logging in alone does not unlock a hidden event. An authenticated user without access to a hidden
+event sees the same public talk set as an anonymous visitor.
 
-### Recordings are a separate decision
+### Video gate
 
-Whether a talk is *listed* and whether its recording *plays* are different questions, which is the
-entire point of `SCHEDULE_ONLY`. Videos are plain YouTube and Vimeo URLs rendered into an iframe, so
-withholding a recording means not putting the URL in the page at all.
+Listing a talk and playing its video are separate checks. Because video embeds render raw YouTube
+and Vimeo URLs inside an iframe, withholding a recording means omitting the URL from the response.
 
-The gate defaults to closed. A view has to unlock it explicitly, through `allow_videos_for` for a
-single talk or `TalkQuerySet.with_video_access` for a list. A view that forgets renders a missing
-player: annoying and obvious. The alternative, guarding each template, would fail the other way, and
-one forgotten template would leak every recording on the site.
+The video gate defaults to closed on every `Talk` instance. Each view must unlock playback through
+`allow_videos_for` (single talk) or `TalkQuerySet.with_video_access(user)` (lists and schedule). If
+a view forgets to call the helper, the player stays hidden instead of leaking a private URL.
 
-`Talk.has_recording()` answers "does a recording exist" without reference to a viewer. It is for the
-dashboard counter and the admin column, which report on the catalogue and must not show different
-totals to different people.
+`Talk.has_recording()` reports whether a recording exists without inspecting the viewer. Dashboard
+counters and admin columns use it so aggregate totals stay consistent.
 
-### Holding back a single talk
+### Hide a single talk
 
-`Talk.hide` takes one talk out of every non-superuser view, whatever its event's visibility and even
-for ticket holders. Use it for an embargoed or cancelled session.
+Set `Talk.hide` to `True` in Django Admin to hide an embargoed or cancelled talk from everyone
+except superusers. `Talk.hide` overrides every event visibility level and hides the talk from ticket
+holders as well.
 
-## Registration
+## Open registration and access grants
 
-For a `PUBLIC` event the ticket-validation API is skipped and any valid email may register. The
-content is already open, so the only things a login still buys are Q&A, ratings and saved talks;
-refusing to create accounts would not protect anything, it would just stop people using those.
+When an event is `PUBLIC`, the login view skips the ticket-validation API and allows any valid email
+address to register. Deactivated accounts remain blocked because the `is_active` check runs before
+the visibility check.
 
-A deactivated account stays deactivated. The `is_active` check runs before the visibility check, so
-making an event public does not readmit anyone who was removed.
+`EventAccessGrant` records how each user received access to an event: `ticket`, `open_registration`,
+`discord_role`, or `transfer`. Every login path writes both `user.events` and an `EventAccessGrant`
+row through `grant_event_access`.
 
-### Who got in without a ticket
+This audit trail matters if you later switch a public event back to `HIDDEN` or `SCHEDULE_ONLY`. You
+can inspect read-only grants in Django Admin under How event access was granted to distinguish
+open-registration accounts from verified ticket holders. Existing grants keep their original source,
+and memberships with no grant row were added manually in Django Admin.
 
-`EventAccessGrant` records *how* each membership was granted: `ticket`, `open_registration`,
-`discord_role` or `transfer`. `CustomUser.events` only records *that* someone has access, and once
-open registration existed those two stopped being the same thing.
+Because open registration accepts unauthenticated requests, `request_login_code` enforces a per-IP
+rate limit (`LOGIN_CODE_IP_RATE_LIMIT`) on top of the per-email limit. The IP limit stays loose
+because conference venues place many attendees behind one shared NAT (Network Address Translation)
+address.
 
-This matters before taking an event back off public visibility. Without the record, the accounts let
-in with no ticket check are indistinguishable from real ticket holders, so they would silently keep
-their access with no way to find them again. The user admin shows the grants read-only under *How
-event access was granted*.
+## Features that stay behind login
 
-Every login flow goes through `grant_event_access`, which writes both at once. An existing grant
-keeps its original source, so signing in again does not rewrite someone's history. A membership with
-no grant row was added by hand in the admin.
+Q&A, talk ratings, server-synced bookmarks, private notes, and Open Spaces require a login at every
+visibility level, including `PUBLIC`. Opening recordings never opens anonymous Q&A posting.
 
-Because account creation is then unauthenticated, `request_login_code` carries a per-IP ceiling
-(`LOGIN_CODE_IP_RATE_LIMIT`) on top of the per-email limit. The per-email key alone does not bound a
-script working through a list of addresses. That ceiling is deliberately loose: the venue's
-attendees share one NAT address, so it has to sit well above the opening-session rush.
+Posting and voting in Q&A require either a ticket for the event or an event set to `PUBLIC`. Reading
+a Q&A thread requires only an account and listing access to the talk. Event moderators are exempt
+from the ticket requirement on events they moderate.
 
-## What stays behind a login
+Each closed view enforces authentication itself instead of relying only on URL middleware.
+`talks/tests/test_access_policy.py` verifies every URL in `talks/urls.py` against a public event so
+no endpoint opens by accident.
 
-Q&A, ratings and saved talks require an account at **every** visibility level, public included.
-Moderating is volunteer work, so opening an event's recordings does not also open its Q&A.
-
-Asking and voting need more than an account: they need a relationship with the event, meaning a
-ticket for it, or an event that is public and therefore open to anyone anyway. Reading the thread
-only needs the talk to be listed. Without that split, a ticket for last year's public archive was
-enough to post into the Q&A of the conference running right now, which is where moderator attention
-is scarcest. The event's moderators are exempt, because they are the ones moderating.
-
-Those views declare the requirement themselves rather than relying on the URL configuration, and
-`talks/tests/test_access_policy.py` pins the split: every closed endpoint is checked against a
-public event, so "public event" can never come to imply "public Q&A" by accident.
-
-Anonymous visitors can still save talks. Those bookmarks live in the browser and are folded into the
-account on the next login; see [Talks](talks.md).
+Anonymous visitors can still bookmark talks. Those bookmarks stay in browser `localStorage` and
+merge into the user account automatically after login.
 
 ## Q&A modes
 
-`Event.qa_mode` controls the Q&A independently of visibility, because how much moderator attention
-is available changes over an event's life too.
+`Event.qa_mode` controls Q&A independently of event visibility:
 
 | Mode             | New questions      | Existing questions     |
 | ---------------- | ------------------ | ---------------------- |
-| `OPEN` (default) | appear immediately | visible                |
-| `MODERATED`      | held for approval  | visible                |
-| `FROZEN`         | refused            | visible, still votable |
-| `DISABLED`       | refused            | hidden; the page 404s  |
+| `OPEN` (default) | Appear immediately | Visible                |
+| `MODERATED`      | Held for approval  | Visible                |
+| `FROZEN`         | Refused            | Visible, still votable |
+| `DISABLED`       | Refused            | Hidden, returns 404    |
 
-`FROZEN` and `DISABLED` close editing as well as asking. An edit replaces the body wholesale, so
-leaving it open would make editing the way to post new content after a freeze.
+`FROZEN` and `DISABLED` also block editing existing questions so users cannot rewrite old questions
+to bypass a freeze.
 
-A question held for review is visible to its author and to moderators, nobody else. The author half
-matters: otherwise posting into a moderated Q&A is indistinguishable from the post being dropped.
+A held (`pending`) question is visible only to its author and to event moderators. Editing a
+published question runs the moderation and spam checks again, resets non-author votes, and places
+the question back into the queue if `qa_mode` is `MODERATED`. Answering a held question does not
+publish it. A moderator must approve it explicitly.
 
-Editing an already-published question runs the same decision again, as if it had just been asked: on
-a moderated event it goes back into the queue, and its votes are reset to the author's own, because
-those votes were cast on the previous wording. The edit form says both things before you commit. Nor
-does answering a held question publish it: only a moderator approving it does that.
+When `qa_mode` is `DISABLED`, even moderators receive HTTP 404 on the Q&A endpoint so background
+polling tabs stop fetching data immediately.
 
-`DISABLED` yields nothing even to moderators. The question list polls every ten seconds, so a stale
-tab would otherwise keep serving content after the switch was flipped.
+## Anti-spam controls
 
-## Anti-spam
+All anti-spam rules hold suspicious questions as `pending` rather than deleting them, so a false
+positive causes a short moderation delay instead of data loss.
 
-Open registration means anyone can post, so an open Q&A has several floors under it. All of them
-hold a question for review rather than rejecting it, so a false positive costs the asker a delay
-rather than their question.
+- Link heuristics in
+    [`talks/spam.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/spam.py): a
+    single ordinary link never flags. Two or more links, URL shorteners, messaging handles paired
+    with contact details, obfuscated domains (`hxxp://`, `spam dot com`), earnings pitches, mixed
+    homoglyph scripts, or a link combined with all-caps shouting hold the question for review.
+    Dotted Python module names such as `scipy.io` do not trigger link detection. Checks run on both
+    create and edit.
+- Per-account rate limiting in
+    [`utils/ratelimit.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/ratelimit.py):
+    allows 5 questions per talk per 10 minutes and 20 questions per hour overall. Moderators are
+    exempt. The counter increments atomically before validation and refunds if the form fails
+    validation. Production stores counters in Redis so limits apply across all uvicorn workers.
+- Cloudflare Turnstile in
+    [`utils/turnstile.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/turnstile.py):
+    optional bot protection enabled when both Turnstile keys are configured. If Cloudflare is
+    unreachable, verification fails open so attendees can still submit questions.
 
-- **Link heuristics**
-    ([`talks/spam.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/spam.py)).
-    Deliberately conservative: a single link never flags, because "how does this compare to
-    `https://scikit-learn.org`?" is an ordinary question and a rule that fires on it would fill the
-    queue with noise until moderators stopped reading it. Two or more links, a shortener, a
-    messaging platform named next to an actual handle or phone number, or one link alongside
-    shouting will flag.
+## Turn an event public
 
-    Naming a messaging platform on its own does not, and neither does a dotted module path such as
-    `scipy.io`: both are ordinary things to ask about at a Python conference. The check runs on edit
-    as well as create, and for every published status, or the way past it would be to post something
-    innocuous and edit the links in afterwards.
+Follow these steps when conference recordings are ready for public viewing:
 
-    Obfuscated links (`hxxp://`, `spam dot com`, `spam[dot]com`) are normalized before the links are
-    counted, shouting is measured across short words as well as long ones, an earnings pitch counts
-    as a signal, and a word mixing Latin with another alphabet is treated as a homoglyph swap.
-
-    Deliberately not a library. Akismet would mean an API key, a round trip to a third party on a path
-    that must not block the Q&A, and sending attendees' question text off site, all trained on
-    English blog comments when half the input here is German.
-
-- **Rate limiting**
-    ([`utils/ratelimit.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/ratelimit.py)).
-    Five questions per talk per ten minutes and twenty per hour overall, per account and never per
-    IP. Moderators are exempt. The allowance is claimed with an atomic increment before the content
-    is validated, so a burst of concurrent posts cannot all pass a check none of them had counted
-    yet, and refunded if the submission turns out not to be storable, so a rejected draft does not
-    cost the author part of their quota.
-
-- **Turnstile**
-    ([`utils/turnstile.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/turnstile.py)).
-    Optional. With either key unset it is skipped entirely, so dev and CI need no configuration.
-    It fails open when Cloudflare is unreachable: losing the captcha for a few minutes beats
-    attendees being unable to ask anything during someone else's outage.
-
-The rate limiter counts in the cache, so it is only as global as the cache backend. In production
-that is Redis; on the per-process default the allowance is really per worker. See
-[Configuration](../getting-started/configuration.md).
-
-## Turning an event public
-
-1. Update the video links, with `update_video_links` (Vimeo) or `update_youtube_links` (a JSON map
-    of Pretalx codes to YouTube IDs).
-2. Set **Visibility** to *Public* in the event admin.
-3. Consider the Q&A. If nobody is watching the queue any more, set **Q&A mode** to *Frozen*, which
-    keeps the thread readable, or *Moderated* if you want to keep taking questions.
-
-Nothing else is needed. Registration opens automatically, and the recordings become playable without
-an account.
+1. Import the public recording links with `update_video_links` (Vimeo) or `update_youtube_links`
+    (YouTube JSON map).
+2. Open the event in Django Admin and set Visibility to `Public`.
+3. If no moderators are watching Q&A anymore, set Q&A mode to `Frozen` to keep threads readable or
+    to `Moderated` if you still accept new questions.
+4. Save the event. Registration opens automatically and recordings play without login.

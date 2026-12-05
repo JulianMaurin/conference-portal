@@ -4,350 +4,231 @@ icon: lucide/refresh-cw
 
 # Pretalx sync
 
-How the project imports talks from Pretalx, when it touches the live data, and how admins review
-changes before they go live. The implementation lives under
-[`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx);
-this page is the operator's manual. For the bare flag reference of the command itself, see
+This manual explains how `import_pretalx_talks` pulls talks from Pretalx, when it writes live data,
+and how organizers review changes before applying them. The implementation lives in
+[`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx).
+For the full CLI flag reference, see
 [Management commands](management-commands.md#import_pretalx_talks).
 
-## TL;DR
+## Overview
 
-- `manage.py import_pretalx_talks` is the workhorse. It is idempotent: an unchanged Pretalx event is
-    a no-op on the second run (no DB writes, no fresh social cards, just an "unchanged" count in the
-    report).
-- `--detect-only` lets the importer run periodically and record diffs without applying them. Admins
-    triage them at `/admin/talks/pendingpretalxchange/` and click **Apply selected** when ready.
-- The "Check Pretalx now" object-tool button in that admin page re-runs the detect-only importer for
-    `DEFAULT_EVENT` so admins do not need shell access.
-- A plain-text email digest goes to `PRETALX_DIGEST_RECIPIENTS` (or the admin list) at the end of
-    any detect run that found at least one pending change not emailed before.
-- A local talk whose submission Pretalx no longer returns is never deleted automatically: the run
-    logs a warning and records it for review (see [Vanished talks](#vanished-talks)).
+- `import_pretalx_talks` is idempotent (safe to run twice). A second run on an unchanged Pretalx
+    event writes nothing to the database and generates no new social cards.
+- Pass `--detect-only` to record diffs in `PendingPretalxChange` without touching live talks.
+    Organizers review the queue at `/admin/talks/pendingpretalxchange/` and apply approved rows.
+- The Check Pretalx now button on that admin page runs `--detect-only` for `DEFAULT_EVENT` without
+    shell access.
+- A plain-text email digest goes to `PRETALX_DIGEST_RECIPIENTS` (or `ADMINS`) whenever a detect run
+    finds at least one pending change not emailed before.
+- A local talk whose submission disappears from Pretalx is never deleted automatically. The importer
+    logs a warning and records a `vanished` review row.
 
 ## Modes
 
-`import_pretalx_talks` runs in one of these modes depending on the flags you pass:
+Pass flags to control how `import_pretalx_talks` writes to the database:
 
-| Flag             | What changes happens to the DB                                    |
-| ---------------- | ----------------------------------------------------------------- |
-| _(default)_      | Full mutation: create/update/delete Talks, Speakers, Rooms        |
-| `--dry-run`      | Nothing, just logs what would happen                              |
-| `--detect-only`  | Writes `PendingPretalxChange` rows only; live data untouched      |
-| `--no-update`    | Skips updates to existing rows; still creates new ones            |
-| `--skip-images`  | Skips talk-image (social-card) generation                         |
-| `--force-images` | Regenerates every existing talk's image (see "Image regen" below) |
+| Flag             | Database behavior                                                |
+| ---------------- | ---------------------------------------------------------------- |
+| _(default)_      | Full sync: create, update, and delete Talks, Speakers, Rooms     |
+| `--dry-run`      | Read-only simulation, logs planned changes without writing       |
+| `--detect-only`  | Writes `PendingPretalxChange` rows only, live tables stay intact |
+| `--no-update`    | Creates new rows only, skips updates to existing rows            |
+| `--skip-images`  | Skips social-card image generation                               |
+| `--force-images` | Regenerates social cards for unlocked talks even if unchanged    |
 
-`--detect-only` and the mutation modes are mutually exclusive in spirit (the former records intent,
-the latter applies it). `--skip-images` wins when combined with `--force-images`.
+Do not combine `--detect-only` with direct mutation flags. If you pass both `--skip-images` and
+`--force-images`, `--skip-images` wins.
 
-Other flags (`--event-slug`, `--event-name`, `--pretalx-event-url`, `--api-token`, `--max-retries`,
-`--no-avatars`, `--use-cache`, `--image-format`) are covered in
-[Management commands](management-commands.md#import_pretalx_talks) and via `--help`.
+An advisory lock (`_pretalx/lock.py`) stops two sync jobs from modifying the same event at the same
+time.
 
 ## Change detection
 
-A submission maps to the local `Talk` of the same event whose `pretalx_link` ends in the submission
-code (the last path segment, as in `.../talk/ABC123`). The rest of the URL does not matter, so a
-switch from http to https, a custom domain, or a different `--pretalx-event-url` updates the
-existing talks instead of creating every talk again. The stored `pretalx_link` is then rewritten to
-the new URL like any other changed field (in `--detect-only` mode it shows up as a `pretalx_link`
-diff to apply).
+The importer matches each Pretalx submission to the local `Talk` in the same event whose
+`pretalx_code` equals the last path segment of `pretalx_link` (for example `ABC123`). Changing a
+Pretalx base URL or switching from HTTP to HTTPS updates existing talks in place instead of creating
+duplicates.
 
-If an earlier URL change already left two talks with the same code in one event, the talk whose link
-is exactly the current one is synced (otherwise the oldest), and the run logs a warning naming both
-so an admin can delete the stale copy.
+If two local talks already share the same code in one event, the importer syncs the exact URL match
+(or the oldest row) and logs a warning naming both rows so an admin can delete the duplicate.
 
-The importer compares each Pretalx submission against the local `Talk` it maps to:
+For each matched talk, the importer compares incoming Pretalx fields against stored fields:
 
-- If every field already matches, the row is reported as **unchanged**. Nothing is written,
-    `updated_at` does not bump, and the social card is not regenerated.
-- If at least one field or speaker association differs, the row is reported as **updated**. Only the
-    fields that actually differ are written (`save(update_fields=...)`), so manual local edits to
-    other fields survive.
+- If all fields and speakers match, the talk counts as unchanged. The importer skips writing to the
+    database, leaves `updated_at` alone, and keeps the existing social card.
+- If one or more fields or speakers differ, the importer writes only the changed columns with
+    `save(update_fields=...)`. Manual edits to unrelated local fields survive.
 
-The end-of-run report breaks down counts:
-`... created, ... updated, ... unchanged, ... detected, ... deleted, ... skipped, ... failed, ... total`.
-
-An error inside one submission only counts it as failed, and the run goes on. A failed fetch (a
-wrong token, or Pretalx is down) or an unexpected error stops the run. The command then logs the
-error and exits with a non-zero status. A cron monitor then sees the failure, and the "Check Pretalx
-now" button shows the error.
+Each run prints a summary line with counts for created, updated, unchanged, detected, deleted,
+skipped, failed, and total submissions. A single broken submission counts as failed without aborting
+the run. An API failure or bad token stops the run and exits non-zero so cron monitoring alerts you.
 
 ### Vanished talks
 
-Pretalx normally keeps a withdrawn or rejected talk and only changes its state, which the importer
-handles as a delete (see the modes above). A submission that is missing from the API response
-altogether is unusual: someone deleted it on Pretalx, or it moved to another event. The importer
-never deletes or hides such a talk by itself. At the end of each run it compares the event's local
-talks that have a `pretalx_link` with the codes Pretalx returned, and for each talk that is missing:
+When a speaker withdraws a talk on Pretalx, the API still returns it with a non-accepted state, and
+the importer deletes it cleanly. If Pretalx stops returning a submission completely, someone deleted
+it or moved it to another event.
 
-- logs a warning naming the talk and its code;
-- records a `vanished` pending change (except under `--dry-run`), in direct mode as well as in
-    `--detect-only` mode, so it shows up in the admin queue and in the
-    [email digest](#email-digest).
+The importer never deletes or hides vanished talks automatically. At the end of a full fetch, it
+compares local talks that have a `pretalx_link` against returned codes. For each missing code, the
+importer logs a warning and creates a `vanished` row in `PendingPretalxChange` (except under
+`--dry-run`).
 
-A `vanished` row cannot be applied (the admin action reports an error for it). Look at the talk,
-edit, hide, or delete it by hand if needed, then dismiss the row. If the submission comes back on
-Pretalx, the next run closes the row by itself.
+You cannot apply a `vanished` row from the admin action. Inspect the talk, edit or hide or delete it
+by hand, and then dismiss the `vanished` row. If the submission returns in a later Pretalx response,
+the next run closes the row automatically.
 
-The check only runs when the run certainly saw the whole event, so it never flags talks by mistake:
+To prevent false alerts, the vanished check skips runs when:
 
-- it is skipped when the submissions came from the `--use-cache` dev cache instead of a live fetch;
-- it is skipped when Pretalx returned no submissions at all (more likely a token or URL problem than
-    every talk deleted at once);
-- a submission the client could not parse still counts as present, and if one of them had no
-    readable code the whole check is skipped for that run.
+- The run reads from the local `--use-cache` pickle file instead of the live API.
+- Pretalx returns zero submissions (more likely a broken token or URL than an empty conference).
+- An unparseable submission had no readable code.
 
-## Rooms (event-scoped, matched by Pretalx id)
+## Event-scoped rooms
 
-Rooms belong to an event: the same physical room reused across events is a separate `Room` row per
-event (`Room.event`, `on_delete=PROTECT`). Room names are unique **per event**, not globally.
+Every `Room` belongs to one `Event` (`Room.event`, `on_delete=PROTECT`). Room names are unique per
+event, not across the entire database.
 
-The importer matches a submission's room by the stable Pretalx room id (`slot.room.id`, stored on
-`Room.pretalx_id`), falling back to `(event, name)` for legacy rows that predate id-keying. This is
-what makes renames safe:
+The importer matches rooms by Pretalx room id (`Room.pretalx_id`) first and falls back to
+`(event, name)` for older rows:
 
-- **Renamed on Pretalx** (same id, new name): the existing `Room` is **renamed in place**, so its
-    streamings, `slido_link`, `capacity`, and all `Talk` FKs stay attached. No orphan row is left
-    behind. (Before id-keying, a rename created a brand-new room and stranded the old one's
-    streamings and config.)
-- **Legacy room matched by name**: its `pretalx_id` is **stamped** on the first sync, converting it
-    to an id-keyed row so future renames are handled in place.
-- **New room**: created under the event.
-- A name match whose stored id differs from the incoming id is logged and left alone (two distinct
-    Pretalx rooms never overwrite each other's id).
+- If a room is renamed on Pretalx with the same id, the importer renames the existing `Room` in
+    place. Its streamings, `slido_link`, `capacity`, and talk links stay intact.
+- If an older room matches by name, the importer stamps its `pretalx_id` on the first sync.
+- If no room matches, the importer creates a new room under the event.
+- If a name match already holds a different `pretalx_id`, the importer logs a warning and leaves the
+    row alone.
 
-In `--detect-only` mode the Room table is never written: a pending rename is recorded as a
-reviewable `room` field diff (carrying `new_pretalx_id`) and the actual rename happens only when the
-change is applied. A **pure rename** (the room a talk already sits in was renamed, with no other
-change) is detected explicitly so it still shows up for review instead of silently applying only on
-a direct sync.
+In `--detect-only` mode, the importer never writes to `Room`. A room rename appears as a `room` diff
+on `PendingPretalxChange` and applies only when an admin approves it.
 
-`Room.event` is **required** (NOT NULL): every room belongs to exactly one event. The importer
-always sets it, and `generate_fake_talks` uses a synthetic `fake-event` when no `--event-slug` is
-given rather than producing event-less rooms. `PROTECT` blocks deleting an event that still has
-rooms.
+## Social card regeneration
 
-`Talk.event` is also **required**, and a talk's room must belong to the talk's own event:
-`Talk.clean()` rejects a cross-event room, and the admin scopes the room dropdown to the talk's
-event on the change form. The importer and `generate_fake_talks` always pair a talk and its room
-within one event by construction.
+For an existing talk, the importer regenerates the social card when `--skip-images` is off and at
+least one condition holds:
 
-### Migrating an existing database
+1. The talk fields or attached speakers changed.
+2. You passed `--force-images`.
+3. An attached speaker changed name or avatar earlier in the same run.
+4. The card file is missing, or an active `SocialCardTemplate` (or disk template PNG) is newer than
+    the stored card file.
 
-!!! warning "Order matters, and back up first"
+New talks receive a card unless you pass `--skip-images`.
 
-    The change ships as a chain of migrations that must run in order (the `Room.event` column is
-    nullable only during the backfill window). On a production database, snapshot the DB before applying
-    migration `0025`, and verify no `Room.event IS NULL` rows remain before `0027` runs.
-
-1. `0024_room_event_pretalx_id`: additive, adds nullable `event` + `pretalx_id` (zero-downtime).
-2. `0025_backfill_room_event`: assigns each existing room its event from its talks (a room with no
-    talks falls back to the newest event; a room whose talks span multiple events aborts the
-    migration loudly rather than guessing, since rooms are expected to be per-event).
-3. `0026_room_event_scoped_constraints`: drops the global unique on `name` and adds the per-event
-    `(event, name)` and partial `(event, pretalx_id)` constraints.
-4. `0027_room_event_required`: tightens `Room.event` to NOT NULL once the backfill has populated
-    every row.
-5. `0028_backfill_talk_event`: assigns each event-less talk its room's event (or the newest event
-    when it has no room), then `0029_talk_event_required` tightens `Talk.event` to NOT NULL.
-
-`pretalx_id` for existing rooms is **not** backfilled by a migration (there is nothing local to map
-from); it is stamped lazily on the next real sync via the `(event, name)` fallback.
-
-## Image (social card) regeneration
-
-For an existing talk, the social-card image is regenerated when **any** of these is true (and
-`--skip-images` is not set):
-
-1. The talk's data or speaker set changed (the normal "updated" path).
-2. `--force-images` was passed.
-3. A still-attached speaker's name or avatar changed earlier in the same run. The bulk-upsert step
-    returns the set of changed speaker IDs and the per-talk loop checks for overlap.
-4. The current image file is missing, _or_ a social-card template PNG for the event was touched
-    after the image's mtime. Useful when you swap a template on disk: the next import re-renders
-    affected cards automatically.
-
-New talks always get an image (unless `--skip-images` is set).
-
-A talk whose image is locked (`image_locked`, "Keep this image" in the talk admin) is never
-regenerated, not even with `--force-images`. Uploading an image in the admin sets the lock, so a
-hand-picked image survives the next import. Clear the lock to let the importer build cards again. A
-regenerated card replaces the previous card file instead of adding a new one next to it.
+If `Talk.image_locked` (Keep this image in Django Admin) is set, the importer never replaces that
+talk image, even with `--force-images`. Uploading a custom talk image in Django Admin sets the lock
+automatically. Clear the lock to resume automatic generation.
 
 ## Detect-and-review workflow
 
-`--detect-only` is the safe periodic-check mode. The importer runs the same diff logic but writes
-the result to `PendingPretalxChange` rows instead of mutating the live `Talk` / `Speaker` / `Room`
-graph.
-
-Neither `--detect-only` nor `--dry-run` generates a social card, so neither downloads speaker
-avatars either: the prefetch that warms `MEDIA_ROOT/avatars/` is skipped in both. The next real
-import warms it instead. This keeps the "Check Pretalx now" button, which runs detect-only inside a
-web request, from adding one outbound download per speaker to a page load.
+Run `import_pretalx_talks --detect-only` on a schedule to inspect Pretalx changes before they touch
+live pages. Neither `--detect-only` nor `--dry-run` generates social cards or downloads speaker
+avatars, which keeps web-triggered checks fast.
 
 ```mermaid
 flowchart LR
     A[Pretalx API] -->|import_pretalx_talks --detect-only| B[PendingPretalxChange rows]
     B --> C{Admin reviews queue}
     C -->|Apply selected| D[Live Talks / Speakers / Rooms]
-    C -->|Dismiss selected| E[Closed: audit trail]
-    B -->|at least one new row| F[Email digest]
+    C -->|Dismiss selected| E[Closed audit trail]
+    B -->|New unsent row| F[Email digest]
 ```
 
-### Pending change model
+### Pending change rules
 
-Each row carries:
+Each `PendingPretalxChange` row stores `event`, `pretalx_code`, `kind` (`create`, `update`,
+`delete`, or `vanished`), `field_diffs`, `speaker_diffs`, and a self-contained `pretalx_payload`
+snapshot so applying does not query Pretalx again.
 
-- `event`, `pretalx_code`, `kind` (`create` / `update` / `delete` / `vanished`, see
-    [Vanished talks](#vanished-talks)).
-- `talk` FK (`null` for `create`, set to `null` on `delete`).
-- `field_diffs` - `{field: {"old": ..., "new": ...}}` for update.
-- `speaker_diffs` - `{"added": [...], "removed": [...], "updated": [...]}`. "updated" lists the
-    speakers on both sides whose name, biography, or avatar changed, with the old and new values.
-    Applying the row writes the new profile, as a direct import does on every run.
-- `pretalx_payload` - a snapshot rich enough to apply later without going back to Pretalx.
-- `first_detected_at`, `last_detected_at`, `applied_at`, `applied_by`, `dismissed_at`,
-    `dismissed_by`.
-- `dismissed_by_admin` - an admin dismissed the row, as opposed to the importer closing it. It stays
-    set when that admin's account is deleted and `dismissed_by` goes back to `null`.
-- `notified_at` - when the row last went out in a digest email (`null` = not emailed yet).
-- `resynced_at` - when a later run found the talk matching Pretalx again after an admin dismissed
-    the row (`null` = not seen in sync since).
+A partial unique constraint allows at most one open row per `(event, pretalx_code)`. Re-running
+detect on an unchanged diff updates `last_detected_at` on the open row instead of creating a
+duplicate.
 
-A partial-unique constraint enforces at most one **open** (neither applied nor dismissed) row per
-`(event, pretalx_code)`. Re-running detect for an unchanged diff is idempotent: it refreshes the
-same row instead of creating a duplicate. After a row is applied, a fresh detection opens a new row.
+If an admin dismisses a row, the importer records `dismissed_by_admin = True` and ignores the exact
+same diff on later runs. If Pretalx changes the diff, or if the local talk comes back in sync
+(`resynced_at`) and diverges again later, the importer opens a new row.
 
-An admin dismissal silences the diff that the admin saw. If the next run detects the same diff (same
-kind, fields, and speakers), it opens no new row and sends no email. A different diff opens a new
-row. If a run finds the talk back in sync, it sets `resynced_at` on the dismissed row. After that,
-the same diff opens a new row and alerts again, because it is a new event.
+If a direct import or manual edit brings a talk back into sync while a pending row is open, the next
+run dismisses that obsolete row automatically with `dismissed_by = None`.
 
-A later run can make an open row obsolete. For example, a direct import created the talk, or a
-withdrawn talk came back. If the local talk then matches Pretalx, the run dismisses the open row
-with no user in `dismissed_by`. Otherwise, applying the row deletes a live talk or creates a
-duplicate. The row stays in the table, so the list still shows what was detected. A dry run,
-`--no-update`, and a fresh detection keep the row open.
+### Review in Django Admin
 
-### Admin UI
+Open `/admin/talks/pendingpretalxchange/` to triage pending rows:
 
-`/admin/talks/pendingpretalxchange/` shows the queue with status, kind, event filters, and a
-one-line summary per row. Actions:
-
-- **Apply selected pending Pretalx changes** - runs `apply_change` for each pending row in the
-    selection. Updates only touch fields recorded in `field_diffs`, so manual local edits to other
-    fields are preserved. Wrapped in a transaction. A `create` row for a talk that the event already
-    has is refused with an error for that row. The row stays open, and the admin can dismiss it.
-- **Dismiss selected pending Pretalx changes** - flips `dismissed_at`.
-- **Check Pretalx now** (object-tool button at the top of the list) - synchronously re-runs
-    `import_pretalx_talks --detect-only` for `settings.DEFAULT_EVENT`.
-
-!!! note "The browser blocks during 'Check Pretalx now'"
-
-    The request takes 10-30 s for a 500-talk event. The browser is intentionally blocked because there
-    is no worker process to hand the job off to. Once it returns, the page reloads and any new or
-    refreshed rows are visible at the top of the list.
-
-Closed (applied or dismissed) rows stay in the table as an audit trail and are filtered by the
-**status** sidebar.
+1. Filter by status, kind, or event in the sidebar.
+2. Select rows to apply and choose Apply selected pending Pretalx changes. Each update runs inside a
+    transaction and writes only fields listed in `field_diffs`.
+3. Select rows to ignore and choose Dismiss selected pending Pretalx changes.
+4. Select Check Pretalx now at the top right to run `--detect-only` synchronously for
+    `DEFAULT_EVENT`. Expect the browser request to wait 10 to 30 seconds for a large schedule.
 
 ### Email digest
 
-At the end of a `--detect-only` run (or of a direct run that recorded a vanished talk), the importer
-sends a single plain-text email to the configured recipients, but only when the run found at least
-one pending change that has not been emailed before. The body lists every pending row the run saw,
-with its summary (`.summarize()`), marks the new ones with `[NEW]`, and ends with an admin URL.
+At the end of a `--detect-only` run (or a direct run that detects a vanished talk), the importer
+sends one plain-text digest email when at least one pending row has `notified_at = None`. New rows
+carry a `[NEW]` prefix, and the message ends with a link to the admin queue.
 
-Each row remembers when it was emailed (`notified_at`). A cron job that runs every 10 minutes
-therefore sends one email when a change first appears, not one per run while it waits for triage. If
-Pretalx changes the same submission again and the diff (kind, fields, or speakers) is now different,
-the row counts as new again and goes out in the next digest. A failed send leaves the rows unmarked,
-so the next run tries again.
+Each row records `notified_at` after a successful send so repeated cron runs do not spam inboxes. If
+sending fails, `notified_at` stays empty and the next run retries.
 
-`PRETALX_DIGEST_RECIPIENTS` controls who gets it:
+Configure recipients with `PRETALX_DIGEST_RECIPIENTS`:
 
-- **unset / empty value** - fall back to Django's `ADMINS` list (built from `ADMIN_NAMES` and
-    `ADMIN_EMAILS`). This is what ships out of the box.
-- **comma-separated list of addresses** - send to exactly those.
-- **`-` (single dash)** - disable the digest entirely. Useful when you want admins configured but do
-    not want this particular email.
-
-The send uses `django.core.mail.send_mail`, which routes through whatever email backend is
-configured (django-anymail/Mailgun in production, the console or Mailpit backend in dev).
+- Leave empty to send to Django's `ADMINS` list (`ADMIN_NAMES` and `ADMIN_EMAILS`).
+- Set a comma-separated list of email addresses to target specific recipients.
+- Set `-` (a single hyphen) to disable digest emails completely.
 
 ## Scheduling periodic checks
 
-Cron or a systemd timer is the recommended driver. Detect-only is short and synchronous; it never
-holds a long-running connection open.
+Run `--detect-only` from cron or a systemd timer every 10 minutes:
 
-=== "Cron"
+```cron
+*/10 * * * * cd /srv/conference-portal && /srv/conference-portal/.venv/bin/python manage.py \
+    import_pretalx_talks --detect-only --event-slug=pyconde-pydata-2026 >> logs/detect.log 2>&1
+```
 
-    Sample crontab entry (every 10 minutes):
+Call the virtual environment's `python` binary directly so the job loads project dependencies
+without activating a shell. Redirect stdout and stderr to a log file under `logs/`.
 
-    ```cron
-    */10 * * * * cd /srv/conference-portal && /srv/conference-portal/.venv/bin/python manage.py \
-        import_pretalx_talks --detect-only --event-slug=pyconde-pydata-2026 >> logs/detect.log 2>&1
-    ```
-
-    Tips:
-
-    - Use the venv's `python`, not the system `python`, so the cron job picks up the project's deps
-        without needing `source`.
-    - Redirect stdout and stderr to a log file under `logs/` so failed runs are greppable.
-    - Combine with logrotate as you would for any other Django log.
-
-=== "systemd timer"
-
-    `/etc/systemd/system/pretalx-detect.timer` is the equivalent if you prefer systemd. The unit file
-    just calls the same `manage.py` invocation as the cron entry above.
-
-If you ever decide to graduate from manual review to auto-apply, add a second cron entry that runs
-the importer without `--detect-only` on a slower cadence. The two cron entries can coexist: the
-detect job populates the audit table; the apply job is the source of truth for the live data.
+If you want automatic live updates later, add a slower cron job without `--detect-only`. Both jobs
+can run on the same host safely because `_pretalx/lock.py` serializes runs per event.
 
 ## Configuration reference
 
-Settings the sync feature reads (also in
-[`django-vars.env`](https://github.com/PioneersHub/conference-portal/blob/main/django-vars.env)):
+Set these environment variables in `django-vars.env` or `docker/.env`:
 
-- `PRETALX_API_TOKEN` - API token for the Pretalx instance. Required.
-- `DEFAULT_EVENT` - event slug used by the admin "Check Pretalx now" button and as the fallback when
-    `--event-slug` is omitted on the CLI.
-- `PRETALX_DIGEST_RECIPIENTS` - see [Email digest](#email-digest). Defaults to falling back to the
-    admin list.
-- `ADMIN_NAMES` / `ADMIN_EMAILS` - the classic Django admin list (combined into `ADMINS`); reused as
-    the digest fallback recipient list.
-- `PICKLE_PRETALX_TALKS` - default for `--use-cache`. Caches fetched submissions on disk for faster
-    repeated local runs. Development only.
+- `PRETALX_API_TOKEN`: required Pretalx API bearer token.
+- `DEFAULT_EVENT`: default event slug used when `--event-slug` is omitted and by Check Pretalx now.
+- `PRETALX_DIGEST_RECIPIENTS`: digest email recipient list, empty for `ADMINS`, or `-` to disable.
+- `ADMIN_NAMES` and `ADMIN_EMAILS`: populate Django `ADMINS` for default digest delivery.
+- `PICKLE_PRETALX_TALKS`: enables `--use-cache` disk caching in local development only.
 
 ## Architecture pointers
 
-The importer is split into small modules under
+The importer modules live in
 [`talks/management/commands/_pretalx/`](https://github.com/PioneersHub/conference-portal/blob/main/talks/management/commands/_pretalx):
 
-| Module              | Responsibility                                                   |
-| ------------------- | ---------------------------------------------------------------- |
-| `client.py`         | `PretalxClient` (httpx2), throttling, setup + fetch with retry   |
-| `pretalx_models.py` | Typed Pydantic models for the Pretalx API responses we read      |
-| `context.py`        | `ImportContext`, the frozen dataclass passed everywhere          |
-| `events.py`         | Resolve / create the `Event`, sync its name from the API         |
-| `mixins.py`         | The `Command` plumbing: per-submission loop, mode banners        |
-| `submission.py`     | Flatten / normalize a Pretalx `Submission` into `SubmissionData` |
-| `rooms.py`          | Room get-or-create + bulk upsert                                 |
-| `speakers.py`       | Speaker get-or-create + bulk upsert (returns visual-change set)  |
-| `talks.py`          | `create_talk`, `update_talk` + change detection (`_diff_*`)      |
-| `images.py`         | Social-card generation, template-mtime helpers                   |
-| `lock.py`           | Advisory cache/DB lock preventing concurrent syncs for an event  |
-| `avatars.py`        | Avatar prefetch / disk cache                                     |
-| `pending.py`        | Detect-only: build diff, upsert `PendingPretalxChange` rows      |
-| `apply.py`          | Apply a pending row back onto a live `Talk`                      |
-| `digest.py`         | Build and send the summary email                                 |
-| `types.py`          | Shared verbosity levels and typed sync result structures         |
-| `vanished.py`       | Find local talks whose submission Pretalx no longer returns      |
-| `validation.py`     | Input validation helpers for fetched submission data             |
+| Module              | Responsibility                                                |
+| ------------------- | ------------------------------------------------------------- |
+| `client.py`         | `PretalxClient` (`httpx2`), rate throttling, and retries      |
+| `pretalx_models.py` | Typed Pydantic schemas for Pretalx API responses              |
+| `context.py`        | Frozen `ImportContext` passed across pipeline steps           |
+| `events.py`         | Resolve or create `Event` and sync its name from Pretalx      |
+| `mixins.py`         | Command loop plumbing and mode banners                        |
+| `submission.py`     | Flatten a Pretalx `Submission` into `SubmissionData`          |
+| `rooms.py`          | Event-scoped room lookup and bulk upsert                      |
+| `speakers.py`       | Speaker upsert returning the set of visually changed speakers |
+| `talks.py`          | `create_talk`, `update_talk`, and field diffing               |
+| `images.py`         | Social-card generation and template freshness checks          |
+| `lock.py`           | Advisory lock stopping concurrent syncs for one event         |
+| `avatars.py`        | Bounded avatar downloads and disk cache                       |
+| `pending.py`        | Build diffs and upsert `PendingPretalxChange` rows            |
+| `apply.py`          | Apply approved pending rows onto live talks                   |
+| `digest.py`         | Build and send the plain-text digest email                    |
+| `types.py`          | Shared verbosity levels and typed sync result structures      |
+| `vanished.py`       | Detect local talks missing from a full Pretalx response       |
+| `validation.py`     | Input validation helpers for fetched submission data          |
 
-The admin glue is in
+Admin actions and the Check Pretalx now view live in
 [`talks/admin_pretalx.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/admin_pretalx.py)
-(bulk actions, "Check Pretalx now" view) and the change-list template at
+and
 [`templates/admin/talks/pendingpretalxchange/change_list.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/admin/talks/pendingpretalxchange/change_list.html).
