@@ -487,35 +487,57 @@ def execute_run(run_id: int) -> None:
     """
     Compute the plan for a run and store it as a preview.
 
-    Nothing is assigned yet. A failure is recorded on the run instead of raised, because this
-    usually runs in a background thread where nobody would see the exception.
+    Nothing is assigned yet. A failure is recorded on the run and logged instead of raised, because
+    this usually runs in a background thread where nobody would see the exception.
     """
-    run = AllocationRun.objects.select_related("event").get(pk=run_id)
     try:
-        now = _now()
-        problem = build_problem(
-            run.event,
-            run.mode,
-            now=now,
-            scope=AllocationScope.from_run(run),
-        )
-        solution = solver.solve(
-            problem,
-            effort=run.effort,
-            workers=settings.STAFFING_SOLVER_WORKERS,
-        )
-        run.input_hash = fingerprint(problem)
-        run.planned_at = now
-        run.solver_status = solution.status
-        run.seconds = solution.seconds
-        run.proposal = _proposal(problem, solution, run.event)
-        run.report = _report(problem, solution)
-        run.status = AllocationRun.Status.PREVIEW
+        fields = _plan_fields(AllocationRun.objects.select_related("event").get(pk=run_id))
     except Exception as error:
         logger.exception("staffing_allocation_failed", run_id=run_id)
-        run.status = AllocationRun.Status.FAILED
-        run.report = {"error": f"{type(error).__name__}: {error}"}
-    run.save()
+        fields = _failure_fields(error)
+    try:
+        _finish_run(run_id, fields)
+    except Exception as error:
+        # The plan itself could not be stored (a database error, say). Record that much at least,
+        # or the run would look busy until it times out.
+        logger.exception("staffing_allocation_not_saved", run_id=run_id)
+        _finish_run(run_id, _failure_fields(error))
+
+
+def _plan_fields(run: AllocationRun) -> dict[str, Any]:
+    """Compute the plan of *run* and return the fields that store it as a preview."""
+    now = _now()
+    problem = build_problem(run.event, run.mode, now=now, scope=AllocationScope.from_run(run))
+    solution = solver.solve(problem, effort=run.effort, workers=settings.STAFFING_SOLVER_WORKERS)
+    return {
+        "input_hash": fingerprint(problem),
+        "planned_at": now,
+        "solver_status": solution.status,
+        "seconds": solution.seconds,
+        "proposal": _proposal(problem, solution, run.event),
+        "report": _report(problem, solution),
+        "status": AllocationRun.Status.PREVIEW,
+    }
+
+
+def _failure_fields(error: Exception) -> dict[str, Any]:
+    """Return the fields that record *error* on a failed run."""
+    return {
+        "status": AllocationRun.Status.FAILED,
+        "report": {"error": f"{type(error).__name__}: {error}"},
+    }
+
+
+def _finish_run(run_id: int, fields: dict[str, Any]) -> None:
+    """
+    Store the result of a run, but only while it is still marked as running.
+
+    A run that took longer than ``RUN_TIMEOUT_SECONDS`` may have been marked failed meanwhile, so
+    that a new run could start. Its late result must not bring it back as a preview.
+    """
+    running = AllocationRun.objects.filter(pk=run_id, status=AllocationRun.Status.RUNNING)
+    if not running.update(**fields):
+        logger.warning("staffing_allocation_result_dropped", run_id=run_id)
 
 
 @task
@@ -525,9 +547,21 @@ def execute_run_task(run_id: int) -> None:
 
 
 def running_run(event: Event) -> AllocationRun | None:
-    """Return the run of *event* that is being computed right now, if there is one."""
-    run = AllocationRun.objects.filter(event=event, status=AllocationRun.Status.RUNNING).first()
-    return run if run is not None and not has_timed_out(run) else None
+    """
+    Return the run of *event* that is being computed right now, if there is one.
+
+    A run still marked as running after ``RUN_TIMEOUT_SECONDS`` lost its thread, most often to a
+    restart during a deploy. It is marked failed here, so it stops blocking new runs and a thread
+    that does finish late cannot turn it into a preview.
+    """
+    running = AllocationRun.objects.filter(event=event, status=AllocationRun.Status.RUNNING)
+    cutoff = timezone.now() - timedelta(seconds=RUN_TIMEOUT_SECONDS)
+    if running.filter(created_at__lt=cutoff).update(
+        status=AllocationRun.Status.FAILED,
+        report={"error": "The computation did not finish. It may have been stopped by a restart."},
+    ):
+        logger.warning("staffing_allocation_timed_out", event_id=event.pk)
+    return running.first()
 
 
 def create_run(

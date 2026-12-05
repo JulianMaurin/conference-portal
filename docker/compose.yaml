@@ -93,6 +93,10 @@ services:
     container_name: ${CONTAINER_PREFIX}-django
     image: ${IMAGE_NAME:-talks-django}:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # uvicorn waits up to 30 seconds for open requests on SIGTERM (--timeout-graceful-shutdown in
+    # the Dockerfile). Docker kills the container after 10 seconds unless told otherwise, which
+    # would cut those requests short.
+    stop_grace_period: 40s
     # Runtime hardening (defense in depth on top of the non-root, minimal image): drop every Linux
     # capability (uvicorn binds the high port 8000 and needs none), block privilege escalation, and
     # run with a read-only root filesystem. The app writes only to the mounted media/logs volumes

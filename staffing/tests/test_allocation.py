@@ -910,6 +910,64 @@ class TestRunLifecycle:
         assert not allocation.has_timed_out(fresh)
         assert allocation.has_timed_out(old)
 
+    def test_a_lost_run_is_marked_failed_and_no_longer_blocks(
+        self, event: Event, admin_user: CustomUser
+    ) -> None:
+        """A run whose thread died in a restart must not refuse new runs for ten minutes more."""
+        lost = AllocationRun.objects.create(event=event, created_by=admin_user)
+        AllocationRun.objects.filter(pk=lost.pk).update(
+            created_at=timezone.now() - timedelta(seconds=allocation.RUN_TIMEOUT_SECONDS + 1),
+        )
+
+        assert allocation.running_run(event) is None
+        lost.refresh_from_db()
+        assert lost.status == AllocationRun.Status.FAILED
+        assert "did not finish" in lost.report["error"]
+        assert allocation.create_run(event, admin_user, FULL, 1).status == "running"
+
+    def test_a_late_result_does_not_revive_a_failed_run(
+        self, event: Event, admin_user: CustomUser
+    ) -> None:
+        """A thread that finishes after its run was given up on leaves the run failed."""
+        run = AllocationRun.objects.create(event=event, created_by=admin_user)
+        AllocationRun.objects.filter(pk=run.pk).update(status=AllocationRun.Status.FAILED)
+
+        allocation.execute_run(run.pk)
+
+        run.refresh_from_db()
+        assert run.status == AllocationRun.Status.FAILED
+        assert run.proposal == {}
+
+    def test_a_missing_run_is_logged_not_raised(self) -> None:
+        """A run deleted before its thread starts is logged, and the thread ends quietly."""
+        with mock.patch.object(allocation, "logger") as logger:
+            allocation.execute_run(987654)
+
+        logged = [call.args[0] for call in logger.exception.call_args_list]
+        assert "staffing_allocation_failed" in logged
+
+    def test_a_plan_that_cannot_be_saved_still_marks_the_run_failed(
+        self, event: Event, admin_user: CustomUser
+    ) -> None:
+        """When storing the plan fails, the run is marked failed instead of looking busy."""
+        run = AllocationRun.objects.create(event=event, created_by=admin_user)
+        real_finish = allocation._finish_run
+        calls: list[dict[str, Any]] = []
+        outage = RuntimeError("database went away")
+
+        def finish(run_id: int, fields: dict[str, Any]) -> None:
+            calls.append(fields)
+            if len(calls) == 1:
+                raise outage
+            real_finish(run_id, fields)
+
+        with mock.patch.object(allocation, "_finish_run", side_effect=finish):
+            allocation.execute_run(run.pk)
+
+        run.refresh_from_db()
+        assert run.status == AllocationRun.Status.FAILED
+        assert "database went away" in run.report["error"]
+
     def test_second_start_is_refused_while_one_is_running(
         self,
         settings: Settings,
