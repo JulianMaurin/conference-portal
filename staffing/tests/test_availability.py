@@ -104,7 +104,7 @@ class TestPage:
         moderator: CustomUser,
         talk: Talk,
     ) -> None:
-        """Naming an event the volunteer has no access to reveals nothing."""
+        """An event the volunteer has no access to reveals nothing; a malformed one is no choice."""
         other_event = baker.make(Event, is_active=True)
         client.force_login(moderator)
 
@@ -112,7 +112,7 @@ class TestPage:
         malformed = client.get(reverse("staffing_availability"), {"event": "abc"})
 
         assert response.status_code == HTTPStatus.NOT_FOUND
-        assert malformed.status_code == HTTPStatus.NOT_FOUND
+        assert malformed.context["event"] == talk.event
 
     def test_falls_back_to_their_first_event(self, client: Client, talk: Talk) -> None:
         """Staff of an event that is not the site default still land on their own event."""

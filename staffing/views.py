@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_safe
 
-from events.session import resolve_default_event
+from events.session import ALL_EVENTS, event_param, resolve_default_event
 from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_name
 from talks.utils import is_htmx_request, parse_iso_date
 
@@ -55,7 +55,6 @@ if TYPE_CHECKING:
 GRID_TABLE_TEMPLATE = "staffing/partials/grid_table.html"
 # The value of the event filter that asks for every event. An empty value cannot mean that: it is
 # what a link without a filter sends, which shows the default event.
-ALL_EVENTS = "all"
 
 
 @dataclass
@@ -152,11 +151,11 @@ def resolve_event_id(request: HttpRequest) -> int | None:
     event would otherwise land on an empty grid; they get the cross-event view instead, which shows
     exactly the events they are staff for.
     """
-    event_param = request.GET.get("event", "")
-    if event_param == ALL_EVENTS:
+    choice = event_param(request)
+    if isinstance(choice, int):
+        return choice
+    if choice == ALL_EVENTS:
         return None
-    if event_param:
-        return int(event_param) if event_param.isdigit() else None
     default_event = resolve_default_event(request)
     if default_event is None or not is_volunteer_for(
         cast("CustomUser", request.user),
@@ -728,7 +727,7 @@ def slot_editor_view(
         slot_index=slot_index,
         **duty.filter(),  # type: ignore[misc]
     ).first()
-    selected_event = request.GET.get("event", "")
+    choice = event_param(request)
     context = {
         "duty": duty,
         "role": role,
@@ -738,9 +737,7 @@ def slot_editor_view(
         "assigned_user_id": current.user_id if current else None,
         # Echoed into an attribute that HTMX reads as JSON, so only a number or "all" is passed on,
         # and only a real date.
-        "selected_event": (
-            selected_event if selected_event.isdigit() or selected_event == ALL_EVENTS else ""
-        ),
+        "selected_event": "" if choice is None else str(choice),
         "selected_date": parse_iso_date(request.GET.get("date")),
     }
     return render(request, "staffing/partials/slot_editor.html", context)

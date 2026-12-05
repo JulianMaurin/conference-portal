@@ -26,6 +26,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
+from events.session import event_param
 from talks.models import Room
 from talks.utils import is_htmx_request, parse_iso_date
 
@@ -40,7 +41,7 @@ from .access import (
 from .duties import duty_of
 from .forms import VolunteerProfileForm
 from .models import Level, StaffRole, Station, VolunteerProfile
-from .views import ALL_EVENTS, grid_dates, resolve_event_id
+from .views import grid_dates, resolve_event_id
 
 
 if TYPE_CHECKING:
@@ -75,7 +76,7 @@ def resolve_single_event(request: HttpRequest) -> Event:
     events = staffing_events(user)
     event_id = resolve_event_id(request)
     # "All events" from the grid means no choice here.
-    if request.GET.get("event", "") not in {"", ALL_EVENTS}:
+    if isinstance(event_param(request), int):
         return get_object_or_404(events, pk=event_id)
     event = events.filter(pk=event_id).first() if event_id else None
     event = event or events.first()

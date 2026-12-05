@@ -192,18 +192,18 @@ class TestVolunteerView:
         assert response.status_code == HTTPStatus.OK
         assert b"Secret Session" not in response.content
 
-    def test_malformed_event_falls_back_to_all_events(
+    def test_malformed_event_falls_back_to_the_default(
         self,
         client: Client,
         moderator: CustomUser,
         talk: Talk,
     ) -> None:
-        """A non-numeric event parameter shows the cross-event view instead of failing."""
+        """A non-numeric event parameter is no choice, as on every page: the default applies."""
         client.force_login(moderator)
 
         response = client.get(reverse("staffing_grid"), {"event": "abc"})
 
-        assert response.context["selected_event"] == "all"
+        assert response.context["selected_event"] == str(talk.event_id)
         assert [item.duty.obj for item in response.context["grid_items"]] == [talk]
 
     def test_block_talks_share_block_id(

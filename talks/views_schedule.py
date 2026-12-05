@@ -7,7 +7,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_safe
 
-from events.session import events_visible_to, resolve_default_event
+from events.session import ALL_EVENTS, event_param, events_visible_to, resolve_default_event
 
 from .grid_utils import build_grid_slices, build_time_labels, grid_line_name
 from .models import Room, SavedTalk, Talk
@@ -164,9 +164,11 @@ def _apply_schedule_filters(
 
 def _resolve_selected_event_id(request: HttpRequest) -> int | None:
     """Return the event id to filter the schedule by, or None for cross-event view."""
-    event_param = request.GET.get("event", "")
-    if event_param:
-        return int(event_param) if event_param.isdigit() else None
+    choice = event_param(request)
+    if isinstance(choice, int):
+        return choice
+    if choice == ALL_EVENTS:
+        return None
     default_event = resolve_default_event(request)
     return default_event.pk if default_event else None  # type: ignore[return-value]
 

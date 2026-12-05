@@ -8,7 +8,7 @@ resolution helper live in one place rather than being copied at each call site.
 """
 
 import contextlib
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, Literal, cast
 
 from django.conf import settings
 from django.db.models import Q
@@ -24,10 +24,27 @@ if TYPE_CHECKING:
 
 
 SESSION_EVENT_SLUG_KEY = "selected_event_slug"
+# The ``?event=`` value that asks for every event at once.
+ALL_EVENTS: Final = "all"
 # Sentinel for "not yet looked up" so a cached ``None`` (no event found) is distinct from
 # "never queried". ``getattr(request, _CACHE_ATTR, _UNSET)`` covers both cases.
 _CACHE_ATTR = "_resolved_default_event"
 _UNSET: object = object()
+
+
+def event_param(request: HttpRequest) -> int | Literal["all"] | None:
+    """
+    Read the ``?event=`` choice: an event id, ``ALL_EVENTS``, or None for "no usable choice".
+
+    The one parser for the parameter. Each view used to read it its own way, so ``?event=abc``
+    showed the default event on the talk list but every event on the schedule and the staffing grid.
+    An empty or malformed value now means the same everywhere: no choice, so the view uses its
+    default. Whether the id names an event the user may see is still the view's question.
+    """
+    raw = request.GET.get("event", "").strip()
+    if raw == ALL_EVENTS:
+        return ALL_EVENTS
+    return int(raw) if raw.isdigit() else None
 
 
 def get_selected_event_slug(request: HttpRequest) -> str:
