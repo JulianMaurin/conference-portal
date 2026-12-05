@@ -159,6 +159,22 @@ def _find_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | N
     ).first()
 
 
+def close_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | None:
+    """
+    Dismiss the open row for the submission, if any, because the importer found it obsolete.
+
+    Called once a run sees that the local talk already matches Pretalx. A row left open past that
+    point describes a state that no longer exists: a DELETE for a talk that was re-confirmed would
+    delete a live talk with its ratings and staffing plan, and a CREATE for a talk a direct import
+    already created would create a duplicate. The row is dismissed rather than deleted, with no
+    user, so the admin list still shows what was detected and that the system closed it.
+    """
+    change = _find_open_change(event, pretalx_code)
+    if change is not None:
+        change.mark_dismissed(user=None)
+    return change
+
+
 def _apply_updates(
     existing: PendingPretalxChange,
     values: dict[str, Any],

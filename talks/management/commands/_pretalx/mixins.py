@@ -20,6 +20,7 @@ from talks.management.commands._pretalx.images import (
 )
 from talks.management.commands._pretalx.pending import (
     build_submission_payload,
+    close_open_change,
     diff_speakers,
     record_pending_change,
     serialize_field_diffs,
@@ -302,8 +303,9 @@ class ProcessingMixin(LoggingMixin):
         """
         Route a single submission to the appropriate handler.
 
-        Returns one of ``"created"``, ``"updated"``, ``"deleted"``, or ``"skipped"`` for stats
-        tracking.
+        Returns one of ``"created"``, ``"updated"``, ``"unchanged"``, ``"detected"``, ``"deleted"``,
+        or ``"skipped"`` for stats tracking. When the local talk now agrees with Pretalx, any open
+        pending change for the submission is closed as obsolete.
         """
         data = SubmissionData(submission, ctx.pretalx_event_url)
         # Scope the match to the event being imported: pretalx_link already embeds the event
@@ -316,14 +318,37 @@ class ProcessingMixin(LoggingMixin):
 
         # Delete cancelled talks
         if submission.state not in (State.confirmed, State.accepted):
-            return self._handle_cancelled(existing_talk, data, ctx)
-
+            result = self._handle_cancelled(existing_talk, data, ctx)
         # Update existing
-        if existing_talk:
-            return self._handle_existing(existing_talk, data, submission.speakers, ctx)
-
+        elif existing_talk:
+            result = self._handle_existing(existing_talk, data, submission.speakers, ctx)
         # Create new
-        return self._handle_new(data, submission.speakers, ctx)
+        else:
+            result = self._handle_new(data, submission.speakers, ctx)
+
+        if self._local_matches_pretalx(result, existing_talk, ctx):
+            close_open_change(ctx.event_obj, data.code)
+        return result
+
+    @staticmethod
+    def _local_matches_pretalx(
+        result: _ResultStatus,
+        existing_talk: Talk | None,
+        ctx: ImportContext,
+    ) -> bool:
+        """
+        Return True when, after this submission, the local talk agrees with Pretalx.
+
+        That is the case after a direct-mode write (created, updated, deleted), when nothing
+        differed (unchanged), and when a cancelled submission has no local talk to delete. It is not
+        the case for a new detection, for ``--no-update`` (the talk was left as it was), or in a dry
+        run, which writes nothing.
+        """
+        if ctx.dry_run:
+            return False
+        if result in ("created", "updated", "deleted", "unchanged"):
+            return True
+        return result == "skipped" and existing_talk is None and not ctx.no_update
 
     def _handle_cancelled(
         self,

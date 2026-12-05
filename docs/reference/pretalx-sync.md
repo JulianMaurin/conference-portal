@@ -169,6 +169,12 @@ A partial-unique constraint enforces at most one **open** (neither applied nor d
 same row instead of creating a duplicate. After a row is applied or dismissed, a fresh detection
 opens a new row.
 
+A later run can make an open row obsolete. For example, a direct import created the talk, or a
+withdrawn talk came back. If the local talk then matches Pretalx, the run dismisses the open row
+with no user in `dismissed_by`. Otherwise, applying the row deletes a live talk or creates a
+duplicate. The row stays in the table, so the list still shows what was detected. A dry run,
+`--no-update`, and a fresh detection keep the row open.
+
 ### Admin UI
 
 `/admin/talks/pendingpretalxchange/` shows the queue with status, kind, event filters, and a

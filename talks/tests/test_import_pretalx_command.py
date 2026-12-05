@@ -1556,3 +1556,137 @@ class TestCommandFailureStatus:
 
         with pytest.raises(CommandError, match="bad payload"):
             self._run()
+
+
+@pytest.mark.django_db
+class TestObsoletePendingChangesAreClosed:
+    """An open pending row is dismissed once a run finds the local talk matches Pretalx."""
+
+    PRETALX_URL = "https://pretalx.com/evt"
+
+    def _event(self) -> Event:
+        return Event.objects.create(slug="evt", name="Evt", year=2099)
+
+    def _matching_talk(self, event: Event, submission: Submission) -> Talk:
+        """Build a local talk identical to *submission*, as a past import would have left it."""
+        assert submission.start is not None
+        assert submission.duration is not None
+        talk = Talk.objects.create(
+            presentation_type="Talk",
+            title=submission.title,
+            abstract=submission.abstract,
+            description=submission.description,
+            start_time=submission.start,
+            duration=timedelta(minutes=submission.duration),
+            room=Room.objects.create(name="Main Hall", event=event),
+            track="Data Science",
+            pretalx_link=f"{self.PRETALX_URL}/talk/{submission.code}",
+            event=event,
+        )
+        talk.speakers.add(
+            Speaker.objects.create(name="John Cleese", pretalx_id="SPK001"),
+            Speaker.objects.create(name="Eric Idle", pretalx_id="SPK002"),
+        )
+        return talk
+
+    def _open_change(
+        self, event: Event, code: str, kind: str, talk: Talk | None = None
+    ) -> PendingPretalxChange:
+        return PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code=code,
+            kind=kind,
+            talk=talk,
+            field_diffs={},
+            speaker_diffs={"added": [], "removed": []},
+            pretalx_payload={},
+        )
+
+    def _ctx(self, command: Command, event: Event, **overrides: Any) -> ImportContext:
+        return _ctx(
+            log_fn=command._log,
+            skip_images=True,
+            pretalx_event_url=self.PRETALX_URL,
+            event_obj=event,
+            **overrides,
+        )
+
+    def test_reconfirmed_talk_closes_its_stale_delete(
+        self, command: Command, mock_submission: Submission
+    ) -> None:
+        """A DELETE recorded while the talk was withdrawn closes when it is confirmed again."""
+        event = self._event()
+        talk = self._matching_talk(event, mock_submission)
+        change = self._open_change(
+            event, mock_submission.code, PendingPretalxChange.Kind.DELETE, talk
+        )
+
+        result = command._process_single_submission(
+            mock_submission, self._ctx(command, event, detect_only=True)
+        )
+
+        assert result == "unchanged"
+        change.refresh_from_db()
+        assert change.is_dismissed
+        assert change.dismissed_by is None
+        assert Talk.objects.filter(pk=talk.pk).exists()
+
+    def test_direct_import_closes_the_create_it_made_obsolete(
+        self, command: Command, mock_submission: Submission
+    ) -> None:
+        """A direct import that creates the talk closes the open CREATE for it."""
+        event = self._event()
+        change = self._open_change(event, mock_submission.code, PendingPretalxChange.Kind.CREATE)
+
+        result = command._process_single_submission(mock_submission, self._ctx(command, event))
+
+        assert result == "created"
+        change.refresh_from_db()
+        assert change.is_dismissed
+
+    def test_cancelled_submission_without_talk_closes_its_create(
+        self, command: Command, mock_submission: Submission
+    ) -> None:
+        """A CREATE for a submission that was then withdrawn has nothing left to create."""
+        event = self._event()
+        mock_submission.state = State.withdrawn
+        change = self._open_change(event, mock_submission.code, PendingPretalxChange.Kind.CREATE)
+
+        command._process_single_submission(
+            mock_submission, self._ctx(command, event, detect_only=True)
+        )
+
+        change.refresh_from_db()
+        assert change.is_dismissed
+
+    @pytest.mark.parametrize("flag", ["dry_run", "no_update"])
+    def test_run_that_leaves_the_talk_alone_keeps_the_row(
+        self, command: Command, mock_submission: Submission, flag: str
+    ) -> None:
+        """A dry run or --no-update did not sync the talk, so the open row stays."""
+        event = self._event()
+        baker.make(Talk, title="Old", event=event, pretalx_link=f"{self.PRETALX_URL}/talk/ABC123")
+        change = self._open_change(event, mock_submission.code, PendingPretalxChange.Kind.UPDATE)
+
+        command._process_single_submission(
+            mock_submission, self._ctx(command, event, **{flag: True})
+        )
+
+        change.refresh_from_db()
+        assert change.is_pending
+
+    def test_new_detection_keeps_the_row_open(
+        self, command: Command, mock_submission: Submission
+    ) -> None:
+        """A run that still finds a difference refreshes the row instead of closing it."""
+        event = self._event()
+        baker.make(Talk, title="Old", event=event, pretalx_link=f"{self.PRETALX_URL}/talk/ABC123")
+        change = self._open_change(event, mock_submission.code, PendingPretalxChange.Kind.UPDATE)
+
+        result = command._process_single_submission(
+            mock_submission, self._ctx(command, event, detect_only=True)
+        )
+
+        assert result == "detected"
+        change.refresh_from_db()
+        assert change.is_pending
