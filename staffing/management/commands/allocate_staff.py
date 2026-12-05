@@ -50,11 +50,13 @@ class Command(BaseCommand):
             msg = f"No event with the slug {options['event']!r}."
             raise CommandError(msg)
 
-        run = AllocationRun.objects.create(
-            event=event,
-            mode=options["mode"],
-            effort=EFFORTS[options["effort"]],
-        )
+        # Through the same check as the allocation page, so a run from the command line never
+        # computes alongside one started there.
+        try:
+            run = allocation.create_run(event, None, options["mode"], EFFORTS[options["effort"]])
+        except allocation.RunInProgressError as error:
+            msg = f"Run {error.run.pk} for this event is still being computed. Try again later."
+            raise CommandError(msg) from error
         allocation.execute_run(run.pk)
         run.refresh_from_db()
         if run.status == AllocationRun.Status.FAILED:

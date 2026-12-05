@@ -271,11 +271,11 @@ def start_run_view(request: HttpRequest) -> HttpResponse:
     effort = EFFORTS.get(request.POST.get("effort", ""), EFFORTS["normal"])
     # One search at a time per event: each one uses several processor cores, and a second click
     # on the button should lead to the run in progress, not start another.
-    running = allocation.running_run(event)
-    if running is not None:
+    try:
+        run = allocation.start_run(event, user, mode, effort)
+    except allocation.RunInProgressError as error:
         messages.info(request, _("A plan for this event is already being computed."))
-        return redirect("staffing_allocation_detail", run_id=running.pk)
-    run = allocation.start_run(event, user, mode, effort)
+        return redirect("staffing_allocation_detail", run_id=error.run.pk)
     return redirect("staffing_allocation_detail", run_id=run.pk)
 
 

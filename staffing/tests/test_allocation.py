@@ -884,6 +884,52 @@ class TestRunLifecycle:
         assert not allocation.has_timed_out(fresh)
         assert allocation.has_timed_out(old)
 
+    def test_second_start_is_refused_while_one_is_running(
+        self,
+        settings: Settings,
+        event: Event,
+        admin_user: CustomUser,
+    ) -> None:
+        """A double click must not start a second search for the same event."""
+        settings.STAFFING_RUN_IN_BACKGROUND = True
+        with mock.patch("staffing.allocation.threading.Thread"):
+            first = _run(event, admin_user)
+
+            with pytest.raises(allocation.RunInProgressError) as caught:
+                _run(event, admin_user)
+
+        assert caught.value.run == first
+        assert AllocationRun.objects.filter(event=event).count() == 1
+
+    def test_a_run_of_another_event_does_not_block(
+        self,
+        settings: Settings,
+        event: Event,
+        admin_user: CustomUser,
+    ) -> None:
+        """The limit is per event, so two events can each be planned at once."""
+        settings.STAFFING_RUN_IN_BACKGROUND = True
+        other: Event = baker.make("events.Event", slug="other-event")
+        AllocationRun.objects.create(event=other, created_by=admin_user)
+
+        with mock.patch("staffing.allocation.threading.Thread"):
+            run = _run(event, admin_user)
+
+        assert run.event == event
+
+    def test_lock_is_taken_before_the_check(self, event: Event, admin_user: CustomUser) -> None:
+        """Checking first and locking after would let two requests both pass the check."""
+        calls = mock.Mock()
+        with (
+            mock.patch("staffing.allocation.services.lock_staffing", calls.lock),
+            mock.patch("staffing.allocation.running_run", calls.check),
+        ):
+            calls.check.return_value = None
+            _run(event, admin_user)
+
+        assert [name for name, *_ in calls.mock_calls] == ["lock", "check"]
+        calls.lock.assert_called_once_with(event.pk)
+
 
 @pytest.mark.django_db
 class TestShifts:

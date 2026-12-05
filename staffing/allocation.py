@@ -58,6 +58,15 @@ class RunNotApplicableError(Exception):
     """Raised when a run cannot be applied: it is not a preview, or its inputs changed since."""
 
 
+class RunInProgressError(Exception):
+    """Raised when a run is started for an event that already has one being computed."""
+
+    def __init__(self, run: AllocationRun) -> None:
+        """Keep the run in progress, so the caller can lead the user to it."""
+        super().__init__(f"Run {run.pk} is still being computed")
+        self.run = run
+
+
 # --------------------------------------------------------------------------------------------------
 # From the database to a problem
 # --------------------------------------------------------------------------------------------------
@@ -468,15 +477,31 @@ def running_run(event: Event) -> AllocationRun | None:
     return run if run is not None and not has_timed_out(run) else None
 
 
+def create_run(event: Event, user: CustomUser | None, mode: str, effort: int) -> AllocationRun:
+    """
+    Create a run that is still to be computed, unless the event already has one being computed.
+
+    Only one run per event may be computed at a time, because each search keeps several processor
+    cores busy. The check and the insert happen under the event's staffing lock, so two clicks that
+    arrive together cannot both pass the check. Raises ``RunInProgressError`` for the second one.
+    """
+    with transaction.atomic():
+        services.lock_staffing(event.pk)
+        running = running_run(event)
+        if running is not None:
+            raise RunInProgressError(running)
+        return AllocationRun.objects.create(event=event, created_by=user, mode=mode, effort=effort)
+
+
 def start_run(event: Event, user: CustomUser, mode: str, effort: int) -> AllocationRun:
     """
     Create a run and compute its plan, in the background unless the setting says otherwise.
 
     The search can take longer than a web request is allowed to. The thread starts only after the
     request's transaction commits, because it uses its own connection and would not see the run
-    before that.
+    before that. Raises ``RunInProgressError`` like ``create_run``.
     """
-    run = AllocationRun.objects.create(event=event, created_by=user, mode=mode, effort=effort)
+    run = create_run(event, user, mode, effort)
     if settings.STAFFING_RUN_IN_BACKGROUND:
         thread = threading.Thread(target=_execute_in_thread, args=(run.pk,), daemon=True)
         transaction.on_commit(thread.start)
