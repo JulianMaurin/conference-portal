@@ -133,8 +133,19 @@
                      data-live-template="{{ live_hint }}"
                      data-offset="{{ talk.get_video_start_time }}"
                      {% if not live or provider == "youtube" %}hidden{% endif %}>
-                  {% blocktrans with start_time=talk.get_video_start_time|format_seconds %}This is a live stream. Please skip manually to
-                  {{ start_time }} to see the start of the talk.{% endblocktrans %}
+                  {% comment %}
+                    Off a live stream the hint only appears when the player refused the jump, so
+                    it must not call a recording a live stream.
+                  {% endcomment %}
+                  {% if live %}
+                    {% blocktrans trimmed with start_time=talk.get_video_start_time|format_seconds %}
+                      This is a live stream. Please skip manually to {{ start_time }} to see the start of the talk.
+                    {% endblocktrans %}
+                  {% else %}
+                    {% blocktrans trimmed with start_time=talk.get_video_start_time|format_seconds %}
+                      Please skip manually to {{ start_time }} to see the start of the talk.
+                    {% endblocktrans %}
+                  {% endif %}
                 </div>
               </div>
             {% endwith %}
@@ -291,6 +302,8 @@
           const liveEdge = ranges[ranges.length - 1][1];
           const position = formatBack(liveEdge - offset);
           hint.textContent = hint.dataset.liveTemplate.replace('__POS__', position);
+        }).catch(function() {
+          // The player is gone or not ready yet; the next tick tries again.
         });
       }
 
@@ -307,6 +320,8 @@
         showHint();
         showLivePosition();
         setInterval(showLivePosition, 1000);
+      }).catch(function() {
+        // Without a duration the page cannot tell live from recorded, so it leaves the button.
       });
 
       if (!button) {

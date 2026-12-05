@@ -16,8 +16,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: event_talks/context_processors.py:193 event_talks/context_processors.py:216
-#: event_talks/tests/test_context_processors.py:401 staffing/models.py:54
+#: event_talks/context_processors.py:195 event_talks/context_processors.py:218
+#: event_talks/tests/test_context_processors.py:455 staffing/models.py:54
 #: talks/models.py:724 talks/templatetags/nav_tags.py:87
 #: templates/base.html:133 templates/talks/partials/dashboard_stats.html:31
 #: templates/talks/partials/dashboard_stats.html:63
@@ -25,7 +25,7 @@ msgstr ""
 msgid "Talks"
 msgstr "Palestras"
 
-#: event_talks/context_processors.py:194 event_talks/context_processors.py:217
+#: event_talks/context_processors.py:196 event_talks/context_processors.py:219
 msgid "Talks and Schedule"
 msgstr "Palestras e Programação"
 
@@ -1049,16 +1049,16 @@ msgstr ""
 msgid "The plan is applied."
 msgstr "O plano foi aplicado."
 
-#: staffing/views_availability.py:164
+#: staffing/views_availability.py:165
 #: templates/staffing/partials/availability_when.html:77
 msgid "(next day)"
 msgstr "(dia seguinte)"
 
-#: staffing/views_availability.py:330
+#: staffing/views_availability.py:331
 msgid "Each range needs a start before its end, as HH:MM."
 msgstr "Cada intervalo precisa de um início antes do fim, no formato HH:MM."
 
-#: staffing/views_availability.py:333
+#: staffing/views_availability.py:334
 #, python-format
 msgid ""
 "A range can run past midnight only until %(time)s. Check the start and the "
@@ -1067,11 +1067,11 @@ msgstr ""
 "Um intervalo só pode passar da meia-noite até as %(time)s. Confira o início "
 "e o fim."
 
-#: staffing/views_availability.py:373
+#: staffing/views_availability.py:374
 msgid "Saved."
 msgstr "Salvo."
 
-#: staffing/views_availability.py:377
+#: staffing/views_availability.py:378
 #, python-format
 msgid ""
 "You have a duty outside your free time: %(duties)s. The organizers will see "
@@ -1084,7 +1084,7 @@ msgstr ""
 msgid "Your wishes are saved."
 msgstr "Suas preferências foram salvas."
 
-#: talks/admin.py:38 templates/talks/talk_detail.html:191
+#: talks/admin.py:38 templates/talks/talk_detail.html:203
 msgid "Rating comments"
 msgstr "Comentários das avaliações"
 
@@ -1122,7 +1122,7 @@ msgstr "Link do vídeo"
 
 #: talks/admin.py:202 talks/admin.py:209
 #: templates/talks/partials/upcoming_talks.html:102
-#: templates/talks/talk_detail.html:167 templates/talks/talk_detail.html:249
+#: templates/talks/talk_detail.html:179 templates/talks/talk_detail.html:261
 #: templates/talks/talk_list.html:252
 msgid "Transcription"
 msgstr "Transcrição"
@@ -1152,55 +1152,55 @@ msgstr "Agendamento"
 msgid "Settings"
 msgstr "Configurações"
 
-#: talks/admin.py:490
+#: talks/admin.py:493
 msgid "Avg Rating"
 msgstr "Avaliação média"
 
-#: talks/admin.py:498
+#: talks/admin.py:501
 msgid "# Ratings"
 msgstr "Nº de avaliações"
 
-#: talks/admin.py:503
+#: talks/admin.py:506
 msgid "# Saves"
 msgstr "Nº de salvamentos"
 
-#: talks/admin.py:508 talks/models.py:102 templates/talks/talk_detail.html:72
+#: talks/admin.py:511 talks/models.py:102 templates/talks/talk_detail.html:72
 msgid "Room"
 msgstr "Sala"
 
-#: talks/admin.py:513
+#: talks/admin.py:516
 msgid "Image Preview"
 msgstr "Pré-visualização da imagem"
 
-#: talks/admin.py:520 talks/admin.py:526
+#: talks/admin.py:523 talks/admin.py:529
 #, python-brace-format
 msgid "Preview of {}"
 msgstr "Pré-visualização de {}"
 
-#: talks/admin.py:530 talks/views.py:356
+#: talks/admin.py:533 talks/views.py:357
 msgid "Upcoming"
 msgstr "Em breve"
 
-#: talks/admin.py:535
+#: talks/admin.py:538
 msgid "Has Video"
 msgstr "Tem vídeo"
 
-#: talks/admin.py:545
+#: talks/admin.py:548
 msgid "Active Streaming"
 msgstr "Transmissão ativa"
 
-#: talks/admin.py:549
+#: talks/admin.py:552
 msgid "No room or time scheduled"
 msgstr "Sem sala ou horário agendado"
 
-#: talks/admin.py:554
+#: talks/admin.py:557
 #, python-brace-format
 msgid ""
 "Streaming from {} to {} - <a href=\"{}\" target=\"_blank\">Video Link</a>"
 msgstr ""
 "Transmissão das {} às {} - <a href=\"{}\" target=\"_blank\">Link do vídeo</a>"
 
-#: talks/admin.py:560
+#: talks/admin.py:563
 msgid "No active streaming found for this time slot"
 msgstr "Nenhuma transmissão ativa encontrada para este horário"
 
@@ -1919,15 +1919,15 @@ msgstr "Entrar"
 msgid "No ratings yet"
 msgstr "Ainda não há avaliações"
 
-#: talks/validators.py:33
+#: talks/validators.py:34 talks/validators.py:47
 msgid "Invalid URL format"
 msgstr "Formato de URL inválido"
 
-#: talks/validators.py:39
+#: talks/validators.py:40
 msgid "URL must include a domain"
 msgstr "A URL deve incluir um domínio"
 
-#: talks/validators.py:52
+#: talks/validators.py:54
 #, python-format
 msgid ""
 "URL must be from a valid video provider. Allowed providers: %(providers)s"
@@ -1935,11 +1935,11 @@ msgstr ""
 "A URL deve ser de um provedor de vídeo válido. Provedores permitidos: "
 "%(providers)s"
 
-#: talks/views.py:355
+#: talks/views.py:356
 msgid "Happening Now"
 msgstr "Acontecendo agora"
 
-#: talks/views.py:357
+#: talks/views.py:358
 msgid "Completed"
 msgstr "Concluída"
 
@@ -1987,7 +1987,7 @@ msgstr "Apenas quem tem ingresso pode votar em perguntas deste evento."
 msgid "Your question has been deleted."
 msgstr "Sua pergunta foi excluída."
 
-#: talks/views_qa.py:739
+#: talks/views_qa.py:742
 msgid ""
 "Your question was updated. It needs another look from a moderator before it "
 "reappears, and its votes were reset."
@@ -1995,7 +1995,7 @@ msgstr ""
 "Sua pergunta foi atualizada. Ela precisa de outra revisão de um moderador "
 "antes de reaparecer, e seus votos foram zerados."
 
-#: talks/views_qa.py:748
+#: talks/views_qa.py:751
 msgid ""
 "Your question was updated and is waiting for a moderator to approve it "
 "again. Its votes were reset."
@@ -2003,19 +2003,19 @@ msgstr ""
 "Sua pergunta foi atualizada e aguarda a aprovação de um moderador novamente. "
 "Seus votos foram zerados."
 
-#: talks/views_qa.py:756
+#: talks/views_qa.py:759
 msgid "Your question was updated and all previous votes were cleared."
 msgstr "Sua pergunta foi atualizada e todos os votos anteriores foram zerados."
 
-#: talks/views_qa.py:829
+#: talks/views_qa.py:832
 msgid "Question has been rejected."
 msgstr "A pergunta foi rejeitada."
 
-#: talks/views_qa.py:841
+#: talks/views_qa.py:844
 msgid "Question has been marked as answered."
 msgstr "A pergunta foi marcada como respondida."
 
-#: talks/views_qa.py:853
+#: talks/views_qa.py:856
 msgid "Question has been approved."
 msgstr "A pergunta foi aprovada."
 
@@ -2085,7 +2085,7 @@ msgstr ""
 "Ela pode ter sido movida ou excluída, ou talvez haja um erro de digitação na "
 "URL."
 
-#: templates/404.html:27 templates/500.html:28
+#: templates/404.html:27 templates/500.html:44
 msgid "Return to Homepage"
 msgstr "Voltar para a página inicial"
 
@@ -2097,7 +2097,7 @@ msgstr "Voltar"
 msgid "You might be looking for:"
 msgstr "Talvez você esteja procurando por:"
 
-#: templates/404.html:36 templates/500.html:37
+#: templates/404.html:36 templates/500.html:53
 msgid "List of Talks"
 msgstr "Lista de palestras"
 
@@ -2109,64 +2109,53 @@ msgstr "Sair"
 msgid "Login"
 msgstr "Entrar"
 
-#: templates/404.html:44 templates/500.html:40
+#: templates/404.html:44
 msgid "Event Schedule"
 msgstr "Programação do evento"
 
-#: templates/404.html:46 templates/500.html:39
+#: templates/404.html:46
 msgid "Venue Information"
 msgstr "Informações do local"
 
-#: templates/404.html:47 templates/500.html:38
+#: templates/404.html:47
 msgid "Main Website"
 msgstr "Site principal"
 
-#: templates/404.html:48 templates/500.html:41 templates/base.html:216
+#: templates/404.html:48 templates/base.html:216
 msgid "Imprint"
 msgstr "Aviso legal"
 
-#: templates/404.html:49 templates/500.html:42 templates/base.html:221
-#: templates/home.html:125
+#: templates/404.html:49 templates/base.html:221 templates/home.html:125
 msgid "Code of Conduct"
 msgstr "Código de conduta"
 
-#: templates/404.html:50 templates/500.html:43 templates/base.html:226
+#: templates/404.html:50 templates/base.html:226
 msgid "Privacy Policy"
 msgstr "Política de privacidade"
 
-#: templates/500.html:4
-#, python-format
-msgid "Server Error - %(title)s"
-msgstr "Erro do servidor - %(title)s"
-
-#: templates/500.html:7
-#, python-format
-msgid "Server error - %(description)s"
-msgstr "Erro do servidor - %(description)s"
-
-#: templates/500.html:21
+#: templates/500.html:20 templates/500.html:35
 msgid "Server Error"
 msgstr "Erro do servidor"
 
-#: templates/500.html:23
+#: templates/500.html:37
 msgid "Oops! Something went wrong on our end."
 msgstr "Ops! Algo deu errado do nosso lado."
 
-#: templates/500.html:24
+#: templates/500.html:39
 msgid "Our team has been notified of this issue and we're working to fix it."
 msgstr ""
 "Nossa equipe foi notificada sobre o problema e estamos trabalhando para "
 "corrigi-lo."
 
-#: templates/500.html:25
+#: templates/500.html:41
 msgid "Please try again later or navigate to a different page."
 msgstr "Tente novamente mais tarde ou navegue para outra página."
 
-#: templates/500.html:31
+#: templates/500.html:47
 msgid "Try Again"
 msgstr "Tentar novamente"
 
-#: templates/500.html:34
+#: templates/500.html:50
 msgid "You can still visit:"
 msgstr "Você ainda pode visitar:"
 
@@ -3785,52 +3774,55 @@ msgstr ""
 "Esta é uma transmissão ao vivo. Volte no player até %(position)s para ver o "
 "início da palestra."
 
-#: templates/talks/talk_detail.html:137
+#: templates/talks/talk_detail.html:143
 #, python-format
 msgid ""
-"This is a live stream. Please skip manually to\n"
-"                  %(start_time)s to see the start of the talk."
-msgstr ""
-"Esta é uma transmissão ao vivo. Avance manualmente até\n"
-"                  %(start_time)s para ver o início da palestra."
+"This is a live stream. Please skip manually to %(start_time)s to see the "
+"start of the talk."
+msgstr "Esta é uma transmissão ao vivo. Avance manualmente até %(start_time)s para ver o início da palestra."
 
-#: templates/talks/talk_detail.html:155
+#: templates/talks/talk_detail.html:147
+#, python-format
+msgid "Please skip manually to %(start_time)s to see the start of the talk."
+msgstr "Avance manualmente até %(start_time)s para ver o início da palestra."
+
+#: templates/talks/talk_detail.html:167
 msgid "A recording of this talk is available to ticket holders."
 msgstr "Uma gravação desta palestra está disponível para quem tem ingresso."
 
-#: templates/talks/talk_detail.html:158
+#: templates/talks/talk_detail.html:170
 msgid "Sign in to watch"
 msgstr "Entre para assistir"
 
-#: templates/talks/talk_detail.html:170
+#: templates/talks/talk_detail.html:182
 #, python-format
 msgid "Transcription for %(title)s"
 msgstr "Transcrição de %(title)s"
 
-#: templates/talks/talk_detail.html:186
+#: templates/talks/talk_detail.html:198
 msgid "Attendee rating comments (visible to superusers only)"
 msgstr ""
 "Comentários de avaliação dos participantes (visíveis apenas para "
 "superusuários)"
 
-#: templates/talks/talk_detail.html:192
+#: templates/talks/talk_detail.html:204
 msgid "superusers only"
 msgstr "apenas superusuários"
 
-#: templates/talks/talk_detail.html:201
+#: templates/talks/talk_detail.html:213
 #, python-format
 msgid "%(score)s/5"
 msgstr "%(score)s/5"
 
-#: templates/talks/talk_detail.html:224
+#: templates/talks/talk_detail.html:236
 msgid "View on Pretalx"
 msgstr "Ver no Pretalx"
 
-#: templates/talks/talk_detail.html:233
+#: templates/talks/talk_detail.html:245
 msgid "Questions & Answers"
 msgstr "Perguntas e Respostas"
 
-#: templates/talks/talk_detail.html:239
+#: templates/talks/talk_detail.html:251
 msgid "Sign in for Q&A"
 msgstr "Entrar para perguntas e respostas"
 
@@ -4423,6 +4415,14 @@ msgstr "Seu endereço de e-mail foi verificado com sucesso."
 #, python-format
 msgid "%sEmail Verification Code"
 msgstr "%sCódigo de verificação de e-mail"
+
+#, python-format
+#~ msgid "Server Error - %(title)s"
+#~ msgstr "Erro do servidor - %(title)s"
+
+#, python-format
+#~ msgid "Server error - %(description)s"
+#~ msgstr "Erro do servidor - %(description)s"
 
 #~ msgid "A staff user can only chair sessions of the events selected here."
 #~ msgstr ""

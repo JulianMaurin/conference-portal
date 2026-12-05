@@ -171,6 +171,34 @@ class TestTalkDetailView:
         assert f'data-offset="{talk.get_video_start_time()}"' in hint
         assert "__POS__" in hint
 
+    def test_recording_fallback_hint_does_not_say_live(
+        self,
+        client: Client,
+        user: CustomUser,
+        event: Event,
+    ) -> None:
+        """
+        The hint shown when a Vimeo recording refuses the jump must not call it a live stream.
+
+        It is the same element the live case uses, and it used to carry the live wording only.
+        """
+        talk = baker.make(
+            Talk,
+            event=event,
+            video_link="https://vimeo.com/123456789",
+            video_start_time=90,
+            start_time=timezone.now() - timedelta(hours=2),
+            duration=timedelta(minutes=30),
+            room=None,
+        )
+        client.force_login(user)
+
+        content = client.get(reverse("talk_detail", args=[talk.pk])).content.decode()
+
+        hint = content[content.index('id="jump-to-time-hint"') :].split("</div>", 1)[0]
+        assert "Please skip manually to 1:30" in hint
+        assert "live stream" not in hint.split(">", 1)[1]
+
     @override_settings(SHOW_UPCOMING_TALKS_LINKS=True)
     def test_youtube_player_script_included_for_youtube_talk(
         self,
