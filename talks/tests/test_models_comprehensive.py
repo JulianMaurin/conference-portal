@@ -3,6 +3,7 @@
 # ruff: noqa: PLR2004
 
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -20,6 +21,10 @@ from talks.models import (
     Talk,
     _talk_image_upload_path,
 )
+
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 YOUTUBE_ID = "Z7Xlj2eG8sc"
@@ -607,19 +612,38 @@ class TestTalkComprehensive:
         talk = baker.make(Talk, external_image_url="https://example.com/img.jpg")
         assert talk.get_image_url() == "https://example.com/img.jpg"
 
-    @override_settings(MEDIA_URL="/media/")
-    def test_get_image_url_default(self) -> None:
-        """Fall back to the branded default image when no image source exists."""
-        event = Event.objects.create(
-            name="Test",
-            slug="test-default",
-            year=2025,
-            is_active=True,
-        )
-        talk = baker.make(Talk, image="", external_image_url="", event=event)
-        result = talk.get_image_url()
-        assert "default.jpg" in result
-        assert "test" in result
+    def test_get_image_url_default(self, tmp_path: Path) -> None:
+        """Fall back to the event default image only when that file exists in storage."""
+        with override_settings(MEDIA_ROOT=tmp_path, MEDIA_URL="/media/"):
+            event = Event.objects.create(
+                name="Test",
+                slug="test-default",
+                year=2025,
+                is_active=True,
+            )
+            talk = baker.make(Talk, image="", external_image_url="", event=event)
+            assert talk.get_image_url() == ""
+
+            default_file = tmp_path / "talk_images" / "test-default" / "default.jpg"
+            default_file.parent.mkdir(parents=True)
+            default_file.write_bytes(b"img")
+            result = talk.get_image_url()
+            assert result == "/media/talk_images/test-default/default.jpg"
+
+    def test_get_image_url_root_default_fallback(self, tmp_path: Path) -> None:
+        """Fall back to root talk_images/default.jpg when an event-specific default is absent."""
+        with override_settings(MEDIA_ROOT=tmp_path, MEDIA_URL="/media/"):
+            event = Event.objects.create(
+                name="Test",
+                slug="no-event-default",
+                year=2025,
+                is_active=True,
+            )
+            root_default = tmp_path / "talk_images" / "default.jpg"
+            root_default.parent.mkdir(parents=True)
+            root_default.write_bytes(b"img")
+            talk = baker.make(Talk, image="", external_image_url="", event=event)
+            assert talk.get_image_url() == "/media/talk_images/default.jpg"
 
     # --- get_slido_link ---
     def test_get_slido_link_own(self) -> None:

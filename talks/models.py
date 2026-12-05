@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.storage import default_storage
 from django.db import models
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import Upper
@@ -1200,19 +1201,24 @@ class Talk(models.Model):
 
     def get_image_url(self) -> str:
         """
-        Return the image URL.
+        Return the image URL, or an empty string when no image is available.
 
-        Prefer the image field over the external image URL. Use a default placeholder image if
-        neither is set.
+        Prefer the uploaded image over the external image URL, then fall back to the event's
+        ``default.jpg`` (or the root ``talk_images/default.jpg``) only if that file exists in
+        default storage.
         """
         if self.image:
             return self.image.url
         if self.external_image_url:
             return self.external_image_url
-        subdir = self.event.slug if self.event else ""
-        if subdir:
-            return f"{settings.MEDIA_URL.rstrip('/')}/talk_images/{subdir}/default.jpg"
-        return f"{settings.MEDIA_URL.rstrip('/')}/talk_images/default.jpg"
+        candidates: list[str] = []
+        if self.event:
+            candidates.append(f"talk_images/{self.event.slug}/default.jpg")
+        candidates.append("talk_images/default.jpg")
+        for rel_path in candidates:
+            if default_storage.exists(rel_path):
+                return default_storage.url(rel_path)
+        return ""
 
     def get_slido_link(self) -> str:
         """
