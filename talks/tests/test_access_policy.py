@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
@@ -42,6 +43,7 @@ CLOSED_ENDPOINTS = [
     ("talk_rating_stats", "talk", "get"),
     ("toggle_save_talk", "talk", "post"),
     ("merge_saved_talks", "none", "post"),
+    ("saved_talks_ical", "none", "get"),
     ("chair_grid", "none", "get"),
 ]
 
@@ -53,6 +55,7 @@ OPEN_ENDPOINTS = [
     ("upcoming_talks", "none"),
     ("dashboard_stats", "none"),
     ("talk_detail", "pk"),
+    ("talk_ical", "pk"),
     # Answers with a redirect to the talk rather than a body, so the assertion below checks
     # where it sends the visitor rather than the status alone.
     ("talk_redirect", "talk"),
@@ -67,7 +70,7 @@ def public_talk() -> Talk:
         slug="public-event",
         visibility=Event.Visibility.PUBLIC,
     )
-    return baker.make(Talk, event=event, title="A public talk")
+    return baker.make(Talk, event=event, title="A public talk", start_time=timezone.now())
 
 
 @pytest.mark.django_db

@@ -25,7 +25,14 @@ if TYPE_CHECKING:
     from django.test import Client
 
 
-URL_NAMES = sorted(pattern.name for pattern in staffing_urls.urlpatterns if pattern.name)
+# Token-authenticated URLs that calendar clients poll without a session cookie.
+TOKEN_AUTH_URLS = frozenset({"staffing_calendar_feed"})
+
+URL_NAMES = sorted(
+    pattern.name
+    for pattern in staffing_urls.urlpatterns
+    if pattern.name and pattern.name not in TOKEN_AUTH_URLS
+)
 
 
 def _kwargs_for(url_name: str, talk: Talk) -> dict[str, int | str]:
@@ -73,6 +80,13 @@ def test_staffing_url_is_closed_to_anonymous(client: Client, url_name: str, meth
 
     assert response.status_code == HTTPStatus.FOUND, f"{url_name} did not redirect"
     assert "/accounts/login/" in response.headers.get("Location", "")
+
+
+@pytest.mark.django_db
+def test_calendar_feed_rejects_unsigned_token(client: Client) -> None:
+    """The token-authenticated calendar feed answers 404 to an invalid token."""
+    url = reverse("staffing_calendar_feed", kwargs={"signed_token": "forged-token"})
+    assert client.get(url).status_code == HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.django_db

@@ -470,6 +470,13 @@
               </a>
             {% endif %}
           {% endif %}
+          {% if talk.is_scheduled %}
+            <a href="{% url 'talk_ical' talk.pk %}"
+               class="btn-secondary inline-flex items-center justify-center gap-2 min-h-12 px-4 rounded-lg">
+              {% svg 'calendar' "h-4 w-4" %}
+              {% trans "Add to Calendar (.ics)" %}
+            </a>
+          {% endif %}
           {% if talk.get_transcription_url %}
             <a href="{{ talk.get_transcription_url }}"
                target="_blank"

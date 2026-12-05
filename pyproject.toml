@@ -42,6 +42,7 @@ dependencies = [
     "django>=6.1.4",
     "emoji>=2.16.0",
     "httpx2>=2.18.0",
+    "icalendar>=7.3.2",
     "markdown>=3.11.4",
     "nh3>=0.3.8",
     "openpyxl>=3.1.5",

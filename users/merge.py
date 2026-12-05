@@ -77,6 +77,9 @@ HANDLED_ELSEWHERE: frozenset[tuple[str, str]] = frozenset(
         ("account.EmailAddress", "user"),
         (_USER_MODEL_LABEL, "groups"),
         (_USER_MODEL_LABEL, "user_permissions"),
+        # Private calendar-feed credential bound to the orphan's URL: let it cascade away with the
+        # orphan so its old link stops working on merge and the kept account keeps its own token.
+        ("staffing.VolunteerCalendarToken", "user"),
     },
 )
 

@@ -1,4 +1,5 @@
 Akismet
+CREAT
 Callsite
 Certbot
 Cleese
@@ -25,6 +26,7 @@ PYTHONDONTWRITEBYTECODE
 PYTHONUNBUFFERED
 Qube
 RAQM
+RDWR
 Rakefile
 Reswap
 Retarget
@@ -60,7 +62,10 @@ bothify
 bradlc
 browsable
 buildx
+calname
+calscale
 caplog
+capsys
 cffi
 chainguard
 charliermarsh
@@ -90,6 +95,9 @@ djlint
 docformatter
 docstrings
 dropdb
+dtend
+dtstamp
+dtstart
 dumpall
 dumpdata
 elif
@@ -111,11 +119,13 @@ extrahead
 fbsd
 fieldset
 fillvalue
+filterwarnings
 fontawesome
 forloop
 formaction
 formmethod
 frontmatter
+fstat
 fullchain
 fullscreen
 gaweng
@@ -124,6 +134,7 @@ getbbox
 getbuffer
 getcolors
 getdata
+geteuid
 getpixel
 ggpht
 ghaction
@@ -141,6 +152,8 @@ htmx
 httpx
 httpx2
 hxxp
+ical
+icalendar
 icontains
 idempotently
 inkscape
@@ -219,6 +232,9 @@ pipefail
 prek
 pretalx
 privkey
+prodid
+proxieddb
+psql
 psutil
 psycopg
 putalpha
@@ -276,6 +292,7 @@ sqlite
 staffable
 staffrole
 staticfiles
+strerror
 stringformat
 striptags
 structlog
@@ -314,7 +331,9 @@ urllib
 urlopen
 usefixtures
 userinfo
+uvicorn
 venv
+vevent
 viewports
 vimeocdn
 virtualenv
@@ -331,13 +350,3 @@ zizmorcore
 zoneinfo
 zuban
 zubanls
-psql
-filterwarnings
-proxieddb
-capsys
-geteuid
-strerror
-fstat
-CREAT
-RDWR
-uvicorn

@@ -135,6 +135,11 @@
             {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
             <span>{% trans "Saved only" %}</span>
           </label>
+          <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
+             class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
+            {% svg 'calendar' "h-4 w-4" %}
+            {% trans "Export saved (.ics)" %}
+          </a>
         {% endif %}
         {% comment %}
             A link, not an HTMX button: a full reload is the only way to be sure every control

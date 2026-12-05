@@ -5,9 +5,10 @@ URL configuration for the staffing app.
 that the visitor is a volunteer, per event, so this file is not the only thing holding them shut.
 """
 
+from django.contrib.auth.decorators import login_not_required
 from django.urls import path, register_converter
 
-from . import views, views_allocation, views_availability
+from . import views, views_allocation, views_availability, views_ical
 
 
 class DutyKindConverter:
@@ -91,4 +92,13 @@ urlpatterns = [
         views_allocation.discard_run_view,
         name="staffing_allocation_discard",
     ),
+    # Calendar feed: calendar clients poll without session cookies, so the feed URL uses a
+    # revocable signed token while rotation and revocation stay behind login.
+    path(
+        "calendar/<str:signed_token>.ics",
+        login_not_required(views_ical.calendar_feed_view),
+        name="staffing_calendar_feed",
+    ),
+    path("calendar/rotate/", views_ical.calendar_rotate_view, name="staffing_calendar_rotate"),
+    path("calendar/revoke/", views_ical.calendar_revoke_view, name="staffing_calendar_revoke"),
 ]

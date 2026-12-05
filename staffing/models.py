@@ -7,6 +7,7 @@ place that is not a talk room, such as the reception. Talks and shifts together 
 the event. One ``Assignment`` row fills one slot of one role in one duty with one person.
 """
 
+import secrets
 from typing import TYPE_CHECKING, ClassVar
 
 from django.conf import settings
@@ -918,3 +919,43 @@ class AllocationRun(models.Model):
     def __str__(self) -> str:
         """Return the event, the time and the status of the run."""
         return f"{self.event} {self.created_at:%Y-%m-%d %H:%M} ({self.status})"
+
+
+def _new_calendar_token() -> str:
+    """Return a 256-bit URL-safe random token for a volunteer's iCalendar feed."""
+    return secrets.token_urlsafe(32)
+
+
+class VolunteerCalendarToken(models.Model):
+    """
+    Revocable per-volunteer token backing the signed iCalendar duty feed URL.
+
+    Calendar clients fetch subscribed ``.ics`` feeds without session cookies, so the feed URL
+    carries a signed payload containing ``user_id`` and this token. Rotating or deleting this row
+    invalidates every previously issued URL immediately.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staffing_calendar_token",
+    )
+    token = models.CharField(max_length=64, unique=True, default=_new_calendar_token)
+    created_at = models.DateTimeField(auto_now_add=True)
+    rotated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Metadata for VolunteerCalendarToken."""
+
+        verbose_name = _("Volunteer calendar token")
+        verbose_name_plural = _("Volunteer calendar tokens")
+
+    def __str__(self) -> str:
+        """Return the owning volunteer."""
+        return f"Calendar token for {self.user}"
+
+    def rotate(self) -> str:
+        """Replace the token in place, revoking any previously signed feed URL."""
+        self.token = _new_calendar_token()
+        self.save(update_fields=["token", "rotated_at"])
+        return self.token
