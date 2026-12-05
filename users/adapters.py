@@ -4,6 +4,7 @@ Custom account adapter for django-allauth (e-mail validation).
 The Discord social-login adapter lives in ``users.adapters_social``.
 """
 
+from dataclasses import replace
 from http import HTTPStatus
 from json.decoder import JSONDecodeError
 from typing import TYPE_CHECKING, Any, cast, override
@@ -24,6 +25,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 from events.models import Event
 from users.models import EventAccessGrant, grant_event_access
+from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
 from utils.email_utils import hash_email
 
 
@@ -149,10 +151,21 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     """
 
     _selected_event: Event | None = None
+    # What the last successful validation API call said about the ticket; empty before one.
+    _ticket: TicketDetails = TicketDetails()
 
     def set_selected_event(self, event: Event | None) -> None:
         """Store the event selected on the login page for use in authorization checks."""
         self._selected_event = event
+
+    def apply_ticket_details(self, user: CustomUser, event: Event | None) -> None:
+        """
+        Copy what the validated ticket says onto *user*: name, ticket id, and staff rights.
+
+        The login view calls this for a brand-new user once it has access to *event*; for an
+        existing one, ``_authorize_by_ticket`` does it right after linking them to the event.
+        """
+        self._ticket.apply(user, event)
 
     def is_email_authorized(self, email: str) -> bool:
         """
@@ -252,6 +265,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 email=email_hash,
                 event_slug=event.slug,
             )
+        # After the link above, because staff rights for an event need access to it.
+        if user:
+            self.apply_ticket_details(user, event)
 
         return True
 
@@ -328,8 +344,8 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         event: Event | None,
     ) -> bool:
         """Validate email using the event's validation API URL (or the global fallback)."""
-        api_url = ""
-        if event and event.validation_api_url:
+        own_api = bool(event and event.validation_api_url)
+        if event and own_api:
             api_url = event.validation_api_url
         else:
             api_url = getattr(settings, "EMAIL_VALIDATION_API_URL_FALLBACK", "")
@@ -344,6 +360,12 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         data = self._safe_call_validation_api(email, api_url, email_hash, "validating email")
         is_valid = bool(data and data.get("valid", False))
         if is_valid:
+            details = TicketDetails.from_validation(data)
+            # The fallback API answers for every event without an API of its own, so its organizer
+            # and volunteer flags say nothing about the event picked here. Trusting them made a
+            # volunteer of one conference staff of every such event. Staff rights stay per event:
+            # granted by that event's own API, or by an administrator.
+            self._ticket = details if own_api else replace(details, moderates=False)
             logger.info("Successfully validated email", email=email_hash)
         else:
             logger.warning("Email validation failed", email=email_hash)
@@ -374,7 +396,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
 
         response = httpx2.post(
             api_url,
-            json={"email": email},
+            json={"email": email, "include": VALIDATION_API_INCLUDE},
             headers=headers,
             timeout=getattr(settings, "EMAIL_VALIDATION_API_TIMEOUT", 5),
         )

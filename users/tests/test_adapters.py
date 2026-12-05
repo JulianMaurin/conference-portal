@@ -12,6 +12,7 @@ from django.test.utils import CaptureQueriesContext
 from events.models import Event
 from users.adapters import AccountAdapter
 from users.models import CustomUser
+from users.ticket_details import VALIDATION_API_INCLUDE
 
 
 if TYPE_CHECKING:
@@ -135,7 +136,10 @@ def test_api_authorization_success(
     # Check request was properly formed
     assert httpx2_mock.calls.call_count == 1
     request = httpx2_mock.calls[0].request
-    assert json.loads(request.content) == {"email": "user@example.com"}
+    assert json.loads(request.content) == {
+        "email": "user@example.com",
+        "include": VALIDATION_API_INCLUDE,
+    }
 
 
 @pytest.mark.django_db
@@ -155,7 +159,10 @@ def test_api_authorization_failure(
     # Check request was properly formed
     assert httpx2_mock.calls.call_count == 1
     request = httpx2_mock.calls[0].request
-    assert json.loads(request.content) == {"email": "user@example.com"}
+    assert json.loads(request.content) == {
+        "email": "user@example.com",
+        "include": VALIDATION_API_INCLUDE,
+    }
 
 
 @pytest.mark.django_db
@@ -183,7 +190,7 @@ def test_api_authorization_validation_error(
     # Verify the request was made
     assert httpx2_mock.calls.call_count == 1
     request = httpx2_mock.calls[0].request
-    assert json.loads(request.content) == {"email": test_email}
+    assert json.loads(request.content) == {"email": test_email, "include": VALIDATION_API_INCLUDE}
 
 
 @pytest.mark.django_db

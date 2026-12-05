@@ -67,7 +67,13 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
 
         return event
 
-    def _create_new_user(self, email: str, event: Event | None, email_hash: str) -> HttpResponse:
+    def _create_new_user(
+        self,
+        email: str,
+        event: Event | None,
+        email_hash: str,
+        adapter: AccountAdapter,
+    ) -> HttpResponse:
         """Create a new user, link to event, and initiate login-code flow."""
         UserModel = get_user_model()  # noqa: N806  # NOSONAR(S117)
         logger.info("Creating new user account", email=email_hash)
@@ -77,6 +83,9 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
             # the event's visibility, so ``access_source_for`` reads it back rather than
             # threading the decision through the form.
             grant_event_access(user, event, access_source_for(event))
+        # After the link above: staff rights for an event need access to it. Also seeds the
+        # display name from the ticket, so the new account is not shown by masked email.
+        adapter.apply_ticket_details(user, event)
         logger.info("Successfully created user account", email=email_hash)
         flows.login_by_code.LoginCodeVerificationProcess.initiate(
             request=self.request,
@@ -113,7 +122,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         UserModel = get_user_model()  # noqa: N806  # NOSONAR(S117)
         if not UserModel.objects.filter(email=email).exists():
             try:
-                return self._create_new_user(email, event, email_hash)
+                return self._create_new_user(email, event, email_hash, adapter)
             except (IntegrityError, ValidationError) as exc:
                 logger.warning("Failed to create user", email=email_hash, error=str(exc))
                 form.add_error(

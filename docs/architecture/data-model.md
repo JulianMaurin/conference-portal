@@ -419,7 +419,8 @@ the user may see.
 ### Ticket
 
 Links a user to an event by a unique ticket id, recording proof that the user holds a ticket for
-that event.
+that event. The login flow creates it from the ticket id that the validation API returns (see
+[Ticket details from the validation API](../getting-started/authentication.md#ticket-details-from-the-validation-api)).
 
 Key fields: `user` (`on_delete=CASCADE`), `event` (`on_delete=CASCADE`), `ticket_id`, `created_at`.
 The `unique_ticket_per_event` constraint keeps each ticket id unique within an event.

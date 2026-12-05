@@ -75,6 +75,32 @@ denied.
     chosen event is stored on the adapter and in the session, and it determines which validation API is
     called and which event a new user is linked to.
 
+### Ticket details from the validation API
+
+With each request, the app sends `"include": ["name", "ticket_id", "is_organizer", "is_volunteer"]`.
+The validation API then returns these details next to `valid`. When a ticket validates, the app
+copies them onto the account:
+
+- The name fills a blank `display_name`. A display name that the user chose on the profile page is
+    never overwritten. The app ignores a name that is longer than 100 characters or that fails the
+    display name checks.
+- The ticket id becomes a `Ticket` record for the selected event. If the ticket id is already
+    recorded for another user, the app logs a warning and leaves the record alone. An administrator
+    then decides which account keeps it.
+- If `is_organizer` or `is_volunteer` is `true`, the app adds the event to the user's
+    `staff_events`. The user then moderates the Q&A of that event and can chair its sessions. The
+    app trusts these flags only from the event's own `validation_api_url`. An answer from
+    `EMAIL_VALIDATION_API_URL_FALLBACK` covers every event without an API of its own, so its flags
+    are ignored. For those events, an administrator adds the event to `staff_events`.
+
+The app never removes these details. A later answer without a flag does not remove `staff_events`,
+because administrators also set that field by hand.
+
+The app reads the details only when it calls the validation API. It calls the API when a user logs
+in to an event for the first time, not when the user is already linked to that event. A public event
+does not call the API, so it gives no details. An older validation API ignores `include` and answers
+with `valid` alone, and then the app copies nothing.
+
 ### Code lifetime and rate limits
 
 | Behaviour          | Setting / value                                        |
@@ -192,6 +218,9 @@ Each user has an optional `display_name` shown publicly when asking questions. I
 to require at least two visible characters, reject invisible Unicode (zero-width spaces and
 similar), and require at least one letter or digit. When the display name is blank, the app falls
 back to the full name, then to a masked email, then to "Anonymous".
+
+The display name can also come from the ticket, as described in
+[Ticket details from the validation API](#ticket-details-from-the-validation-api).
 
 ### Email privacy in logs
 

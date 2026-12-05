@@ -150,6 +150,9 @@ class CustomUserManager(BaseUserManager["CustomUser"]):
             raise ValidationError(msg) from exc
 
 
+MAX_DISPLAY_NAME_LENGTH = 100
+
+
 class CustomUser(AbstractUser):
     """Custom user model using email-based authentication instead of username."""
 
@@ -162,7 +165,7 @@ class CustomUser(AbstractUser):
         },
     )
     display_name = models.CharField(
-        max_length=100,
+        max_length=MAX_DISPLAY_NAME_LENGTH,
         blank=True,
         validators=[validate_display_name],
         help_text=_(
