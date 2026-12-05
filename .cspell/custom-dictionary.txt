@@ -330,3 +330,4 @@ zuban
 zubanls
 psql
 filterwarnings
+proxieddb

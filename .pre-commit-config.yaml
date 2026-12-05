@@ -1,3 +1,9 @@
+# Files that `bd` (Beads) generates and owns. bd stores a hash of what it wrote and calls the file
+# stale once anything else changes it, then rewrites it on the next `bd setup`, so a hook that
+# reformats them would fight bd forever. The bd block inside AGENTS.md is handled at its mdformat
+# hook below.
+exclude: ^(\.beads/|\.agents/skills/beads/|\.cursor/rules/beads\.mdc$)
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -48,7 +54,8 @@ repos:
     rev: 1.0.0
     hooks:
       - id: mdformat
-        exclude: ^docs/ # docs/ uses the mkdocs flavor below
+        # docs/ uses the mkdocs flavor below. AGENTS.md carries bd-managed blocks (see the top).
+        exclude: ^(docs/|AGENTS\.md$)
         additional_dependencies:
           - mdformat-gfm # GitHub Flavored Markdown support
           - mdformat-frontmatter # Don't mess with YAML front matter blocks
