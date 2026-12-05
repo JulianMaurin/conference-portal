@@ -3,6 +3,12 @@ services:
     image: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     container_name: ${CONTAINER_PREFIX}-postgres
     restart: unless-stopped
+    # Twice the default CPU weight (1024). A weight only counts while the CPU is contended, so this
+    # caps nothing on a quiet host. Under load, PostgreSQL gets two shares for each one of the web
+    # container, so a staffing solver run (CP-SAT, 8 threads, up to ~3 minutes) cannot starve the
+    # database. No hard CPU or memory limit: those depend on the host's size, and a wrong memory
+    # limit would get the container killed instead.
+    cpu_shares: 2048
     volumes:
       - pgdata:/var/lib/postgresql
     environment:
