@@ -10,6 +10,7 @@ from utils.url import (
     add_query_param,
     embeddable_video_url,
     vimeo_embed_url,
+    vimeo_event_embed_url,
     youtube_embed_url,
     youtube_video_id,
 )
@@ -231,3 +232,34 @@ class TestEmbeddableVideoUrl:
     def test_dispatches_by_provider(self, url: str, expected: str) -> None:
         """Convert YouTube and Vimeo watch URLs, pass everything else through."""
         assert embeddable_video_url(url) == expected
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "https://vimeo.com/event/6371786/54ef4aee8c",
+            "https://vimeo.com/event/6371786/embed/54ef4aee8c",
+        ),
+        ("https://vimeo.com/event/6371786", "https://vimeo.com/event/6371786/embed"),
+        ("https://www.vimeo.com/event/6371786", "https://vimeo.com/event/6371786/embed"),
+        # Already embeddable: left as it is.
+        (
+            "https://vimeo.com/event/6371786/embed/54ef4aee8c",
+            "https://vimeo.com/event/6371786/embed/54ef4aee8c",
+        ),
+        ("https://vimeo.com/event/6371786/embed", "https://vimeo.com/event/6371786/embed"),
+        # Not an event ID: left alone rather than rewritten into a link to nothing.
+        ("https://vimeo.com/event/latest", "https://vimeo.com/event/latest"),
+        # A "hash" that decodes to a path step or a fragment: left alone rather than spliced in.
+        (
+            "https://vimeo.com/event/6371786/..%2F..%2F1",
+            "https://vimeo.com/event/6371786/..%2F..%2F1",
+        ),
+        ("https://vimeo.com/event/6371786/ab%23cd", "https://vimeo.com/event/6371786/ab%23cd"),
+    ],
+)
+def test_vimeo_event_page_becomes_its_embed(url: str, expected: str) -> None:
+    """The event page Vimeo shares refuses to be framed; its embed form does not."""
+    assert vimeo_event_embed_url(url) == expected
+    assert embeddable_video_url(url) == expected

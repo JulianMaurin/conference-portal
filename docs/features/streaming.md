@@ -72,6 +72,7 @@ pages with `X-Frame-Options: SAMEORIGIN`, so dropping one into the iframe shows 
 | ------------------------------------------------- | --------------------------------------------- |
 | `youtu.be/<id>`, `watch?v=<id>`, `shorts`, `live` | `https://www.youtube.com/embed/<id>`          |
 | `vimeo.com/<id>`, `vimeo.com/<id>/<hash>`         | `https://player.vimeo.com/video/<id>[?h=...]` |
+| `vimeo.com/event/<id>[/<hash>]`                   | `https://vimeo.com/event/<id>/embed[/<hash>]` |
 
 Converting on read rather than on write means organizers can keep pasting whatever the share button
 gave them, and rows that already hold such a link start working without a data migration. Query
@@ -79,9 +80,13 @@ parameters are carried over, so the `enablejsapi=1` that `_enrich_video_link` ap
 YouTube `t=90` offset becomes the `start=90` the embedded player understands, and an unlisted Vimeo
 video keeps the `h` privacy hash it cannot load without.
 
-Anything else passes through untouched, including URLs that merely look close. A Vimeo channel,
-showcase, or live-event URL also holds a number, but not a video ID, so rewriting it would point the
-iframe at the wrong thing. The conversion lives in `embeddable_video_url()` in
+A Vimeo live event's share link is its web page, which refuses to be framed too. Its embed form puts
+`embed` after the event ID and keeps the privacy hash after that. A hash that is not plain letters
+and digits leaves the link as it is.
+
+Anything else passes through untouched, including URLs that merely look close. A Vimeo channel or
+showcase URL also holds a number, but not a video ID, so rewriting it would point the iframe at the
+wrong thing. The conversion lives in `embeddable_video_url()` in
 [`utils/url.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/url.py).
 
 A live stream is detected with `has_active_streaming()`: true when the matched streaming's window

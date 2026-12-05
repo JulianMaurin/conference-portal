@@ -24,6 +24,10 @@ VIMEO_ID_PATTERN = re.compile(r"^\d+$")
 
 VIMEO_EMBED_URL = "https://player.vimeo.com/video/{video_id}"
 
+# Vimeo privacy hashes are short runs of letters and digits. Path segments arrive URL-decoded, so
+# without this check a "hash" of ..%2F.. or %23 would walk up the path or start a fragment.
+VIMEO_HASH_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
+
 
 def add_query_param(url: str, key: str, value: str) -> str:
     """Enrich the URL adding a new query param and return the new url."""
@@ -106,7 +110,7 @@ def vimeo_embed_url(url: str) -> str:
 
     Only the two shapes we actually receive are converted. Channel, showcase, and live-event URLs
     bury a number in the path that is not a video ID, so they are left alone rather than rewritten
-    into a player URL that would point at nothing.
+    into a player URL that would point at nothing; ``vimeo_event_embed_url`` handles live events.
     """
     if not url:
         return url
@@ -134,6 +138,39 @@ def vimeo_embed_url(url: str) -> str:
     return cast("str", embed.url)
 
 
+def vimeo_event_embed_url(url: str) -> str:
+    """
+    Return the framable form of a Vimeo live-event *url*, or *url* unchanged when it is not one.
+
+    The event page (``vimeo.com/event/<id>``, or ``vimeo.com/event/<id>/<hash>`` when unlisted) is
+    what Vimeo's share button hands out, and it is served with ``X-Frame-Options: SAMEORIGIN``, so
+    the player stayed blank. The embed form puts ``embed`` after the event ID and keeps the hash
+    after it. A URL already in embed form is left as it is.
+    """
+    if not url:
+        return url
+
+    parsed = furl(url)  # type: ignore[operator]
+    host = (parsed.host or "").lower().removeprefix("www.")
+    segments = [segment for segment in parsed.path.segments if segment]
+
+    match host, segments:
+        case "vimeo.com", ["event", event_id]:
+            tail = ["embed"]
+        case "vimeo.com", ["event", event_id, privacy_hash] if privacy_hash != "embed":
+            tail = ["embed", privacy_hash]
+        case _:
+            return url
+
+    if not VIMEO_ID_PATTERN.match(event_id) or not all(map(VIMEO_HASH_PATTERN.match, tail)):
+        return url
+
+    embed = furl("https://vimeo.com")  # type: ignore[operator]
+    embed.path.segments = ["event", event_id, *tail]
+    embed.args = dict(parsed.args)
+    return cast("str", embed.url)
+
+
 def embeddable_video_url(url: str) -> str:
     """
     Return the form of *url* that may be loaded in an iframe, or *url* when nothing applies.
@@ -141,7 +178,7 @@ def embeddable_video_url(url: str) -> str:
     The single entry point for the template-facing link: neither YouTube nor Vimeo lets its watch
     pages be framed, and both are stored in whatever shape they arrived in.
     """
-    for convert in (youtube_embed_url, vimeo_embed_url):
+    for convert in (youtube_embed_url, vimeo_embed_url, vimeo_event_embed_url):
         converted = convert(url)
         if converted != url:
             return converted
