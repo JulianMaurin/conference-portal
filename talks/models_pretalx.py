@@ -120,6 +120,11 @@ class PendingPretalxChange(models.Model):
         related_name="dismissed_pretalx_changes",
         help_text=_("Admin who dismissed this change"),
     )
+    notified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When this change was last sent in a digest email (null = not sent yet)"),
+    )
 
     class Meta:
         """Metadata options for PendingPretalxChange."""

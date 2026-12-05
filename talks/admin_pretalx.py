@@ -95,6 +95,7 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
         "applied_by",
         "dismissed_at",
         "dismissed_by",
+        "notified_at",
     )
     autocomplete_fields = ("talk",)
     date_hierarchy = "last_detected_at"

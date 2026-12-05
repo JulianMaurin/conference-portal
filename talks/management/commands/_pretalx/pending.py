@@ -186,6 +186,12 @@ def build_submission_payload(
 # ------------------------------------------------------------------
 
 
+#: Fields whose change makes an already emailed row worth emailing again. ``pretalx_payload`` is
+#: left out on purpose: it also carries details (avatar URLs, biographies) that are not part of the
+#: reviewed diff, and a change there alone would only resend the same summary line.
+_REVIEWED_FIELDS = ("kind", "field_diffs", "speaker_diffs")
+
+
 def _find_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | None:
     """Return the single open (neither applied nor dismissed) row for the submission."""
     return PendingPretalxChange.objects.filter(
@@ -216,10 +222,18 @@ def _apply_updates(
     existing: PendingPretalxChange,
     values: dict[str, Any],
 ) -> PendingPretalxChange:
-    """Refresh an existing open row in place with the latest diff/payload."""
+    """
+    Refresh an existing open row in place with the latest diff/payload.
+
+    When what an admin would review (the kind or the diffs) is different from before, the row is
+    marked as not yet emailed, so the next digest reports it again. A plain re-detection of the same
+    diff keeps its ``notified_at`` and so never triggers another email by itself.
+    """
+    if any(getattr(existing, field) != values[field] for field in _REVIEWED_FIELDS):
+        existing.notified_at = None
     for field, value in values.items():
         setattr(existing, field, value)
-    existing.save(update_fields=[*values, "last_detected_at"])
+    existing.save(update_fields=[*values, "notified_at", "last_detected_at"])
     return existing
 
 

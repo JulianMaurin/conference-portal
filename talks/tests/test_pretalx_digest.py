@@ -1,14 +1,24 @@
 """Tests for the post-detect email digest helper."""
 
+from datetime import timedelta
+from typing import TYPE_CHECKING
+from unittest.mock import patch
+
 import pytest
 from django.core import mail
 from django.test import override_settings
+from django.utils import timezone
 
 from events.models import Event
 from talks.management.commands._pretalx.context import ImportContext
 from talks.management.commands._pretalx.digest import maybe_send_digest
+from talks.management.commands._pretalx.pending import record_pending_change
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import PendingPretalxChange
+
+
+if TYPE_CHECKING:
+    from pytest_django import Settings
 
 
 pytestmark = pytest.mark.django_db
@@ -63,7 +73,7 @@ class TestDigest:
         msg = mail.outbox[0]
         assert msg.to == ["ops@example.com"]
         assert "evt" in msg.subject
-        assert "2 Pretalx change(s) detected" in msg.subject
+        assert "2 new Pretalx change(s) detected" in msg.subject
         assert "First New Talk" in msg.body
         assert "Second New Talk" in msg.body
 
@@ -91,3 +101,140 @@ class TestDigest:
         maybe_send_digest(changes, _ctx(event=event))
 
         assert mail.outbox[0].to == ["ops-fallback@example.com"]
+
+
+class TestDigestOnlyForNewChanges:
+    """A digest only goes out when the run found something not emailed before."""
+
+    @pytest.fixture(autouse=True)
+    def _recipients(self, settings: Settings) -> None:
+        """Configure one recipient so every test here can actually send."""
+        settings.PRETALX_DIGEST_RECIPIENTS = ["ops@example.com"]
+        settings.DEFAULT_FROM_EMAIL = "bot@example.com"
+
+    def test_send_marks_rows_as_notified(self) -> None:
+        """After a successful send every listed row carries ``notified_at``, also in the DB."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = _make_pending(event, "AAA", "T")
+
+        maybe_send_digest([change], _ctx(event=event))
+
+        assert change.notified_at is not None
+        change.refresh_from_db()
+        assert change.notified_at is not None
+
+    def test_already_notified_queue_sends_nothing(self) -> None:
+        """Re-running with the same open rows (the cron case) sends no second email."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        changes = [_make_pending(event, "AAA", "T"), _make_pending(event, "BBB", "U")]
+        maybe_send_digest(changes, _ctx(event=event))
+
+        reloaded = list(PendingPretalxChange.objects.filter(pk__in=[c.pk for c in changes]))
+        sent = maybe_send_digest(reloaded, _ctx(event=event))
+
+        assert sent is False
+        assert len(mail.outbox) == 1
+
+    def test_new_row_sends_whole_queue_and_marks_the_new_one(self) -> None:
+        """A new row sends a digest that lists the old rows too, with only the new one marked."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        old = _make_pending(event, "AAA", "Old Talk")
+        maybe_send_digest([old], _ctx(event=event))
+        new = _make_pending(event, "BBB", "New Talk")
+
+        sent = maybe_send_digest([old, new], _ctx(event=event))
+
+        assert sent is True
+        msg = mail.outbox[1]
+        assert "1 new Pretalx change(s) detected" in msg.subject
+        assert "[NEW] NEW talk 'New Talk'" in msg.body
+        assert "  - NEW talk 'Old Talk'" in msg.body
+
+    def test_failed_send_leaves_rows_unmarked(self) -> None:
+        """A mail backend error keeps the rows new, so the next run retries the digest."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = _make_pending(event, "AAA", "T")
+
+        ctx = _ctx(event=event)
+        with (
+            patch(
+                "talks.management.commands._pretalx.digest.send_mail",
+                side_effect=OSError("smtp down"),
+            ),
+            pytest.raises(OSError, match="smtp down"),
+        ):
+            maybe_send_digest([change], ctx)
+
+        change.refresh_from_db()
+        assert change.notified_at is None
+
+    def test_row_detected_again_during_send_stays_unmarked(self) -> None:
+        """A row another run refreshed meanwhile may hold a diff this email did not show."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = _make_pending(event, "AAA", "T")
+        later = change.last_detected_at + timedelta(seconds=5)
+
+        def other_run_detects_again(**_kwargs: object) -> int:
+            PendingPretalxChange.objects.filter(pk=change.pk).update(last_detected_at=later)
+            return 1
+
+        with patch(
+            "talks.management.commands._pretalx.digest.send_mail",
+            side_effect=other_run_detects_again,
+        ):
+            maybe_send_digest([change], _ctx(event=event))
+
+        change.refresh_from_db()
+        assert change.notified_at is None
+
+    def test_no_recipients_leaves_rows_unmarked(self, settings: Settings) -> None:
+        """Without recipients nothing was sent, so nothing may be marked as sent."""
+        settings.PRETALX_DIGEST_RECIPIENTS = []
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = _make_pending(event, "AAA", "T")
+
+        maybe_send_digest([change], _ctx(event=event))
+
+        change.refresh_from_db()
+        assert change.notified_at is None
+
+
+class TestRedetectionResetsNotified:
+    """``record_pending_change`` decides whether an emailed row counts as new again."""
+
+    @staticmethod
+    def _record(event: Event, title_new: str) -> PendingPretalxChange:
+        """Upsert an UPDATE row whose title diff ends in *title_new*."""
+        change, _ = record_pending_change(
+            event=event,
+            pretalx_code="AAA",
+            kind=PendingPretalxChange.Kind.UPDATE,
+            talk=None,
+            field_diffs={"title": {"old": "Old", "new": title_new}},
+            speaker_diffs={"added": [], "removed": []},
+            pretalx_payload={"title": title_new},
+        )
+        return change
+
+    def test_same_diff_keeps_notified(self) -> None:
+        """Seeing the same diff again must not make the row new again."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = self._record(event, "New")
+        PendingPretalxChange.objects.filter(pk=change.pk).update(notified_at=timezone.now())
+
+        again = self._record(event, "New")
+
+        again.refresh_from_db()
+        assert again.notified_at is not None
+
+    def test_changed_diff_resets_notified(self) -> None:
+        """A different diff on the same open row is new information and gets emailed again."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        change = self._record(event, "New")
+        PendingPretalxChange.objects.filter(pk=change.pk).update(notified_at=timezone.now())
+
+        again = self._record(event, "Newer")
+
+        again.refresh_from_db()
+        assert again.pk == change.pk
+        assert again.notified_at is None

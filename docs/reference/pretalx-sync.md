@@ -20,7 +20,7 @@ this page is the operator's manual. For the bare flag reference of the command i
 - The "Check Pretalx now" object-tool button in that admin page re-runs the detect-only importer for
     `DEFAULT_EVENT` so admins do not need shell access.
 - A plain-text email digest goes to `PRETALX_DIGEST_RECIPIENTS` (or the admin list) at the end of
-    any detect run that produced or refreshed at least one pending row.
+    any detect run that found at least one pending change not emailed before.
 
 ## Modes
 
@@ -154,7 +154,7 @@ flowchart LR
     B --> C{Admin reviews queue}
     C -->|Apply selected| D[Live Talks / Speakers / Rooms]
     C -->|Dismiss selected| E[Closed: audit trail]
-    B -->|at least one open row| F[Email digest]
+    B -->|at least one new row| F[Email digest]
 ```
 
 ### Pending change model
@@ -170,6 +170,7 @@ Each row carries:
 - `pretalx_payload` - a snapshot rich enough to apply later without going back to Pretalx.
 - `first_detected_at`, `last_detected_at`, `applied_at`, `applied_by`, `dismissed_at`,
     `dismissed_by`.
+- `notified_at` - when the row last went out in a digest email (`null` = not emailed yet).
 
 A partial-unique constraint enforces at most one **open** (neither applied nor dismissed) row per
 `(event, pretalx_code)`. Re-running detect for an unchanged diff is idempotent: it refreshes the
@@ -206,9 +207,16 @@ Closed (applied or dismissed) rows stay in the table as an audit trail and are f
 
 ### Email digest
 
-At the end of any `--detect-only` run that produced or refreshed at least one pending row, the
-importer sends a single plain-text email to the configured recipients. The body contains the per-row
-summary (`.summarize()`) and an admin URL.
+At the end of a `--detect-only` run, the importer sends a single plain-text email to the configured
+recipients, but only when the run found at least one pending change that has not been emailed
+before. The body lists every pending row the run saw, with its summary (`.summarize()`), marks the
+new ones with `[NEW]`, and ends with an admin URL.
+
+Each row remembers when it was emailed (`notified_at`). A cron job that runs every 10 minutes
+therefore sends one email when a change first appears, not one per run while it waits for triage. If
+Pretalx changes the same submission again and the diff (kind, fields, or speakers) is now different,
+the row counts as new again and goes out in the next digest. A failed send leaves the rows unmarked,
+so the next run tries again.
 
 `PRETALX_DIGEST_RECIPIENTS` controls who gets it:
 

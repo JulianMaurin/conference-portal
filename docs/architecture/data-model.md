@@ -269,6 +269,8 @@ Key fields:
 - `pretalx_payload` - a self-contained snapshot of the new values, so applying does not need a fresh
     Pretalx fetch.
 - `first_detected_at`, `last_detected_at`, `applied_at`/`applied_by`, `dismissed_at`/`dismissed_by`.
+- `notified_at` - when the row last went out in the importer's digest email; null until then, and
+    reset to null when the diff changes so the next digest reports it again.
 
 !!! info "Pending-change constraint"
 
