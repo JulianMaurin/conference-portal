@@ -161,9 +161,11 @@ class ProcessingMixin(LoggingMixin):
         ctx: ImportContext,
         *,
         unparsable_codes: Sequence[str] | None = None,
-    ) -> None:
+    ) -> dict[_StatKey, int]:
         """
         Import every submission: validate, create/update/delete talks, generate images.
+
+        Return the run's counters, so the caller can turn failed talks into a non-zero exit.
 
         Pass *unparsable_codes* (the client's list, possibly empty) only when *submissions* is the
         complete live list for the event. Only then are talks missing from it flagged as vanished;
@@ -207,6 +209,7 @@ class ProcessingMixin(LoggingMixin):
                 VerbosityLevel.NORMAL,
                 "SUCCESS",
             )
+        return stats
 
     def _flag_vanished_talks(
         self,

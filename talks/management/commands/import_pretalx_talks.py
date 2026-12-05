@@ -180,7 +180,7 @@ class Command(ProcessingMixin, BaseCommand):
             )
             # Hand over the client's skipped codes so the vanished-talk check knows this is the
             # full live list. It stays None when the dev cache answered, which skips the check.
-            self._process_submissions(
+            stats = self._process_submissions(
                 submissions,
                 ctx,
                 unparsable_codes=pretalx_client.unparsable_codes,
@@ -202,6 +202,13 @@ class Command(ProcessingMixin, BaseCommand):
                 )
             msg = f"Pretalx import failed: {exc!s}"
             raise CommandError(msg) from exc
+
+        # Savepoints keep one bad talk from stopping the rest, so the run itself finishes. A cron
+        # job only sees the exit status, so report the failures there, after the summary and the
+        # digest.
+        if stats["failed"]:
+            msg = f"{stats['failed']} of {stats['total']} submissions failed to import."
+            raise CommandError(msg)
 
     def _fetch_submissions(
         self,

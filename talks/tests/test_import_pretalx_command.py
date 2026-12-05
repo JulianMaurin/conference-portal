@@ -1768,6 +1768,32 @@ class TestCommandFailureStatus:
         with pytest.raises(CommandError, match="Failed to fetch talks"):
             self._run()
 
+    def test_failed_submission_raises_after_the_summary(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One failed talk fails the run, but the other talks are still imported first."""
+
+        def _boom(*_args: Any, **_kwargs: Any) -> None:
+            msg = "speaker sync failed"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr(self._FETCH, lambda *_a, **_k: [make_submission(code="BAD01")])
+        monkeypatch.setattr("talks.management.commands._pretalx.mixins.add_speakers_to_talk", _boom)
+        out = StringIO()
+
+        with pytest.raises(CommandError, match=r"1 of 1 submissions failed"):
+            call_command(
+                "import_pretalx_talks",
+                "--event-slug=fail-evt",
+                "--event-name=Fail",
+                "--api-token=tok",
+                "--skip-images",
+                stdout=out,
+                stderr=StringIO(),
+            )
+
+        assert "1 failed" in out.getvalue()
+
     def test_unexpected_error_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """An error outside the per-submission loop is reported as a failed run."""
 
