@@ -69,6 +69,7 @@ capsys
 cffi
 chainguard
 charliermarsh
+checkin
 collectstatic
 compilemessages
 configfile

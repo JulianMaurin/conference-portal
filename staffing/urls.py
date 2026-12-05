@@ -8,7 +8,14 @@ that the visitor is a volunteer, per event, so this file is not the only thing h
 from django.contrib.auth.decorators import login_not_required
 from django.urls import path, register_converter
 
-from . import views, views_allocation, views_availability, views_ical, views_swaps
+from . import (
+    views,
+    views_allocation,
+    views_availability,
+    views_checkin,
+    views_ical,
+    views_swaps,
+)
 
 
 class DutyKindConverter:
@@ -98,6 +105,12 @@ urlpatterns = [
         "allocation/runs/<int:run_id>/discard/",
         views_allocation.discard_run_view,
         name="staffing_allocation_discard",
+    ),
+    path("check-in/", views_checkin.checkin_board_view, name="staffing_checkin"),
+    path(
+        "assignments/<int:assignment_id>/check-in/",
+        views_checkin.toggle_checkin_view,
+        name="staffing_checkin_toggle",
     ),
     # Calendar feed: calendar clients poll without session cookies, so the feed URL uses a
     # revocable signed token while rotation and revocation stay behind login.

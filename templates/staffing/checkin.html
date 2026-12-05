@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load staffing_tags %}
+{% load svg_tags %}
+{% block content %}
+  <div class="w-full mx-auto pb-2">
+    <h1 class="text-2xl font-bold text-heading mb-4">{% trans "On-site check-in board" %}</h1>
+    {% include "staffing/partials/tabs.html" with active="checkin" %}
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      {% if events|length > 1 %}
+        <form method="get" class="card-compact inline-flex">
+          <input type="hidden" name="minutes" value="{{ window_minutes }}" />
+          <label class="sr-only" for="checkin-event-filter">{% translate "Event" %}</label>
+          <select id="checkin-event-filter"
+                  name="event"
+                  class="form-select"
+                  data-autosubmit>
+            {% for option in events %}
+              <option value="{{ option.id }}"
+                      {% if option.id == event.id %}selected{% endif %}>{{ option.name }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      {% endif %}
+      <nav class="flex flex-wrap gap-2"
+           aria-label="{% trans 'Lookahead window' %}">
+        {% for choice in window_choices %}
+          <a href="{% url 'staffing_checkin' %}?event={{ event.pk }}&amp;minutes={{ choice }}"
+             class="day-pill"
+             {% if choice == window_minutes %}aria-current="page"{% endif %}>
+            {% blocktranslate with minutes=choice %}Next {{ minutes }} min{% endblocktranslate %}
+          </a>
+        {% endfor %}
+      </nav>
+    </div>
+    {% partialdef checkin-board inline %}
+      <div id="checkin-board"
+           hx-get="{% url 'staffing_checkin' %}?event={{ event.pk }}&amp;minutes={{ window_minutes }}"
+           hx-trigger="every 30s"
+           hx-target="#checkin-board"
+           hx-swap="outerHTML">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div class="card-compact">
+            <div class="text-xs text-subtle">{% trans "Total spots" %}</div>
+            <div class="text-2xl font-bold text-heading">{{ total_slots }}</div>
+          </div>
+          <div class="card-compact">
+            <div class="text-xs text-subtle">{% trans "Checked in" %}</div>
+            <div class="text-2xl font-bold text-green-700 dark:text-green-400">{{ checked_in_count }}</div>
+          </div>
+          <div class="card-compact">
+            <div class="text-xs text-subtle">{% trans "Waiting" %}</div>
+            <div class="text-2xl font-bold text-yellow-700 dark:text-yellow-400">{{ waiting_count }}</div>
+          </div>
+          <div class="card-compact">
+            <div class="text-xs text-subtle">{% trans "Unfilled" %}</div>
+            <div class="text-2xl font-bold text-red-700 dark:text-red-400">{{ open_count }}</div>
+          </div>
+        </div>
+        {% if board_duties %}
+          <div class="space-y-4">
+            {% for item in board_duties %}
+              <section class="card-compact">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="badge {% if item.is_live %}badge-green{% else %}badge-blue{% endif %}">
+                      {% if item.is_live %}
+                        {% trans "Live now" %}
+                      {% else %}
+                        {% blocktranslate with mins=item.minutes_to_start %}in {{ mins }} min{% endblocktranslate %}
+                      {% endif %}
+                    </span>
+                    <span class="badge badge-gray">{{ item.duty.start|time:"H:i" }} - {{ item.duty.end|time:"H:i" }}</span>
+                    <span class="badge {% if item.duty.kind == 'shift' %}badge-purple{% else %}badge-gray{% endif %}">
+                      {{ item.duty.place_name }}
+                    </span>
+                  </div>
+                  <a href="{{ item.grid_url }}"
+                     class="text-xs text-brand-blue hover:underline">{% trans "Open on grid" %}</a>
+                </div>
+                <h2 class="text-base font-semibold text-heading mb-3">{{ item.duty.title }}</h2>
+                <ul class="space-y-2 text-sm list-none p-0 m-0">
+                  {% for row in item.roles %}
+                    {% for slot in row.slots %}
+                      <li class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-gray-700 pt-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-medium text-muted">{{ row.role.name }}</span>
+                          {% if slot %}
+                            <span class="font-medium text-heading">{{ slot.user.label }}</span>
+                            {% if slot.checked_in_at %}
+                              <span class="badge badge-green">
+                                {% blocktranslate with at=slot.checked_in_at|time:"H:i" %}Checked in {{ at }}{% endblocktranslate %}
+                              </span>
+                            {% else %}
+                              <span class="badge badge-yellow">{% trans "Waiting" %}</span>
+                            {% endif %}
+                          {% else %}
+                            <span class="badge badge-red">{% trans "Unfilled" %}</span>
+                          {% endif %}
+                        </div>
+                        {% if slot %}
+                          <form method="post"
+                                action="{% url 'staffing_checkin_toggle' slot.pk %}"
+                                hx-post="{% url 'staffing_checkin_toggle' slot.pk %}"
+                                hx-vals='{"minutes": "{{ window_minutes }}"}'
+                                hx-target="#checkin-board"
+                                hx-swap="outerHTML">
+                            {% csrf_token %}
+                            <input type="hidden" name="minutes" value="{{ window_minutes }}" />
+                            <button type="submit"
+                                    class="{% if slot.checked_in_at %}btn-neutral{% else %}btn-primary{% endif %} text-xs px-3 py-1.5 rounded">
+                              {% if slot.checked_in_at %}
+                                {% trans "Undo check-in" %}
+                              {% else %}
+                                {% trans "Check in" %}
+                              {% endif %}
+                            </button>
+                          </form>
+                        {% endif %}
+                      </li>
+                    {% endfor %}
+                  {% endfor %}
+                </ul>
+              </section>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="box-muted text-center">
+            <p class="text-muted">
+              {% blocktranslate with minutes=window_minutes %}No duties are running or starting within the next {{ minutes }} minutes.{% endblocktranslate %}
+            </p>
+          </div>
+        {% endif %}
+      </div>
+    {% endpartialdef %}
+  </div>
+{% endblock content %}

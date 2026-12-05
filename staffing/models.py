@@ -369,6 +369,18 @@ class Assignment(models.Model):
         blank=True,
         help_text=_("When the pre-duty reminder email was sent for this assignment."),
     )
+    checked_in_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When an organizer checked this volunteer in on site."),
+    )
+    checked_in_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

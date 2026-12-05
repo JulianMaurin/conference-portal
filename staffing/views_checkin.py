@@ -1,0 +1,197 @@
+"""
+On-site volunteer check-in board for staffing organizers.
+
+Shows every duty currently running or starting within the next 60 minutes (configurable up to 4
+hours), with each role slot clearly marked as checked in, waiting, or unfilled. Organizers toggle
+check-in status with one click over HTMX, and the board refreshes automatically every 30 seconds.
+"""
+
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import urlencode
+
+from django.db import transaction
+from django.http import Http404, HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST, require_safe
+
+from talks.models import Talk
+from talks.utils import wants_htmx_fragment
+from utils.params import parse_id
+
+from . import services
+from .access import require_staffing_admin, require_volunteer, staffing_events
+from .duties import Duty, duty_of, sort_duties, with_duty
+from .models import Assignment, Shift
+from .views_availability import resolve_single_event
+
+
+if TYPE_CHECKING:
+    from events.models import Event
+    from users.models import CustomUser
+
+
+_DEFAULT_WINDOW_MINUTES = 60
+_MIN_WINDOW_MINUTES = 15
+_MAX_WINDOW_MINUTES = 240
+WINDOW_CHOICES = (30, 60, 120)
+
+
+@dataclass(frozen=True)
+class BoardDuty:
+    """One duty on the check-in board with its staffed/open role rows and start delta."""
+
+    duty: Duty
+    roles: list[services.RoleSlots]
+    minutes_to_start: int
+    is_live: bool
+    grid_url: str
+
+
+def _admin(request: HttpRequest) -> CustomUser:
+    """Return the requesting user, refusing anyone who is not a staffing administrator."""
+    user = cast("CustomUser", request.user)
+    require_volunteer(user)
+    require_staffing_admin(user)
+    return user
+
+
+def _parse_window(request: HttpRequest) -> int:
+    """Return the requested lookahead window in minutes, clamped to a sensible range."""
+    raw = request.POST.get("minutes") or request.GET.get("minutes")
+    parsed = parse_id(raw)
+    if parsed is None:
+        return _DEFAULT_WINDOW_MINUTES
+    return max(_MIN_WINDOW_MINUTES, min(_MAX_WINDOW_MINUTES, parsed))
+
+
+def _window_duties(event: Event, window_minutes: int) -> list[Duty]:
+    """Return active or upcoming duties of *event* within *window_minutes*."""
+    now = timezone.now()
+    cutoff = now + timedelta(minutes=window_minutes)
+    talks = (
+        Talk.objects.filter(
+            event=event,
+            room__isnull=False,
+            hide=False,
+            start_time__lte=cutoff,
+            end_time__gt=now,
+        )
+        .scheduled()
+        .select_related("room", "event")
+    )
+    shifts = Shift.objects.filter(
+        station__event=event,
+        start__lte=cutoff,
+        end__gt=now,
+    ).select_related("station__event")
+    return sort_duties([*(Duty(t) for t in talks), *(Duty(s) for s in shifts)])
+
+
+def _board_context(user: CustomUser, event: Event, window_minutes: int) -> dict[str, Any]:
+    """Build context for both the full check-in page and its HTMX refresh fragment."""
+    now = timezone.now()
+    duties = _window_duties(event, window_minutes)
+    staffing = services.staffing_for(duties)
+
+    total_slots = 0
+    checked_in_count = 0
+    waiting_count = 0
+    open_count = 0
+    board_duties: list[BoardDuty] = []
+
+    for duty in duties:
+        rows = staffing[duty.key]
+        if not rows:
+            continue
+        for row in rows:
+            for slot in row.slots:
+                total_slots += 1
+                if slot is None:
+                    open_count += 1
+                elif slot.checked_in_at is not None:
+                    checked_in_count += 1
+                else:
+                    waiting_count += 1
+            for extra in row.extra:
+                total_slots += 1
+                if extra.checked_in_at is not None:
+                    checked_in_count += 1
+                else:
+                    waiting_count += 1
+        delta_minutes = max(0, int((duty.start - now).total_seconds() // 60))
+        day_str = timezone.localtime(duty.start).date().isoformat()
+        grid_url = f"{reverse('staffing_grid')}?{urlencode({'event': event.pk, 'date': day_str})}"
+        board_duties.append(
+            BoardDuty(
+                duty=duty,
+                roles=rows,
+                minutes_to_start=delta_minutes,
+                is_live=duty.start <= now,
+                grid_url=grid_url,
+            ),
+        )
+
+    return {
+        "event": event,
+        "events": staffing_events(user),
+        "selected_event": str(event.pk),
+        "is_admin": True,
+        "window_minutes": window_minutes,
+        "window_choices": WINDOW_CHOICES,
+        "board_duties": board_duties,
+        "total_slots": total_slots,
+        "checked_in_count": checked_in_count,
+        "waiting_count": waiting_count,
+        "open_count": open_count,
+    }
+
+
+@require_safe
+def checkin_board_view(request: HttpRequest) -> HttpResponse:
+    """Render the next-60-minutes on-site check-in board for staffing organizers."""
+    user = _admin(request)
+    event = resolve_single_event(request)
+    window_minutes = _parse_window(request)
+    context = _board_context(user, event, window_minutes)
+    template = (
+        "staffing/checkin.html#checkin-board"
+        if wants_htmx_fragment(request)
+        else "staffing/checkin.html"
+    )
+    return render(request, template, context)
+
+
+@require_POST
+def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpResponse:
+    """Toggle an assigned volunteer's on-site check-in status."""
+    user = _admin(request)
+    assignment = get_object_or_404(with_duty(Assignment.objects.all()), pk=assignment_id)
+    duty = duty_of(assignment)
+    if not staffing_events(user).filter(pk=duty.event_id).exists():
+        raise Http404
+
+    with transaction.atomic():
+        services.lock_staffing(duty.event_id)
+        locked = Assignment.objects.select_for_update().filter(pk=assignment.pk).first()
+        if locked is not None:
+            if locked.checked_in_at is None:
+                locked.checked_in_at = timezone.now()
+                locked.checked_in_by = user
+            else:
+                locked.checked_in_at = None
+                locked.checked_in_by = None
+            locked.save(update_fields=["checked_in_at", "checked_in_by"])
+
+    window_minutes = _parse_window(request)
+    if wants_htmx_fragment(request):
+        return render(
+            request,
+            "staffing/checkin.html#checkin-board",
+            _board_context(user, duty.event, window_minutes),
+        )
+    params = urlencode({"event": duty.event_id, "minutes": window_minutes})
+    return redirect(f"{reverse('staffing_checkin')}?{params}")

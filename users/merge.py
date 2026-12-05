@@ -57,9 +57,11 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (PendingPretalxChange, "applied_by", ()),
     (PendingPretalxChange, "dismissed_by", ()),
     (LogEntry, "user", ()),
-    # Who set up a staffing assignment or started an allocation run. These are SET_NULL and hidden
-    # from the user's reverse accessors (related_name="+"), so the record lost its author silently.
+    # Who set up a staffing assignment, checked someone in, or started an allocation run. These are
+    # SET_NULL and hidden from the user's reverse accessors (related_name="+"), so the record lost
+    # its author silently.
     (Assignment, "created_by", ()),
+    (Assignment, "checked_in_by", ()),
     (AllocationRun, "created_by", ()),
 )
 
