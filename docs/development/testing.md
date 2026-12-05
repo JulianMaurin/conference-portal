@@ -116,6 +116,30 @@ the plugins the suite relies on:
 
 ## In CI
 
-The reusable `checks` workflow runs `uv run pytest` after lint, format, and type checks. It creates
-the `reports/` directory first so the coverage outputs have somewhere to land. See
-[Code quality](code-quality.md) for the full CI gate.
+The reusable `checks` workflow runs `uv run pytest` after lint, format, and type checks, against
+both SQLite (with `--cov-fail-under=98`) and PostgreSQL 18. It creates the `reports/` directory
+first so the coverage outputs have somewhere to land. See [Code quality](code-quality.md) for the
+full CI gate.
+
+## Property-based, acceptance, and mutation testing
+
+- **Hypothesis profiles:** `conftest.py` registers `ci` (`derandomize=True`, `max_examples=100`,
+    `deadline=None`) and `dev` (`max_examples=50`, `deadline=None`). CI selects `ci` automatically
+    when `CI` is set; override locally with `HYPOTHESIS_PROFILE=ci uv run pytest`.
+- **Multi-actor acceptance journeys:** `talks/tests/test_journeys.py`,
+    `staffing/tests/test_journeys.py`, and `users/tests/test_journeys.py` exercise full multi-step
+    workflows across isolated Django test clients without browser flakiness.
+- **Browser E2E (Playwright) decision:** Deliberately omitted from PR CI. Almost all behavior is
+    server-rendered HTML over HTMX; keeping client-side JS small (`site.js`, `saved-talks.js`,
+    `video-player.js`) avoids Chromium binary downloads and flaky browser runs in CI. Revisit only
+    if stateful client-side workflows grow substantially.
+- **Scoped mutation testing (`cosmic-ray`):** Both `cosmic-ray` (8.9+) and `mutmut` install on
+    Python 3.14, but `cosmic-ray` is preferred because it works cleanly with Django's import graph
+    without writing a `mutants/` tree into the repo. Benchmarking `cosmic-ray` against
+    `talks/templatetags/markdown_tags.py` completes 13 mutants in ~11 seconds (note that under
+    Python 3.14 PEP 649 deferred annotations, union-type `|` mutations inside annotations are
+    equivalent mutants and should be filtered out). Run on demand or before security-sensitive
+    releases against Tier-1 pure modules (`utils/url.py`, `talks/templatetags/markdown_tags.py`,
+    `talks/spam.py`, `utils/ratelimit.py`) and Tier-2 security modules (`users/merge.py`,
+    `staffing/access.py`, `users/pending_access.py`) with `--no-cov -o addopts=""` and the paired
+    test file so runs finish in seconds rather than fanning out over the full suite.

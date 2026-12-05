@@ -88,6 +88,7 @@ datetimes
 dbadmin
 debugpy
 dedented
+derandomize
 devcontainers
 dhparams
 digestabot
@@ -198,6 +199,7 @@ msys
 mtime
 mtimes
 multicriteria
+mutmut
 myadmin
 mypy
 nbytes
