@@ -161,6 +161,22 @@ def _get_oauth_token() -> str | None:
     return token
 
 
+def public_access_suffices() -> bool:
+    """
+    Return True when every active event is public, so the open code sign-in alone grants access.
+
+    Callers that need proof of a ticket pass the result as ``allow_public`` to
+    ``AccountAdapter.can_login_by_email``. A public archive from an earlier year must not count as
+    that proof while a ticket-gated conference is running; otherwise a Discord-only user could pass
+    the disconnect guard, or be sent away from the page that links their ticket email.
+    """
+    return (
+        not Event.objects.filter(is_active=True)
+        .exclude(visibility=Event.Visibility.PUBLIC)
+        .exists()
+    )
+
+
 class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     """
     Custom adapter for django-allauth that validates emails using an external API.
@@ -431,7 +447,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             headers["Authorization"] = f"Bearer {token}"
         return _post_validation_request(email, api_url, headers)
 
-    def can_login_by_email(self, email: str) -> bool:
+    def can_login_by_email(self, email: str, *, allow_public: bool = True) -> bool:
         """
         Check if the email can be used for passwordless code-based login.
 
@@ -444,7 +460,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         by URL) plus the fallback.
 
         Returns True for whitelisted emails, superuser accounts, emails recognized by any configured
-        validation API, or any email at all once some event is public.
+        validation API, or (when *allow_public* is True) any email at all once some event is public.
+        Pass ``allow_public=False`` when the caller needs proof of an API-validated or privileged
+        email even while a past archive event remains public.
         """
         email = email.lower().strip()
         email_hash = email_for_log(email)
@@ -453,8 +471,11 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             return True
 
         # Any public event means anyone can sign in via the code flow, so disconnecting a
-        # social account cannot lock this user out.
-        if Event.objects.filter(is_active=True, visibility=Event.Visibility.PUBLIC).exists():
+        # social account cannot lock this user out when no ticket-gated event is active.
+        if (
+            allow_public
+            and Event.objects.filter(is_active=True, visibility=Event.Visibility.PUBLIC).exists()
+        ):
             return True
 
         # Collect unique validation API URLs from active events + fallback.

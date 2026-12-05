@@ -34,6 +34,7 @@ from django.utils.translation import (
 from django.views.decorators.http import require_http_methods
 
 from events.models import Event
+from users.adapters import public_access_suffices
 from users.adapters_social import DISCORD_PROVIDER
 from users.pending_access import PendingAccess
 from utils.email_utils import email_for_log, obfuscate_email
@@ -80,7 +81,10 @@ def _connection_status(request: HttpRequest, user: CustomUser) -> _ConnectionSta
     email_authorized = False
     if verified_email:
         adapter = cast("AccountAdapter", get_adapter(request))
-        email_authorized = adapter.can_login_by_email(verified_email)
+        email_authorized = adapter.can_login_by_email(
+            verified_email,
+            allow_public=public_access_suffices(),
+        )
     return _ConnectionStatus(
         has_discord=has_discord,
         verified_email=verified_email,

@@ -1,12 +1,17 @@
 """Tests for event-aware email authorization in the custom adapter."""
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from allauth.account.models import EmailAddress
+from allauth.socialaccount.models import SocialAccount
+from django.urls import reverse
 from model_bakery import baker
 
 from events.models import Event
-from users.adapters import AccountAdapter
+from users.adapters import AccountAdapter, public_access_suffices
+from users.adapters_social import DISCORD_PROVIDER
 from users.models import CustomUser, EventAccessGrant, grant_event_access
 
 
@@ -359,6 +364,36 @@ class TestPublicEventOpenRegistration:
             visibility=Event.Visibility.PUBLIC,
         )
         assert adapter.can_login_by_email("anyone@example.com") is True
+        assert adapter.can_login_by_email("anyone@example.com", allow_public=False) is False
+
+    def test_add_email_stays_open_when_public_archive_and_ticket_event_coexist(
+        self,
+        client: Any,
+    ) -> None:
+        """A public archive must not hide add_email_view while a ticket-gated event is active."""
+        Event.objects.create(
+            name="Archive 2025",
+            slug="archive-2025",
+            is_active=True,
+            visibility=Event.Visibility.PUBLIC,
+        )
+        Event.objects.create(
+            name="Current 2026",
+            slug="current-2026",
+            is_active=True,
+            visibility=Event.Visibility.HIDDEN,
+        )
+        user = CustomUser.objects.create_user(email="discord-only@example.com")
+        EmailAddress.objects.get_or_create(
+            user=user,
+            email="discord-only@example.com",
+            defaults={"verified": True, "primary": True},
+        )
+        SocialAccount.objects.create(user=user, provider=DISCORD_PROVIDER, uid="999888")
+        client.force_login(user)
+
+        response = client.get(reverse("add_email"))
+        assert response.status_code == HTTPStatus.OK
 
 
 @pytest.mark.django_db
@@ -443,3 +478,26 @@ class TestAccessProvenanceIsRecorded:
 
         assert event in user.events.all()
         assert not EventAccessGrant.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("visibilities", "expected"),
+    [
+        ([], True),
+        ([Event.Visibility.PUBLIC], True),
+        ([Event.Visibility.PUBLIC, Event.Visibility.HIDDEN], False),
+        ([Event.Visibility.HIDDEN], False),
+    ],
+)
+def test_public_access_suffices_only_when_every_active_event_is_public(
+    visibilities: list[str],
+    expected: bool,  # noqa: FBT001
+) -> None:
+    """One active ticket-gated event is enough to require proof of a ticket."""
+    for index, visibility in enumerate(visibilities):
+        Event.objects.create(name=f"E{index}", slug=f"e{index}", visibility=visibility)
+    Event.objects.create(
+        name="Old", slug="old", is_active=False, visibility=Event.Visibility.HIDDEN
+    )
+    assert public_access_suffices() is expected

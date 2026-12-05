@@ -242,7 +242,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             return
 
         adapter = cast("AccountAdapter", get_account_adapter(request))
-        if not adapter.can_login_by_email(verified_email):
+        if not adapter.can_login_by_email(verified_email, allow_public=False):
             return
 
         # Transfer event associations. Recorded as a transfer rather than re-deriving a source:

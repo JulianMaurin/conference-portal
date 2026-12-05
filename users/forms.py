@@ -17,6 +17,7 @@ from django import forms
 from django.contrib.auth.forms import ReadOnlyPasswordHashField
 from django.utils.translation import gettext_lazy as _
 
+from .adapters import public_access_suffices
 from .models import CustomUser
 
 
@@ -252,8 +253,9 @@ class PasswordlessDisconnectForm(DisconnectForm):  # type: ignore[misc]
             error_key = "no_password"
             raise social_adapter.validation_error(error_key)
 
-        # The email exists but must also pass the validation API.
+        # The email exists but must also pass the validation API when any ticket-gated event is
+        # active (an archived public event does not prove a ticket for the running conference).
         adapter = cast("AccountAdapter", get_account_adapter())
-        if not adapter.can_login_by_email(verified_email):
+        if not adapter.can_login_by_email(verified_email, allow_public=public_access_suffices()):
             error_key = "email_not_authorized"
             raise social_adapter.validation_error(error_key)
