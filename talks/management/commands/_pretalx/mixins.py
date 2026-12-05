@@ -10,6 +10,8 @@ Command mixins that compose with :class:`~django.core.management.base.BaseComman
 import traceback
 from typing import TYPE_CHECKING, Literal
 
+from django.db import transaction
+
 from talks.management.commands._pretalx.avatars import prefetch_avatars_for_submissions
 from talks.management.commands._pretalx.digest import maybe_send_digest
 from talks.management.commands._pretalx.images import (
@@ -270,7 +272,13 @@ class ProcessingMixin(LoggingMixin):
             if not is_valid_submission(submission, ctx):
                 stats["skipped"] += 1
                 return
-            result = self._process_single_submission(submission, ctx)
+            # One savepoint per submission. A failure halfway (a talk created but its speakers not
+            # linked) rolls back that talk alone instead of leaving it half-written. Inside the
+            # admin's "Check Pretalx now" request (ATOMIC_REQUESTS) it also keeps one database
+            # error from aborting the outer transaction, which on PostgreSQL failed every later
+            # submission with InFailedSqlTransaction.
+            with transaction.atomic():
+                result = self._process_single_submission(submission, ctx)
             stats[result] += 1
         except Exception as exc:
             stats["failed"] += 1

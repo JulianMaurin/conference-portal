@@ -19,6 +19,7 @@ from model_bakery import baker
 from events.models import Event
 from talks.management.commands._pretalx import pending as pending_mod
 from talks.management.commands._pretalx.context import ImportContext
+from talks.management.commands._pretalx.mixins import _new_stats
 from talks.management.commands._pretalx.pending import record_pending_change
 from talks.management.commands._pretalx.pretalx_models import State, Submission
 from talks.management.commands._pretalx.rooms import batch_create_rooms
@@ -1481,3 +1482,30 @@ class TestUpdateTalkReschedule:
         assert changed is True
         assert talk.start_time == datetime(2026, 6, 1, 11, 0, tzinfo=UTC)
         assert talk.end_time == datetime(2026, 6, 1, 11, 30, tzinfo=UTC)
+
+
+@pytest.mark.django_db
+class TestOneSavepointPerSubmission:
+    """A submission that fails halfway leaves nothing behind and does not stop the run."""
+
+    def test_failure_after_create_rolls_back_that_talk(
+        self,
+        command: Command,
+        mock_submission: Submission,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A talk whose speakers fail to link is rolled back, not left without speakers."""
+        event = Event.objects.create(slug="atomic", name="Atomic", year=2099)
+        ctx = _ctx(event_obj=event, pretalx_event_url="https://pretalx.com/atomic")
+
+        def _fail(*_args: Any, **_kwargs: Any) -> None:
+            msg = "speaker sync failed"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr("talks.management.commands._pretalx.mixins.add_speakers_to_talk", _fail)
+        stats = _new_stats(1)
+
+        command._process_one_with_stats(mock_submission, ctx, stats)
+
+        assert stats["failed"] == 1
+        assert not Talk.objects.filter(event=event).exists()
