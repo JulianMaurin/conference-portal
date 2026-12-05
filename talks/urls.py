@@ -46,6 +46,7 @@ from .views_qr import talk_qr_view, talk_questions_qr_view
 from .views_rating import delete_rating, get_talk_rating_stats, rate_talk
 from .views_saved import merge_saved_talks, toggle_save_talk
 from .views_schedule import schedule_view
+from .views_speakers import speaker_detail_view, speaker_list_view
 
 
 urlpatterns = [
@@ -53,6 +54,8 @@ urlpatterns = [
     path("schedule/", login_not_required(schedule_view), name="schedule"),
     path("kiosk/", login_not_required(kiosk_view), name="kiosk"),
     path("kiosk/<int:room_id>/", login_not_required(kiosk_view), name="kiosk_room"),
+    path("speakers/", login_not_required(speaker_list_view), name="speaker_list"),
+    path("speakers/<int:pk>/", login_not_required(speaker_detail_view), name="speaker_detail"),
     # The staffing grid lived here when the only role was the session chair. Listed before the
     # talk routes, which would otherwise read "chairs" as a Pretalx code.
     path("chairs/", legacy_chair_grid_redirect, name="chair_grid"),

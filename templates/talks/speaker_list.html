@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load svg_tags %}
+{% block title %}
+  {% trans "Speakers" %} | {{ brand_title }}
+{% endblock title %}
+{% block content %}
+  <div class="max-w-5xl mx-auto pb-2">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h1 class="text-2xl font-bold text-heading">{% trans "Speakers" %}</h1>
+      <a href="{% url 'talk_list' %}" class="btn-neutral text-sm">{% trans "All Talks" %}</a>
+    </div>
+    <form method="get"
+          hx-get="{% url 'speaker_list' %}"
+          hx-target="#speaker-grid"
+          hx-push-url="true"
+          hx-trigger="keyup changed delay:250ms from:input[name='q'], change from:select"
+          class="mb-6 grid gap-3 sm:flex sm:items-center">
+      {% translate "Search speakers" as search_speakers_label %}
+      <div class="relative flex-1">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-subtle pointer-events-none">
+          {% svg 'magnifying-glass' "h-5 w-5" %}
+        </span>
+        <input type="search"
+               name="q"
+               value="{{ search_query }}"
+               placeholder="{{ search_speakers_label }}"
+               aria-label="{{ search_speakers_label }}"
+               class="form-input w-full pl-10" />
+      </div>
+      {% if events|length > 1 %}
+        <label class="sr-only" for="speaker-event-filter">{% trans "Filter by event" %}</label>
+        <select id="speaker-event-filter"
+                name="event"
+                class="form-select w-full sm:w-auto">
+          <option value="all" {% if selected_event == "all" %}selected{% endif %}>{% trans "All Events" %}</option>
+          {% for event in events %}
+            <option value="{{ event.id }}"
+                    {% if event.id|stringformat:"s" == selected_event %}selected{% endif %}>{{ event.name }}</option>
+          {% endfor %}
+        </select>
+      {% endif %}
+      <button type="submit" class="btn-secondary min-h-11 sm:min-h-0 rounded">{% trans "Filter" %}</button>
+    </form>
+    <div id="speaker-grid">
+      {% partialdef speaker-grid inline %}
+        {% if speakers %}
+          <p class="text-sm text-subtle mb-3">
+            {% blocktrans count counter=speakers|length %}{{ counter }} speaker{% plural %}{{ counter }} speakers{% endblocktrans %}
+          </p>
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {% for speaker in speakers %}
+              <a href="{% url 'speaker_detail' speaker.pk %}"
+                 class="card-compact flex items-start gap-3 hover:shadow-md transition-shadow">
+                {% if speaker.avatar %}
+                  <img src="{{ speaker.avatar }}"
+                       alt=""
+                       loading="lazy"
+                       referrerpolicy="no-referrer"
+                       width="56"
+                       height="56"
+                       class="w-14 h-14 rounded-full object-cover shrink-0 border border-muted" />
+                {% else %}
+                  <span class="w-14 h-14 rounded-full bg-subtle flex items-center justify-center shrink-0 text-subtle">
+                    {% svg 'user-circle' "h-8 w-8" %}
+                  </span>
+                {% endif %}
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-heading truncate">{{ speaker.name }}</div>
+                  {% if speaker.pronouns %}
+                    <div class="text-xs text-subtle mt-0.5">{{ speaker.pronouns }}</div>
+                  {% endif %}
+                  <div class="text-xs text-brand-blue mt-1">
+                    {% blocktrans count counter=speaker.accessible_talk_count %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}
+                  </div>
+                </div>
+              </a>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="bg-surface p-6 rounded text-center text-subtle">{% trans "No speakers found." %}</div>
+        {% endif %}
+      {% endpartialdef speaker-grid %}
+    </div>
+  </div>
+{% endblock content %}

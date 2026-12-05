@@ -155,6 +155,7 @@
             {% if user.is_authenticated or has_public_event %}
               <a href="{% url 'talk_list' %}" class="hover:underline">{% trans "Talks" %}</a>
               <a href="{% url 'schedule' %}" class="hover:underline">{% trans "Schedule" %}</a>
+              <a href="{% url 'speaker_list' %}" class="hover:underline">{% trans "Speakers" %}</a>
             {% endif %}
             {% if user.is_authenticated %}
               {% if user.moderates_any_event %}

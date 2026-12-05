@@ -238,7 +238,9 @@
                   {% endif %}
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
-                      <h3 class="text-base font-semibold text-heading">{{ speaker.name }}</h3>
+                      <h3 class="text-base font-semibold text-heading">
+                        <a href="{% url 'speaker_detail' speaker.pk %}" class="hover:underline">{{ speaker.name }}</a>
+                      </h3>
                       {% if speaker.pronouns %}
                         <span class="badge badge-gray text-xs px-2 py-0.5">{{ speaker.pronouns }}</span>
                       {% endif %}
