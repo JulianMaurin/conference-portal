@@ -277,3 +277,30 @@ class TestApplyGuards:
         apply_change(change)
         with pytest.raises(ValueError, match="already applied"):
             apply_change(change)
+
+
+class TestApplyCreateRefusesDuplicates:
+    """A CREATE for a talk that already exists is refused instead of making a second copy."""
+
+    def test_existing_talk_with_the_code_blocks_the_create(self) -> None:
+        """The pending row stays open and no second talk appears."""
+        event = _make_event()
+        baker.make(Talk, event=event, pretalx_link="https://pretalx.com/evt/talk/DUP001/")
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="DUP001",
+            kind=PendingPretalxChange.Kind.CREATE,
+            pretalx_payload={
+                "title": "Duplicate",
+                "start_time": datetime(2026, 4, 29, 10, 0, tzinfo=UTC).isoformat(),
+                "pretalx_link": "https://pretalx.com/evt/talk/DUP001",
+                "speakers": [],
+            },
+        )
+
+        with pytest.raises(ValueError, match="already has a talk"):
+            apply_change(change)
+
+        change.refresh_from_db()
+        assert change.is_pending
+        assert Talk.objects.filter(event=event).count() == 1

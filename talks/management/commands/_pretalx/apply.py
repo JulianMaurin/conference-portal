@@ -19,6 +19,7 @@ from talks.models import (
     Speaker,
     Talk,
 )
+from talks.utils import pretalx_code_q
 
 
 if TYPE_CHECKING:
@@ -77,7 +78,18 @@ def apply_change(
 
 
 def _apply_create(change: PendingPretalxChange) -> Talk:
-    """Materialize a new ``Talk`` (and its speakers + room) from *change.pretalx_payload*."""
+    """
+    Materialize a new ``Talk`` (and its speakers + room) from *change.pretalx_payload*.
+
+    Refuses when the event already has a talk with this Pretalx code, for example because a direct
+    import created it after the row was detected. Applying would otherwise create a duplicate.
+    """
+    if Talk.objects.filter(event=change.event).filter(pretalx_code_q(change.pretalx_code)).exists():
+        msg = (
+            f"Pending change {change.pk}: event {change.event} already has a talk with Pretalx "
+            f"code {change.pretalx_code}. Dismiss this change instead."
+        )
+        raise ValueError(msg)
     payload: dict[str, Any] = change.pretalx_payload or {}
     room = _resolve_room(
         payload.get("room", ""),

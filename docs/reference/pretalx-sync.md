@@ -182,7 +182,8 @@ one-line summary per row. Actions:
 
 - **Apply selected pending Pretalx changes** - runs `apply_change` for each pending row in the
     selection. Updates only touch fields recorded in `field_diffs`, so manual local edits to other
-    fields are preserved. Wrapped in a transaction.
+    fields are preserved. Wrapped in a transaction. A `create` row for a talk that the event already
+    has is refused with an error for that row. The row stays open, and the admin can dismiss it.
 - **Dismiss selected pending Pretalx changes** - flips `dismissed_at`.
 - **Check Pretalx now** (object-tool button at the top of the list) - synchronously re-runs
     `import_pretalx_talks --detect-only` for `settings.DEFAULT_EVENT`.
