@@ -34,10 +34,20 @@ class TestGetTalkByIdOrPretalx:
         assert result == talk
 
     def test_find_by_pretalx_id(self) -> None:
-        """Find a talk by a substring matching its pretalx_link."""
+        """Find a talk by the Pretalx code at the end of its pretalx_link."""
         talk = baker.make(Talk, pretalx_link="https://pretalx.com/event/talk/DEMO3")
         result = get_talk_by_id_or_pretalx("DEMO3", user=_superuser())
         assert result == talk
+
+    def test_pretalx_code_must_match_exactly(self) -> None:
+        """A code that is only the start of another talk's code finds nothing."""
+        baker.make(Talk, pretalx_link="https://pretalx.com/event/talk/DEMO3X")
+        assert get_talk_by_id_or_pretalx("DEMO3", user=_superuser()) is None
+
+    def test_pretalx_code_ignores_case(self) -> None:
+        """The lookup ignores case on every database, not only on SQLite."""
+        talk = baker.make(Talk, pretalx_link="https://pretalx.com/event/talk/DEMO3/")
+        assert get_talk_by_id_or_pretalx("demo3", user=_superuser()) == talk
 
     def test_without_a_user_nothing_hidden_is_reachable(self) -> None:
         """

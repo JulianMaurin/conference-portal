@@ -63,8 +63,9 @@ def get_talk_by_id_or_pretalx(
         if talk:
             return talk
 
-    # Fallback: try pretalx_id embedded in the pretalx_link
-    return qs.filter(pretalx_link__contains=f"/talk/{talk_id}").first()
+    # Fallback: match the Pretalx code exactly. A ``contains`` lookup matched by prefix, so ``AB``
+    # opened the first talk whose code merely starts with it, and was case-sensitive on PostgreSQL.
+    return qs.filter(pretalx_code_q(talk_id)).first()
 
 
 def pretalx_code_q(code: str) -> Q:
