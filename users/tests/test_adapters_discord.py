@@ -44,9 +44,11 @@ def _make_sociallogin(
     user: Any = None,
     token: str = "fake-token",
     extra_data: dict[str, Any] | None = None,
+    process: str = "login",
 ) -> MagicMock:
     """Build a mock sociallogin object for testing."""
     sl = MagicMock()
+    sl.state = {"process": process}
     sl.account.provider = provider
     sl.account.extra_data = extra_data or {"email": email, "verified": verified}
     sl.is_existing = is_existing
@@ -393,15 +395,65 @@ class TestPreSocialLogin:
         discord_settings: Any,
         user_model: type[Any],
     ) -> None:
-        """When an existing orphan social account belongs to someone else, try to merge."""
+        """Connecting a Discord account that belongs to someone else tries to merge it."""
         orphan = user_model.objects.create_user(email="orphan@test.com")
         current = user_model.objects.create_user(email="current@test.com")
         mock_fetch.return_value = {"111"}
-        sl = _make_sociallogin(is_existing=True, user=orphan)
+        sl = _make_sociallogin(is_existing=True, user=orphan, process="connect")
         request = rf.get("/")
         request.user = current
         adapter.pre_social_login(request, sl)
         mock_merge.assert_called_once_with(request, sl)
+
+    @patch.object(SocialAccountAdapter, "_add_default_event")
+    @patch.object(SocialAccountAdapter, "_try_merge_accounts")
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_declined_merge_leaves_the_owner_account_alone(
+        self,
+        mock_fetch: MagicMock,
+        mock_merge: MagicMock,
+        mock_add_event: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """A merge that is declined adds no event to the account that keeps the Discord link."""
+        owner = user_model.objects.create_user(email="owner@test.com")
+        current = user_model.objects.create_user(email="current@test.com")
+        mock_fetch.return_value = {"111"}
+        mock_merge.return_value = None  # declined: it returns instead of redirecting
+        sl = _make_sociallogin(is_existing=True, user=owner, process="connect")
+        request = rf.get("/")
+        request.user = current
+        adapter.pre_social_login(request, sl)
+        mock_add_event.assert_not_called()
+
+    @patch.object(SocialAccountAdapter, "_try_merge_accounts")
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_plain_login_while_someone_else_is_logged_in_never_merges(
+        self,
+        mock_fetch: MagicMock,
+        mock_merge: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """
+        Signing in with Discord in a browser where another user is logged in deletes no account.
+
+        Merging deletes the Discord owner's account and moves its rights, so it must follow an
+        explicit request to connect, never a sign-in that happens to find a stale session.
+        """
+        owner = user_model.objects.create_user(email="owner@test.com")
+        still_logged_in = user_model.objects.create_user(email="other@test.com")
+        mock_fetch.return_value = {"111"}
+        sl = _make_sociallogin(is_existing=True, user=owner, process="login")
+        request = rf.get("/")
+        request.user = still_logged_in
+        adapter.pre_social_login(request, sl)
+        mock_merge.assert_not_called()
 
     @patch.object(SocialAccountAdapter, "_connect_to_existing_account")
     @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")

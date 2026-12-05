@@ -14,6 +14,7 @@ from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.account.models import EmailAddress
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from allauth.socialaccount.providers.base.constants import AuthProcess
 from django.conf import settings
 from django.contrib import messages
 from django.shortcuts import redirect
@@ -145,15 +146,23 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             if not cast("CustomUser", sociallogin.user).is_active:
                 logger.warning("Discord login for inactive user; skipping side effects")
                 return
-            # Auto-merge: if the authenticated user differs from the social
-            # account owner and has an API-validated email, absorb the orphan.
+            # Auto-merge: if the authenticated user differs from the social account owner and has
+            # an API-validated email, absorb the orphan. Only when they asked to connect Discord to
+            # the account they are in. A plain Discord sign-in in a browser where someone else is
+            # still logged in would otherwise delete the Discord owner's account and hand its
+            # rights to whoever happened to be logged in.
             current_user = getattr(request, "user", None)
             if (
                 current_user is not None
                 and current_user.is_authenticated
                 and sociallogin.user != current_user
+                and sociallogin.state.get("process") == AuthProcess.CONNECT
             ):
+                # A merge that goes through redirects. One that is declined leaves the Discord
+                # account with its owner, who is not the user making this request, so nothing
+                # here may change that owner's account.
                 self._try_merge_accounts(request, sociallogin)
+                return
             self._add_default_event(cast("CustomUser", sociallogin.user))
             return
 
