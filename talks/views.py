@@ -162,6 +162,26 @@ class TalkDetailView(DetailView[Talk]):
         return context
 
 
+def _filters_active(context: dict[str, Any], search_options: SearchOptions) -> bool:
+    """
+    Return whether any filter inside the collapsible filter panel narrows the list.
+
+    The template collapses the filter block on small screens, so it needs to say whether anything
+    inside it is set: a closed panel that is quietly filtering the list would otherwise look like a
+    short list. Stale selections are already blanked, and the event filter is left out on purpose,
+    since it always has a value. The two matching switches count as well, but only with a query to
+    narrow: the search box sits outside the panel, so a closed panel is the only place that says
+    why a query returned fewer talks than expected. Without a query they filter nothing.
+    """
+    switches_narrowing = bool(search_options.query) and (
+        search_options.whole_word or search_options.case_sensitive
+    )
+    selects = ("selected_room", "selected_date", "selected_track", "selected_type")
+    return any(context[key] for key in selects) or bool(
+        context["selected_status"] or context["filter_saved"] or switches_narrowing
+    )
+
+
 class TalkListView(ListView[Talk]):
     """
     Display a list of Talk objects with filtering capabilities.
@@ -295,6 +315,42 @@ class TalkListView(ListView[Talk]):
             default_event = resolve_default_event(self.request)
             context["selected_event"] = str(default_event.pk) if default_event else ""
 
+        self._add_filter_options(context)
+        self._add_selected_filters(context)
+        search_options = self._add_search_and_status(context)
+        context["filters_active"] = _filters_active(context, search_options)
+
+        # Build a set of saved talk IDs for the current user. Anonymous visitors keep their
+        # bookmarks in the browser, so there is nothing to look up for them.
+        context["saved_talk_ids"] = (
+            SavedTalk.talk_ids_for(cast("CustomUser", self.request.user))
+            if self.request.user.is_authenticated
+            else set()
+        )
+
+        # Rating summary visibility: overall for the selected event, and per talk for ?event=all.
+        selected_event = self._resolve_selected_event()
+        context["show_rating_summary"] = _can_see_rating_summary(
+            self.request.user,
+            selected_event,
+        )
+        for talk in context["talks"]:
+            talk.show_rating_summary = _can_see_rating_summary(self.request.user, talk.event)
+        context["wants_htmx_fragment"] = wants_htmx_fragment(self.request)
+
+        # Cache streamings for the rows actually rendered to dodge per-row queries
+        # from ``talk.get_video_link`` / ``talk.get_transcription_url`` in the template, and
+        # resolve the video gate for the same rows, or both would return "" for everyone.
+        # ``object_list`` here is already a list (a paginator Page or ListView's queryset).
+        page_obj = context.get("page_obj")
+        rendered_talks = list(page_obj.object_list if page_obj else context.get("talks", []))
+        prefetch_streamings(rendered_talks)
+        unlock_video_access(rendered_talks, self.request.user)
+
+        return context
+
+    def _add_filter_options(self, context: dict[str, Any]) -> None:
+        """Add the rooms, days, tracks, and types the filter dropdowns offer."""
         # Scope filter options to selected event/search, not current room/date/track/type
         talk_qs = self._filter_options_queryset()
 
@@ -327,6 +383,8 @@ class TalkListView(ListView[Talk]):
             (ptype, Talk.PresentationType(ptype).label) for ptype in existing_types
         ]
 
+    def _add_selected_filters(self, context: dict[str, Any]) -> None:
+        """Echo back each selected filter value, blanking one the options no longer contain."""
         # Selected values: clear stale selections that no longer match the event
         selected_room = self.request.GET.get("room", "")
         room_ids = {str(room.pk) for room in context["rooms"]}
@@ -343,6 +401,9 @@ class TalkListView(ListView[Talk]):
         selected_type = self.request.GET.get("presentation_type", "")
         valid_types = {t[0] for t in context["presentation_types"]}
         context["selected_type"] = selected_type if selected_type in valid_types else ""
+
+    def _add_search_and_status(self, context: dict[str, Any]) -> SearchOptions:
+        """Add the search and status filter values, and return the parsed search options."""
         # The highlight filter takes the whole options object, not just the text, so the marks in
         # the results agree with what actually matched.
         search_options = SearchOptions.from_request(self.request)
@@ -361,49 +422,7 @@ class TalkListView(ListView[Talk]):
             ("completed", _("Completed")),
         ]
 
-        # The template collapses the filter block on small screens, so it needs to say whether
-        # anything inside it is set: a closed panel that is quietly filtering the list would
-        # otherwise look like a short list. Stale selections are already blanked above, and the
-        # event filter is left out on purpose, since it always has a value.
-        # The two matching switches count as well, but only with a query to narrow: the search box
-        # sits outside the panel, so a closed panel is the only place that says why a query
-        # returned fewer talks than expected. Without a query they filter nothing.
-        switches_narrowing = bool(search_options.query) and (
-            search_options.whole_word or search_options.case_sensitive
-        )
-        context["filters_active"] = any(
-            context[key]
-            for key in ("selected_room", "selected_date", "selected_track", "selected_type")
-        ) or bool(context["selected_status"] or context["filter_saved"] or switches_narrowing)
-
-        # Build a set of saved talk IDs for the current user. Anonymous visitors keep their
-        # bookmarks in the browser, so there is nothing to look up for them.
-        context["saved_talk_ids"] = (
-            SavedTalk.talk_ids_for(cast("CustomUser", self.request.user))
-            if self.request.user.is_authenticated
-            else set()
-        )
-
-        # Rating summary visibility: overall for the selected event, and per talk for ?event=all.
-        selected_event = self._resolve_selected_event()
-        context["show_rating_summary"] = _can_see_rating_summary(
-            self.request.user,
-            selected_event,
-        )
-        for talk in context["talks"]:
-            talk.show_rating_summary = _can_see_rating_summary(self.request.user, talk.event)
-        context["wants_htmx_fragment"] = wants_htmx_fragment(self.request)
-
-        # Cache streamings for the rows actually rendered to dodge per-row queries
-        # from ``talk.get_video_link`` / ``talk.get_transcription_url`` in the template, and
-        # resolve the video gate for the same rows, or both would return "" for everyone.
-        # ``object_list`` here is already a list (a paginator Page or ListView's queryset).
-        page_obj = context.get("page_obj")
-        rendered_talks = list(page_obj.object_list if page_obj else context.get("talks", []))
-        prefetch_streamings(rendered_talks)
-        unlock_video_access(rendered_talks, self.request.user)
-
-        return context
+        return search_options
 
     def _resolve_selected_event(self) -> Event | None:
         """Return the currently filtered event, or the default event."""
