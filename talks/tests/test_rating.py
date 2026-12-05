@@ -839,6 +839,20 @@ class TestRatingCommentsOnTalkDetailView:
         assert comments[0].comment == "Brilliant!"
         assert comments[0].user == rater
 
+    def test_a_named_rater_is_shown_by_name_not_email(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        talk: Talk,
+    ) -> None:
+        """The comment shows the rater's name, so a screenshot of the page carries no address."""
+        rater = baker.make(CustomUser, email="named-rater@example.com", display_name="Ada L.")
+        Rating.objects.create(talk=talk, user=rater, score=5, comment="Brilliant!")
+        client.force_login(admin_user)
+        html = client.get(reverse("talk_detail", args=[talk.pk])).content.decode()
+        assert "Ada L." in html
+        assert "named-rater@example.com" not in html
+
     def test_empty_comments_are_excluded(
         self,
         client: Client,

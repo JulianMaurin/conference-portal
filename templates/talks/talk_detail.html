@@ -380,7 +380,7 @@
               {% for rating in rating_comments %}
                 <li class="border-l-4 border-brand-blue pl-4">
                   <div class="flex flex-wrap items-center gap-2 text-sm text-subtle mb-1">
-                    <span class="font-medium text-muted">{{ rating.user.email }}</span>
+                    <span class="font-medium text-muted">{{ rating.user.label }}</span>
                     <span>·</span>
                     <span>{% blocktrans with score=rating.score %}{{ score }}/5{% endblocktrans %}</span>
                     <span>·</span>
