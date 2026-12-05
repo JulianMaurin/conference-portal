@@ -389,8 +389,7 @@ PYTHON
     # Download Noto font
     if [[ "$DOWNLOAD_FONT" == "true" ]]; then
         log "Downloading Noto font..."
-        mkdir -p "./assets/fonts"
-        curl --proto "$CURL_PROTO" --tlsv1.2 -sSL "https://github.com/notofonts/notofonts.github.io/raw/refs/heads/main/fonts/NotoSans/full/variable-ttf/NotoSans%5Bwdth,wght%5D.ttf" -o "./assets/fonts/NotoSans.ttf"
+        ./scripts/fetch-card-font.sh "./assets/fonts/NotoSans.ttf" || warn "Failed to download the card font"
     fi
 
     # Generate test data if requested

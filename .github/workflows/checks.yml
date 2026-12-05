@@ -79,6 +79,10 @@ jobs:
       - name: Type check (zuban)
         run: uv run --no-build zuban check
 
+      - name: Card font
+        # The social card tests draw with the pinned font file, never a system font found by name.
+        run: scripts/fetch-card-font.sh
+
       - name: Tests (pytest)
         # Defaults are CI-safe: SQLite DB, plain StaticFilesStorage, unsafe-secret-key.
         #
@@ -134,6 +138,10 @@ jobs:
         # prod holds the psycopg driver, and dev holds Faker for generate_fake_talks. The docs group
         # is not needed to run the tests.
         run: uv sync --group dev --group test --group prod --locked --no-build
+
+      - name: Card font
+        # The social card tests draw with the pinned font file, never a system font found by name.
+        run: scripts/fetch-card-font.sh
 
       - name: Tests (pytest, PostgreSQL 18)
         env:

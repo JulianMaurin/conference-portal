@@ -96,7 +96,7 @@ services:
     # Runtime hardening (defense in depth on top of the non-root, minimal image): drop every Linux
     # capability (Daphne binds the high port 8000 and needs none), block privilege escalation, and
     # run with a read-only root filesystem. The app writes only to the mounted media/logs volumes
-    # and to /tmp (matplotlib cache + HOME), so /tmp is a small writable tmpfs.
+    # and to /tmp (HOME, and Python's temporary files), so /tmp is a small writable tmpfs.
     read_only: true
     security_opt:
       - no-new-privileges:true

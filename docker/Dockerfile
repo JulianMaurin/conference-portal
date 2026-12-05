@@ -149,14 +149,13 @@ FROM ${WOLFI_BASE} AS final
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MPLCONFIGDIR=/tmp/matplotlib \
     HOME=/tmp \
     PATH="/venv/bin:$PATH"
 
 # Runtime packages, kept minimal (no curl, no vim, no compiler):
 #   python-3.14  the interpreter (dynamically linked, apk-patchable OpenSSL)
 #   tzdata       wolfi-base ships no zoneinfo; Django USE_TZ needs named time zones
-#   libstdc++    C++ runtime for the matplotlib/pandas/numpy compiled extensions (manylinux wheels
+#   libstdc++    C++ runtime for the ortools/pandas/numpy compiled extensions (manylinux wheels
 #                expect it from the system; Debian shipped it implicitly, wolfi-base does not)
 #   libffi       C ABI used by cffi (argon2-cffi)
 # ca-certificates-bundle (outbound HTTPS: Vimeo API, TLS email, the healthcheck) and busybox
@@ -199,21 +198,20 @@ COPY --from=builder --chown=root:root --chmod=0555 /staticfiles/staticfiles.json
 # Noto Sans for the social cards, pinned to a commit with its checksum. The "main" branch URL this
 # used before served whatever the font repository held that day, so two builds of the same commit
 # could draw different cards. A font rarely needs an update; to take one, put the new commit in the
-# URL and the sha256 of the downloaded file in --checksum.
+# URL and the sha256 of the downloaded file in --checksum, and the same two in
+# scripts/fetch-card-font.sh, which local development and CI use.
 ADD --chmod=0444 --checksum=sha256:ae80a5e79e4afbf493e9f4684ec4988e6a861b3598102ee48950b4b7a754cdff \
     "https://github.com/notofonts/notofonts.github.io/raw/28b15b4b43b7bed62b5cf6e6b0b5ff5846270535/fonts/NotoSans/full/variable-ttf/NotoSans%5Bwdth,wght%5D.ttf" \
     /usr/share/fonts/truetype/noto/NotoSans.ttf
 
 # Fail the BUILD (not production) if any compiled extension cannot resolve a runtime shared library
 # in this minimal image, and confirm the TLS trust store is wired up for outbound HTTPS. Cheap
-# insurance for the hardened base; uses a throwaway matplotlib cache and leaves no artifacts.
-RUN MPLCONFIGDIR=/tmp/build-cache python -c "\
+# insurance for the hardened base, and it leaves no artifacts.
+RUN python -c "\
     import ssl; ssl.create_default_context(); \
-    import django, numpy, pandas, matplotlib; matplotlib.use('Agg'); \
-    import matplotlib.pyplot, PIL.Image, argon2, psycopg; \
+    import django, numpy, pandas, PIL.Image, PIL.ImageFont, argon2, psycopg; \
     from ortools.sat.python import cp_model; cp_model.CpSolver(); \
-    print('native import + TLS smoke test: OK')" \
-    && rm -rf /tmp/build-cache
+    print('native import + TLS smoke test: OK')"
 
 # Run entrypoint script
 COPY --chown=root:root --chmod=0555 ./docker/docker-entrypoint.sh /usr/local/bin/

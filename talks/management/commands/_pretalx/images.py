@@ -18,7 +18,6 @@ import httpx2
 from django.conf import settings
 from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.db import transaction
-from matplotlib import font_manager
 from PIL import Image, ImageDraw, ImageFont, ImageOps, features
 from pilmoji import Pilmoji  # type: ignore[attr-defined]
 from pilmoji.source import BaseSource
@@ -511,38 +510,23 @@ class TalkImageGenerator:
     @staticmethod
     def _resolve_font_path() -> str:
         """
-        Return the font file path from settings or by searching system fonts.
+        Return ``settings.TALK_CARD_FONT``, the path of the font file the cards are drawn with.
 
-        Resolution order:
-
-        1. ``settings.TALK_CARD_FONT``: explicit path to a ``.ttf`` / ``.otf`` file.
-        2. ``settings.TALK_CARD_FONT_NAME`` (default ``"Noto Sans"``): looked
-           up via :func:`matplotlib.font_manager.findfont`.
+        Only that one file is used, never a font found by name on the host, so a laptop, CI, and the
+        Docker image draw the same card. scripts/fetch-card-font.sh downloads it, and the Docker
+        build pins the same file.
 
         Raises
         ------
         FileNotFoundError
-            If neither approach yields a usable font file.
+            If the file is missing.
         """
-        font_path = getattr(settings, "TALK_CARD_FONT", None)
-        if font_path and Path(font_path).exists():
+        font_path = Path(settings.TALK_CARD_FONT)
+        if font_path.is_file():
             return str(font_path)
-
-        font_name: str = getattr(settings, "TALK_CARD_FONT_NAME", "Noto Sans")
-        try:
-            resolved = font_manager.findfont(
-                font_manager.FontProperties(family=font_name),
-                fallback_to_default=False,
-            )
-        except ValueError:
-            resolved = None
-
-        if resolved and Path(resolved).exists():
-            return resolved
-
         msg = (
-            f"Font '{font_name}' not found. "
-            "Install the font or set TALK_CARD_FONT to an explicit path."
+            f"Card font not found at {font_path}. Run scripts/fetch-card-font.sh, or set "
+            "TALK_CARD_FONT to the path of a .ttf or .otf file."
         )
         raise FileNotFoundError(msg)
 

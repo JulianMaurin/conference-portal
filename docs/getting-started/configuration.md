@@ -305,10 +305,9 @@ importer modes and workflow.
 
 The app renders talk social cards with a font that you can change.
 
-| Variable              | Default                     | Purpose                                       |
-| --------------------- | --------------------------- | --------------------------------------------- |
-| `TALK_CARD_FONT`      | `assets/fonts/NotoSans.ttf` | Path to the TrueType font used for card text. |
-| `TALK_CARD_FONT_NAME` | `Noto Sans`                 | Font family name reported in card metadata.   |
+| Variable         | Default                     | Purpose                                       |
+| ---------------- | --------------------------- | --------------------------------------------- |
+| `TALK_CARD_FONT` | `assets/fonts/NotoSans.ttf` | Path to the TrueType font used for card text. |
 
 ## Logging
 

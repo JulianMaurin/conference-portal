@@ -57,21 +57,17 @@ still renders, using the default white palette.
 
 ## Fonts
 
-Text is drawn with Noto Sans, resolved by `_resolve_font_path` in this order:
+Text is drawn with Noto Sans, loaded from the file that `settings.TALK_CARD_FONT` names (default
+`assets/fonts/NotoSans.ttf`). The app never searches the host for a font by name, because a
+different font on a laptop or a CI runner would draw a different card. If the file is missing,
+generation raises a `FileNotFoundError` that names the script to run.
 
-1. `settings.TALK_CARD_FONT`, an explicit path to a `.ttf` or `.otf` file, if it exists.
-2. Otherwise `settings.TALK_CARD_FONT_NAME` (default `Noto Sans`), looked up through matplotlib's
-    font manager.
-
-If neither resolves, generation raises a `FileNotFoundError` telling the operator to install the
-font or set `TALK_CARD_FONT`.
-
-For local development the setup script downloads Noto Sans automatically. When `DOWNLOAD_FONT` is
-`true` (the default),
-[`scripts/dev-setup.sh`](https://github.com/PioneersHub/conference-portal/blob/main/scripts/dev-setup.sh)
-fetches the variable Noto Sans TTF into `assets/fonts/NotoSans.ttf`. Noto Sans is chosen for its
-broad script and emoji coverage, so speaker names and titles in many languages render without
-missing glyphs.
+[`scripts/fetch-card-font.sh`](https://github.com/PioneersHub/conference-portal/blob/main/scripts/fetch-card-font.sh)
+downloads the font from a pinned commit and checks its SHA-256. The Docker build pins the same file,
+so local development, CI, and production draw identical cards. The setup script runs it when
+`DOWNLOAD_FONT` is `true` (the default), and the CI test jobs run it before pytest. Noto Sans is
+chosen for its broad script and emoji coverage, so speaker names and titles in many languages render
+without missing glyphs.
 
 ## Avatars: download, cap, and cache
 
