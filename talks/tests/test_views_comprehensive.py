@@ -1206,3 +1206,24 @@ class TestUnscheduledTalksAreNotUpcoming:
         context = client.get(reverse("talk_list")).context
         assert FAR_FUTURE.year not in {d.year for d in context["dates"]}
         assert context["has_multiple_years"] is False
+
+    def test_unscheduled_talk_hides_sentinel_in_list_and_detail(
+        self, client: Client, user: CustomUser, event: Event, talks: tuple[Talk, Talk]
+    ) -> None:
+        """Unscheduled talks show an unscheduled label instead of 2050, None, or a grid link."""
+        _scheduled, unscheduled = talks
+        assert not unscheduled.is_scheduled
+        assert not unscheduled.is_upcoming()
+
+        user.staff_events.add(event)
+        client.force_login(user)
+
+        list_html = client.get(reverse("talk_list")).content.decode()
+        assert "UNSCHEDULED" in list_html
+
+        detail_response = client.get(reverse("talk_detail", args=[unscheduled.pk]))
+        detail_html = detail_response.content.decode()
+        assert detail_response.status_code == HTTPStatus.OK
+        assert "2050" not in detail_html
+        assert "Unscheduled" in detail_html
+        assert detail_response.context["staff_grid_url"] == ""

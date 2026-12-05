@@ -127,7 +127,10 @@ class TalkDetailView(DetailView[Talk]):
         # Administrators fill spots rather than ask, so their link says so.
         context["staff_grid_url"] = (
             staffing_grid_url(Duty(talk))
-            if can_see_staff and talk.start_time + talk.duration > timezone.now()
+            if can_see_staff
+            and talk.is_scheduled
+            and talk.room_id
+            and talk.start_time + talk.duration > timezone.now()
             else ""
         )
         context["staffing_admin"] = is_staffing_admin(cast("CustomUser", self.request.user))

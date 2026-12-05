@@ -59,20 +59,26 @@
         </div>
         <!-- Time, Location, Type and Track -->
         <div class="box-muted mb-8">
-          <div class="grid sm:grid-cols-3 gap-4 text-muted mb-3">
-            <div>
-              <div class="text-sm text-subtle">{% trans "Date" %}</div>
-              <div>{{ talk.start_time|date:"l, F j, Y" }}</div>
+          {% if talk.is_scheduled %}
+            <div class="grid sm:grid-cols-3 gap-4 text-muted mb-3">
+              <div>
+                <div class="text-sm text-subtle">{% trans "Date" %}</div>
+                <div>{{ talk.start_time|date:"l, F j, Y" }}</div>
+              </div>
+              <div>
+                <div class="text-sm text-subtle">{% trans "Time" %}</div>
+                <div>{{ talk.start_time|date:"g:i A" }} - {{ talk.end_time|date:"g:i A" }}</div>
+              </div>
+              {% if talk.room %}
+                <div>
+                  <div class="text-sm text-subtle">{% trans "Room" %}</div>
+                  <div>{{ talk.room }}</div>
+                </div>
+              {% endif %}
             </div>
-            <div>
-              <div class="text-sm text-subtle">{% trans "Time" %}</div>
-              <div>{{ talk.start_time|date:"g:i A" }} - {{ talk.end_time|date:"g:i A" }}</div>
-            </div>
-            <div>
-              <div class="text-sm text-subtle">{% trans "Room" %}</div>
-              <div>{{ talk.room }}</div>
-            </div>
-          </div>
+          {% else %}
+            <p class="text-muted mb-3">{% trans "Unscheduled (date, time, and room to be announced)" %}</p>
+          {% endif %}
           <div class="flex flex-wrap gap-2">
             <span class="badge badge-green px-3 py-1">
               {% svg 'presentation-chart-bar' "h-4 w-4 mr-1" %}

@@ -1075,17 +1075,22 @@ class Talk(models.Model):
 
         return self.TalkTiming.CURRENT
 
+    @property
+    def is_scheduled(self) -> bool:
+        """Return False when the talk still carries the ``FAR_FUTURE`` unscheduled sentinel."""
+        return self.start_time.year != FAR_FUTURE.year
+
     def is_upcoming(self) -> bool:
         """
         Check if the talk is upcoming.
 
-        Returns True if the talk is scheduled in the future, otherwise False.
+        Returns True if the talk has a real future slot, otherwise False.
         """
-        return self.get_timing() == self.TalkTiming.UPCOMING
+        return self.is_scheduled and self.get_timing() == self.TalkTiming.UPCOMING
 
     def is_current(self) -> bool:
         """Return True if the talk is currently happening (within the timing margin)."""
-        return self.get_timing() == self.TalkTiming.CURRENT
+        return self.is_scheduled and self.get_timing() == self.TalkTiming.CURRENT
 
     def has_active_streaming(self) -> bool:
         """

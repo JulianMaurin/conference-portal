@@ -171,7 +171,12 @@
                 the title, which left the title about twelve characters wide on a phone.
               {% endcomment %}
               <div class="flex flex-wrap items-center gap-2 mb-1 text-sm">
-                {% if talk.is_current %}
+                {% if not talk.is_scheduled %}
+                  <span class="badge badge-gray whitespace-nowrap">
+                    {% svg 'calendar' "h-3 w-3 mr-1" %}
+                    {% trans "UNSCHEDULED" %}
+                  </span>
+                {% elif talk.is_current %}
                   <span class="badge badge-orange whitespace-nowrap">
                     {% svg 'clock' "h-3 w-3 mr-1" %}
                     {% trans "HAPPENING NOW" %}
@@ -187,8 +192,10 @@
                     {% trans "COMPLETED" %}
                   </span>
                 {% endif %}
-                <span class="badge badge-gray whitespace-nowrap">{{ talk.start_time|date:"D, g:i A" }}</span>
-                <span class="badge badge-gray">{{ talk.room }}</span>
+                {% if talk.is_scheduled %}
+                  <span class="badge badge-gray whitespace-nowrap">{{ talk.start_time|date:"D, g:i A" }}</span>
+                {% endif %}
+                {% if talk.room %}<span class="badge badge-gray">{{ talk.room }}</span>{% endif %}
               </div>
               <a href="{% url 'talk_detail' talk.pk %}"
                  class="link-title text-base sm:text-lg after:absolute after:inset-0 after:content-['']">
