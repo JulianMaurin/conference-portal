@@ -66,6 +66,10 @@ The shared rule on the server side is simple: a request is from HTMX when it car
 encapsulates that check, and views branch on it to return either a full page or just the fragment
 that changed.
 
+Because one URL can return two different bodies, `event_talks.middleware.VaryOnHtmxMiddleware` adds
+`Vary: HX-Request` to every response. Without it, the browser can cache a fragment under the page
+URL and show the fragment alone on a back navigation.
+
 ### Common patterns
 
 - **Live dashboard updates.** The home page (`home.html`) has two containers that poll on a timer:
