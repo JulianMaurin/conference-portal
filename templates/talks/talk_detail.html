@@ -253,12 +253,18 @@
     </script>
   {% endif %}
   {% if talk.get_video_link and talk.video_provider.lower == "youtube" %}
-    <script src="https://www.youtube.com/iframe_api"></script>
+    {% comment %}
+      The API calls onYouTubeIframeAPIReady once YT.Player exists. Building the player on
+      DOMContentLoaded instead raced the API, which loads its player code after the script
+      itself, so the player was usually missing and "Jump to" did nothing. Defined before the
+      API script so it is there when the API looks for it.
+    {% endcomment %}
     <script nonce="{{ csp_nonce }}">
-      document.addEventListener('DOMContentLoaded', function() {
+      globalThis.onYouTubeIframeAPIReady = function() {
         const iframe = document.querySelector('#video-iframe');
-
-      if (iframe) {
+        if (!iframe) {
+          return;
+        }
         const player = new YT.Player(iframe.id, {
           events: {
             onReady: () => {
@@ -274,8 +280,8 @@
             },
           }
         });
-      }
-    });
+      };
     </script>
+    <script src="https://www.youtube.com/iframe_api"></script>
   {% endif %}
 {% endblock content %}

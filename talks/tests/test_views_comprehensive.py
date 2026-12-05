@@ -145,6 +145,9 @@ class TestTalkDetailView:
         content = response.content.decode()
         assert "youtube.com/iframe_api" in content
         assert "seekTo" in content
+        # The player is built in the API's ready callback, defined before the API script loads.
+        # Built on DOMContentLoaded it raced the API: YT.Player was missing and "Jump to" was dead.
+        assert content.index("onYouTubeIframeAPIReady") < content.index("youtube.com/iframe_api")
 
     @override_settings(SHOW_UPCOMING_TALKS_LINKS=True)
     def test_talk_detail_no_n_plus_one(self, client: Client, user: CustomUser) -> None:
