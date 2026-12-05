@@ -1,9 +1,18 @@
 """Regression tests for security-sensitive Django settings."""
 
+import io
+import json
+import logging
+from typing import TYPE_CHECKING, Any
+
 import pytest
 from allauth.core.internal.ratelimit import parse_rates
 from django.conf import settings
 from markdownify.templatetags.markdownify import markdownify
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @pytest.mark.parametrize("action", ["login_failed", "request_login_code", "confirm_email"])
@@ -128,3 +137,44 @@ def test_the_image_ships_every_local_app(app: str) -> None:
 def test_every_local_app_logs_to_the_error_file(app: str) -> None:
     """A local app without its own logger falls through to the root one and skips error.log."""
     assert "error_file" in settings.LOGGING["loggers"].get(app, {}).get("handlers", []), app
+
+
+def _json_log_line(logger_name: str, emit: Callable[[logging.Logger], None]) -> dict[str, Any]:
+    """Send one record through the configured JSON file formatter and return the parsed line."""
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    formatter_config = dict(settings.LOGGING["formatters"]["json_formatter"])
+    formatter_class = formatter_config.pop("()")
+    handler.setFormatter(formatter_class(**formatter_config))
+    logger = logging.getLogger(logger_name)
+    logger.addHandler(handler)
+    try:
+        emit(logger)
+    finally:
+        logger.removeHandler(handler)
+    line: dict[str, Any] = json.loads(stream.getvalue())
+    return line
+
+
+def test_stdlib_errors_reach_the_json_log_with_their_traceback() -> None:
+    """
+    A Django error record keeps its time, level, logger and stack trace in the JSON log.
+
+    Standard-library records skip the structlog processors, so without the formatter's own chain a
+    500 reached error.log as a bare message with an unrendered traceback object.
+    """
+
+    def emit(logger: logging.Logger) -> None:
+        try:
+            raise ZeroDivisionError  # noqa: TRY301
+        except ZeroDivisionError:
+            logger.exception("Internal Server Error: /x")
+
+    line = _json_log_line("test.stdlib.json", emit)
+
+    assert line["level"] == "error"
+    assert line["logger"] == "test.stdlib.json"
+    assert "timestamp" in line
+    assert "ZeroDivisionError" in line["exception"]
+    assert "Traceback" in line["exception"]
+    assert "exc_info" not in line

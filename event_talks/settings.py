@@ -639,6 +639,15 @@ log_dir.mkdir(parents=True, exist_ok=True)
 
 _TIMED_ROTATING_FILE_HANDLER = "logging.handlers.TimedRotatingFileHandler"
 
+# Records from the standard library (Django itself, allauth, ...) skip the structlog processors
+# configured further down, so they need their timestamp, level and logger name added here. Without
+# this chain a Django 500 reached error.log as a bare message with an unrendered traceback object.
+_LOG_FOREIGN_PRE_CHAIN = [
+    structlog.stdlib.add_log_level,
+    structlog.stdlib.add_logger_name,
+    structlog.processors.TimeStamper(fmt="iso"),
+]
+
 # https://docs.djangoproject.com/en/dev/ref/settings/#logging
 LOGGING: dict[str, Any] = {
     "version": 1,
@@ -646,11 +655,22 @@ LOGGING: dict[str, Any] = {
     "formatters": {
         "colored_console": {
             "()": structlog.stdlib.ProcessorFormatter,
-            "processor": structlog.dev.ConsoleRenderer(colors=True),
+            "foreign_pre_chain": _LOG_FOREIGN_PRE_CHAIN,
+            "processors": [
+                structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                # The console renderer prints the traceback itself.
+                structlog.dev.ConsoleRenderer(colors=True),
+            ],
         },
         "json_formatter": {
             "()": structlog.stdlib.ProcessorFormatter,
-            "processor": structlog.processors.JSONRenderer(),
+            "foreign_pre_chain": _LOG_FOREIGN_PRE_CHAIN,
+            "processors": [
+                structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                # JSON cannot hold a traceback object, so render it as text first.
+                structlog.processors.format_exc_info,
+                structlog.processors.JSONRenderer(),
+            ],
         },
     },
     "handlers": {
