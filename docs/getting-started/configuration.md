@@ -391,6 +391,7 @@ lists them commented out.
 | `CONTAINER_PREFIX`       | the site's domain                 | Prefix of the container, volume, and network names. The deploy uses it.     |
 | `IMAGE_NAME`             | `ghcr.io/pioneershub/event-talks` | Image of the `django` service. The deploy script sets it.                   |
 | `IMAGE_TAG`              | a git sha                         | Tag of that image. The deploy script sets it and rolls back to the old one. |
+| `DJANGO_HOST_PORT`       | `8000`                            | Port on `127.0.0.1` the app is published on. One per site on a host.        |
 | `POSTGRES_USER`          | placeholder                       | Database user created by the `db` service. Must match `DATABASE_URL`.       |
 | `POSTGRES_PASSWORD`      | placeholder                       | That user's password. Must match `DATABASE_URL`.                            |
 | `POSTGRES_DB`            | placeholder                       | Database created by the `db` service. Must match `DATABASE_URL`.            |

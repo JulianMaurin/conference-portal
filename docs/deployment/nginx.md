@@ -30,8 +30,8 @@ buffers, and uses 60-second connect/send/read timeouts.
 !!! note "Bind only to localhost"
 
     `compose.yaml` publishes Daphne on `127.0.0.1:8000`, so the app is only reachable from Nginx on the
-    same host. If you co-locate a second site, give it a different host port and a matching upstream
-    here.
+    same host. If you co-locate a second site, set `DJANGO_HOST_PORT` in its `.env` to a free port and
+    point its upstream here at that port.
 
 ### TLS and Let's Encrypt
 

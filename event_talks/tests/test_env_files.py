@@ -28,6 +28,7 @@ _ENV_READ = re.compile(r"(?<!\w)env(?:\.\w+)?\(\s*\"([A-Z][A-Z0-9_]*)\"")
 COMPOSE_ONLY = {
     "COMPOSE_BAKE",
     "CONTAINER_PREFIX",
+    "DJANGO_HOST_PORT",
     "DJANGO_SETTINGS_MODULE",
     "DOCKER_PLATFORM",
     "IMAGE_NAME",

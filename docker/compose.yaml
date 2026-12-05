@@ -115,7 +115,9 @@ services:
       - ${MOUNT_MEDIA_ROOT}:${DJANGO_MEDIA_ROOT}
       - ${MOUNT_LOGS_DIR}:${DJANGO_LOGS_DIR}
     ports:
-      - "127.0.0.1:8000:8000"
+      # Loopback only: nginx on the host is the public entry. Each site on one host needs its own
+      # port, which its nginx upstream points at.
+      - "127.0.0.1:${DJANGO_HOST_PORT:-8000}:8000"
     healthcheck:
       # Pure-Python probe (no curl/wget in the hardened image); asserts HTTP 200 so a redirect or
       # degraded response is not read as healthy.

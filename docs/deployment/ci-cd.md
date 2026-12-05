@@ -243,9 +243,10 @@ ______________________________________________________________________
 Each target is its own compose project (own `.env`, volumes, `CONTAINER_PREFIX`), and the deploy is
 keyed to the target's own server via that environment's `SSH_HOST`, so the simplest layout is **one
 site per host**. To co-locate two sites on one host you must also give each its own published host
-port: `compose.yaml` binds `127.0.0.1:8000`, so a second site on the same host needs a different
-host port (and a matching Nginx upstream). The deploy health-check itself is port-agnostic (it reads
-the container's health status), so only the published host port needs changing per target.
+port: `compose.yaml` binds `127.0.0.1:${DJANGO_HOST_PORT}` (default 8000), so set `DJANGO_HOST_PORT`
+in the second site's `.env` to a free port, and point its Nginx upstream at it. The deploy
+health-check itself is port-agnostic (it reads the container's health status), so only the published
+host port needs changing per target.
 
 ## Day-to-day
 
