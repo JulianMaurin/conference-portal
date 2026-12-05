@@ -53,7 +53,7 @@ dependencies = [
     "pillow>=13.0.0",
     "pilmoji>=2.0.5",
     "pydantic>=2.14.4",
-    "sentry-sdk[django]>=3.0.2",
+    "sentry-sdk>=3.0.2",
     "structlog>=26.1.0",
     "tenacity>=9.2.1",
 ]
