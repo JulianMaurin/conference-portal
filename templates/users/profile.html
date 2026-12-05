@@ -102,6 +102,16 @@
       {% endif %}
     </div>
     <div class="section-gap mt-8 pt-6 border-strong">
+      <h2 class="text-lg font-semibold mb-2">{% trans "Private Talk Notes" %}</h2>
+      <p class="text-sm text-subtle mb-3">
+        {% trans "Download all of your private talk notes as a single Markdown file." %}
+      </p>
+      <a href="{% url 'export_notes_markdown' %}"
+         class="btn-secondary inline-flex items-center justify-center min-h-11 rounded text-sm">
+        {% trans "Export notes (.md)" %}
+      </a>
+    </div>
+    <div class="section-gap mt-8 pt-6 border-strong">
       <h2 class="text-lg font-semibold mb-2">{% trans "Connected Accounts" %}</h2>
       {% if not has_discord %}
         <p class="text-sm text-subtle mb-2">{% trans "Link your Discord account to sign in with either method." %}</p>

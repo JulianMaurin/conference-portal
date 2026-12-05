@@ -24,6 +24,8 @@ MIN_RATING_SCORE = 1
 MAX_RATING_SCORE = 5
 # Upper bound for the free-text comment attached to a rating
 COMMENT_MAX_LENGTH = 2000
+# Upper bound for private per-talk attendee notes
+NOTE_MAX_LENGTH = 10_000
 
 
 class Rating(models.Model):
@@ -175,3 +177,44 @@ class AttendeeCalendarToken(models.Model):
         self.token = _new_attendee_calendar_token()
         self.save(update_fields=["token", "rotated_at"])
         return self.token
+
+
+class TalkNote(models.Model):
+    """Private per-talk Markdown note owned strictly by one attendee."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="talk_notes",
+        help_text=_("Attendee who wrote this private note"),
+    )
+    talk = models.ForeignKey(
+        "talks.Talk",
+        on_delete=models.CASCADE,
+        related_name="notes",
+        help_text=_("Talk this private note belongs to"),
+    )
+    content = models.TextField(
+        blank=True,
+        max_length=NOTE_MAX_LENGTH,
+        help_text=_("Private note content (plain text or Markdown)"),
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Metadata for TalkNote."""
+
+        verbose_name = _("Talk note")
+        verbose_name_plural = _("Talk notes")
+        ordering: ClassVar[list[str]] = ["-updated_at"]
+        constraints: ClassVar[list[models.UniqueConstraint]] = [
+            models.UniqueConstraint(
+                fields=["user", "talk"],
+                name="unique_user_talk_note",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return a short label identifying the note owner and talk."""
+        return f"Note by {self.user} on {self.talk}"

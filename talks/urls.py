@@ -30,6 +30,7 @@ from .views_ical import (
     talk_ical_view,
 )
 from .views_kiosk import kiosk_view
+from .views_notes import export_notes_markdown, save_talk_note
 from .views_qa import (
     QuestionCreateView,
     QuestionListView,
@@ -75,6 +76,8 @@ urlpatterns = [
     path("<int:talk_id>/rating-stats/", get_talk_rating_stats, name="talk_rating_stats"),
     # Save/Bookmark URLs
     path("<int:talk_id>/save/", toggle_save_talk, name="toggle_save_talk"),
+    path("<int:talk_id>/note/", save_talk_note, name="save_talk_note"),
+    path("notes/export.md", export_notes_markdown, name="export_notes_markdown"),
     path("saved/merge/", merge_saved_talks, name="merge_saved_talks"),
     path("saved/calendar.ics", saved_talks_ical_view, name="saved_talks_ical"),
     path(

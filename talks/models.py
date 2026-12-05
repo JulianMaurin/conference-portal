@@ -1383,9 +1383,11 @@ from talks.models_rating import (  # noqa: E402
     COMMENT_MAX_LENGTH,
     MAX_RATING_SCORE,
     MIN_RATING_SCORE,
+    NOTE_MAX_LENGTH,
     AttendeeCalendarToken,
     Rating,
     SavedTalk,
+    TalkNote,
 )
 
 
@@ -1404,6 +1406,7 @@ __all__ = [
     "MAX_TALK_TITLE_LENGTH",
     "MAX_TRACK_NAME_LENGTH",
     "MIN_RATING_SCORE",
+    "NOTE_MAX_LENGTH",
     "TIMING_MARGIN",
     "AttendeeCalendarToken",
     "PendingPretalxChange",
@@ -1414,5 +1417,6 @@ __all__ = [
     "Speaker",
     "Streaming",
     "Talk",
+    "TalkNote",
     "TalkQuerySet",
 ]

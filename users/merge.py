@@ -18,7 +18,7 @@ from staffing.models import AllocationRun, Assignment, GivenUp, SwapOffer, Volun
 from talks.models import Speaker, Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
-from talks.models_rating import Rating, SavedTalk
+from talks.models_rating import Rating, SavedTalk, TalkNote
 from users.models import Ticket
 
 
@@ -38,6 +38,7 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (Ticket, "user", ()),
     (SavedTalk, "user", (("talk",),)),
     (Rating, "user", (("talk",),)),
+    (TalkNote, "user", (("talk",),)),
     (Question, "user", ()),
     (QuestionVote, "user", (("question",),)),
     (Answer, "user", ()),

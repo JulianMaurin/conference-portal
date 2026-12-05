@@ -461,6 +461,9 @@
             </div>
           </section>
         {% endif %}
+        {% if user.is_authenticated %}
+          {% include "talks/partials/note_widget.html" %}
+        {% endif %}
         {% comment %}
           Action buttons: full-width blocks stacked on a phone, a row from sm up. Three
           half-wrapped buttons at 360px were both hard to hit and hard to read.

@@ -44,6 +44,8 @@ CLOSED_ENDPOINTS = [
     ("delete_rating", "talk", "post"),
     ("talk_rating_stats", "talk", "get"),
     ("toggle_save_talk", "talk", "post"),
+    ("save_talk_note", "talk", "post"),
+    ("export_notes_markdown", "none", "get"),
     ("merge_saved_talks", "none", "post"),
     ("saved_talks_ical", "none", "get"),
     ("saved_talks_feed_rotate", "none", "post"),

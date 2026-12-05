@@ -36,6 +36,7 @@ from .models import (
     Room,
     SavedTalk,
     Talk,
+    TalkNote,
     TalkQuerySet,
     can_answer_officially,
     prefetch_streamings,
@@ -161,6 +162,10 @@ class TalkDetailView(DetailView[Talk]):
                 talk=talk,
                 user=self.request.user,
             ).exists()
+            context["user_note"] = TalkNote.objects.filter(
+                talk=talk,
+                user=self.request.user,
+            ).first()
 
         # Expose rating comments to superusers only. The field is otherwise kept private
         # (hence the admin-only copy in the Rating model's help_text), but superusers need to
