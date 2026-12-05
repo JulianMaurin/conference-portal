@@ -6,6 +6,8 @@
 # 0-byte file and still exit 0. Here the required env vars are checked, the dump goes to a temp
 # file, and that file is only promoted to the final name once pg_dump actually succeeds.
 set -euo pipefail
+# The dump holds attendee data, so only the user running the backup may read it.
+umask 077
 
 : "${POSTGRES_CONTAINER:?Set POSTGRES_CONTAINER to the running Postgres container name}"
 : "${BKP_DIR:?Set BKP_DIR to the directory where backups should be written}"
@@ -16,8 +18,9 @@ timestamp="$(date +%Y-%m-%d_%H-%M-%S)"
 final="${BKP_DIR}/${timestamp}-postgres-backup.sql"
 tmp="${final}.partial"
 
-# POSTGRES_USER / POSTGRES_DB are resolved inside the container, hence the single quotes.
-if ! docker exec -t "${POSTGRES_CONTAINER}" \
+# POSTGRES_USER / POSTGRES_DB are resolved inside the container, hence the single quotes. No -t:
+# a TTY turns line endings into CRLF and mixes pg_dump's stderr into the dump file.
+if ! docker exec "${POSTGRES_CONTAINER}" \
     sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "${tmp}"; then
     rm -f "${tmp}"
     echo "pg_dump failed; no backup written." >&2
