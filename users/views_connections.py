@@ -172,6 +172,7 @@ def _add_email_limit() -> RateLimit:
     )
 
 
+@transaction.non_atomic_requests
 @require_http_methods(["GET", "POST"])
 def add_email_view(request: HttpRequest) -> HttpResponse:
     """
@@ -180,6 +181,9 @@ def add_email_view(request: HttpRequest) -> HttpResponse:
     Step 1: accept an email, validate it against the authorization API, and send a code. The code,
     email, and expiry are stored in the session. On success the user is redirected to the
     confirmation page.
+
+    Opts out of ``ATOMIC_REQUESTS`` because this view performs no database writes and calls the
+    external ticket-validation API.
     """
     user = cast("CustomUser", request.user)
 

@@ -53,6 +53,19 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
     Supports event selection: the user picks which event they purchased a ticket for.
     """
 
+    @classmethod
+    def as_view(cls, **initkwargs: Any) -> Any:
+        """
+        Return the view wrapped in ``non_atomic_requests``.
+
+        ``form_valid`` calls the external ticket-validation API before any database write. Under
+        ``ATOMIC_REQUESTS=True``, Django would otherwise keep a transaction and database connection
+        open for the entire HTTP call, including retries. The database writes that follow (new user
+        creation and login-code initiation) each run inside their own ``transaction.atomic()``
+        block.
+        """
+        return transaction.non_atomic_requests(super().as_view(**initkwargs))
+
     def _resolve_event(self) -> Event | None:
         """Resolve the selected event from POST data and persist it in the session."""
         event_slug = self.request.POST.get("event", "")
@@ -131,9 +144,8 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         existing_user = UserModel.objects.for_login_email(email)
         if existing_user is None:
             try:
-                # A savepoint, so a failed insert does not abort the request's transaction
-                # (ATOMIC_REQUESTS): on PostgreSQL the next query would raise and turn the form
-                # error below into a 500.
+                # Explicit transaction: the view opts out of ATOMIC_REQUESTS so the ticket-API call
+                # above does not hold a connection open, while user creation stays atomic.
                 with transaction.atomic():
                     response = self._create_new_user(email, email_hash)
             except (IntegrityError, ValidationError) as exc:
@@ -161,9 +173,10 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         # Granted when the login completes, not now: so far the email is only typed, not proven.
         remember_login_access(self.request, email, pending)
 
-        # Proceed with standard login code process
+        # Proceed with standard login code process inside an explicit transaction.
         logger.info("Form is valid", email=email_hash)
-        return super().form_valid(form)  # type: ignore[return-value]
+        with transaction.atomic():
+            return super().form_valid(form)  # type: ignore[return-value]
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """

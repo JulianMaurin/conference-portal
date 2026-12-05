@@ -1,8 +1,10 @@
 """Tests for event-related logic in the user views (login flow)."""
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from django.db import connection
 from django.http import HttpResponse, HttpResponseRedirect
 from django.test import RequestFactory
 from django.urls import reverse
@@ -254,3 +256,86 @@ class TestGetContextDataEvents:
         settings.DEFAULT_EVENT = "test-default-2025"  # type: ignore[attr-defined]
         response = client.get(reverse("account_login"))
         assert response.context["default_event_slug"] == "test-default-2025"
+
+
+@pytest.mark.django_db(transaction=True)
+class TestLoginValidationOutsideTransaction:
+    """
+    External ticket-API calls on the login path must not hold an open database transaction.
+
+    ``ATOMIC_REQUESTS`` is enabled globally. Uses ``transaction=True`` so pytest-django does not
+    wrap the test itself in an outer transaction that would mask ``connection.in_atomic_block``.
+    """
+
+    def test_ticket_api_call_runs_outside_transaction(
+        self,
+        client: Client,
+        mocker: MockerFixture,
+        allauth_settings: None,
+    ) -> None:
+        """POSTing to the login view calls the ticket API with ``in_atomic_block`` False."""
+        assert connection.settings_dict["ATOMIC_REQUESTS"] is True
+        event = Event.objects.create(
+            name="Private Conf",
+            slug="private-conf",
+            year=2026,
+            is_active=True,
+            visibility=Event.Visibility.HIDDEN,
+            validation_api_url="https://tickets.example.com/validate",
+        )
+        observed_atomic: list[bool] = []
+
+        def fake_post(email: str, api_url: str, headers: dict[str, str]) -> dict[str, Any]:
+            del email, api_url, headers
+            observed_atomic.append(connection.in_atomic_block)
+            return {"valid": True}
+
+        mocker.patch("users.adapters._post_validation_request", side_effect=fake_post)
+        mocker.patch("users.adapters._get_oauth_token", return_value=None)
+        mocker.patch("users.views.flows.login_by_code.LoginCodeVerificationProcess.initiate")
+
+        response = client.post(
+            reverse("account_login"),
+            {"email": "attendee@example.com", "event": event.slug},
+        )
+
+        assert response.status_code == HTTPStatus.FOUND
+        assert observed_atomic == [False]
+
+    def test_add_email_ticket_api_call_runs_outside_transaction(
+        self,
+        client: Client,
+        mocker: MockerFixture,
+        user_model: Any,
+    ) -> None:
+        """POSTing to add-email calls the ticket API with ``in_atomic_block`` False."""
+        assert connection.settings_dict["ATOMIC_REQUESTS"] is True
+        event = Event.objects.create(
+            name="Private Conf",
+            slug="private-add-email",
+            year=2026,
+            is_active=True,
+            visibility=Event.Visibility.HIDDEN,
+            validation_api_url="https://tickets.example.com/validate",
+        )
+        user = user_model.objects.create_user(email="discord@example.com", is_active=True)
+        client.force_login(user)
+
+        observed_atomic: list[bool] = []
+
+        def fake_post(email: str, api_url: str, headers: dict[str, str]) -> dict[str, Any]:
+            del email, api_url, headers
+            observed_atomic.append(connection.in_atomic_block)
+            return {"valid": True}
+
+        mocker.patch("users.adapters._post_validation_request", side_effect=fake_post)
+        mocker.patch("users.adapters._get_oauth_token", return_value=None)
+        mocker.patch("users.views_connections._send_add_email_code")
+
+        response = client.post(
+            reverse("add_email"),
+            {"email": "ticket@example.com", "event": event.slug},
+        )
+
+        assert response.status_code == HTTPStatus.FOUND
+        assert observed_atomic == [False]
