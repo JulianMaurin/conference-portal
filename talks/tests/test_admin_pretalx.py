@@ -176,6 +176,37 @@ class TestDismissAction:
         assert c2.is_dismissed
         assert c1.dismissed_by == admin_user
 
+    def test_a_row_applied_meanwhile_is_not_also_dismissed(
+        self,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+    ) -> None:
+        """Another admin applied the row after this one loaded it: the stale copy must not win."""
+        event = _make_event()
+        change = PendingPretalxChange.objects.create(
+            event=event,
+            pretalx_code="C1",
+            kind=PendingPretalxChange.Kind.UPDATE,
+            talk=baker.make(Talk, event=event),
+            field_diffs={},
+            speaker_diffs={"added": [], "removed": []},
+            pretalx_payload={"speakers": []},
+        )
+        # Evaluating a queryset caches its rows, so the action iterates these stale copies.
+        stale = PendingPretalxChange.objects.filter(pk=change.pk)
+        list(stale)
+        PendingPretalxChange.objects.get(pk=change.pk).mark_applied(user=admin_user)
+        request = rf.post("/")
+        request.user = admin_user
+        _attach_messages(request)
+        admin = PendingPretalxChangeAdmin(PendingPretalxChange, site)
+
+        admin.dismiss_changes(request, stale)
+
+        change.refresh_from_db()
+        assert change.applied_at is not None
+        assert change.dismissed_at is None
+
 
 @pytest.mark.django_db
 class TestCheckPretalxNow:

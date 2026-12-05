@@ -184,12 +184,22 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
         request: HttpRequest,
         queryset: QuerySet[PendingPretalxChange],
     ) -> None:
-        """Mark each *pending* row in *queryset* as dismissed; skip closed rows."""
+        """
+        Mark each *pending* row in *queryset* as dismissed; skip closed rows.
+
+        Each row is locked and read again first, as ``apply_change`` does. Otherwise an admin who
+        dismisses a row while another applies it acts on a stale copy, and the row ends up both
+        applied and dismissed. The explicit transaction keeps this true without ATOMIC_REQUESTS.
+        """
         dismissed = 0
         for change in queryset:
-            if not change.is_pending:
-                continue
-            change.mark_dismissed(user=cast("CustomUser", request.user))
+            with transaction.atomic():
+                change.refresh_from_db(
+                    from_queryset=PendingPretalxChange.objects.select_for_update()
+                )
+                if not change.is_pending:
+                    continue
+                change.mark_dismissed(user=cast("CustomUser", request.user))
             dismissed += 1
         self.message_user(
             request,
