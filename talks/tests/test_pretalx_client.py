@@ -435,8 +435,10 @@ def test_a_next_link_back_to_the_same_page_stops_the_fetch(httpx2_mock: respx.Ro
     loop = "https://pretalx.com/api/events/evt/submissions/?expand=x&page=2"
     httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")], next_url=loop))
 
+    client = _client()
+
     with pytest.raises(PaginationError):
-        _client().submissions("evt")
+        client.submissions("evt")
 
     assert len(httpx2_mock.calls) == 2
 
@@ -454,8 +456,10 @@ def test_more_pages_than_any_event_fills_stops_the_fetch(
 
     httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=next_page)
 
+    client = _client()
+
     with pytest.raises(PaginationError):
-        _client().submissions("evt")
+        client.submissions("evt")
 
     assert len(httpx2_mock.calls) == 4
 
@@ -467,7 +471,9 @@ def test_retries_stop_when_the_time_budget_is_spent(
     monkeypatch.setattr(client_mod, "RETRY_BUDGET_SECONDS", 0)
     httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=httpx2.ConnectError("down"))
 
+    client = _client(max_retries=10)
+
     with pytest.raises(httpx2.ConnectError):
-        _client(max_retries=10).submissions("evt")
+        client.submissions("evt")
 
     assert len(httpx2_mock.calls) == 1
