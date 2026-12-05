@@ -340,129 +340,132 @@
   }
 }
 
-/* Custom utilities */
-@layer utilities {
-  .header-logo {
-    pointer-events: none;
-    fill: var(--color-white);
-  }
+/* Custom utilities (Tailwind v4 @utility enables hover:/focus:/responsive variants) */
+@utility header-logo {
+  pointer-events: none;
+  fill: var(--color-white);
+}
 
-  /* Neutral text tones */
-  .text-heading {
-    @apply text-gray-900 dark:text-gray-100;
-  }
-  .text-strong {
-    @apply text-gray-800 dark:text-gray-200;
-  }
-  .text-label {
-    @apply text-gray-700 dark:text-gray-300;
-  }
-  .text-muted {
-    @apply text-gray-600 dark:text-gray-400;
-  }
-  .text-subtle {
-    @apply text-gray-500 dark:text-gray-400;
-  }
-  .text-inverse {
-    @apply text-white;
-  }
+/* Neutral text tones */
+@utility text-heading {
+  @apply text-gray-900 dark:text-gray-100;
+}
+@utility text-strong {
+  @apply text-gray-800 dark:text-gray-200;
+}
+@utility text-label {
+  @apply text-gray-700 dark:text-gray-300;
+}
+@utility text-muted {
+  @apply text-gray-600 dark:text-gray-400;
+}
+@utility text-subtle {
+  @apply text-gray-500 dark:text-gray-400;
+}
+@utility text-inverse {
+  @apply text-white;
+}
 
-  /* Neutral borders */
-  .border-weak {
-    @apply border-gray-100 dark:border-gray-700;
-  }
-  .border-muted {
-    @apply border-gray-200 dark:border-gray-700;
-  }
-  .border-strong {
-    @apply border-gray-700 dark:border-gray-500;
-  }
+/* Neutral borders */
+@utility border-weak {
+  @apply border-gray-100 dark:border-gray-700;
+}
+@utility border-muted {
+  @apply border-gray-200 dark:border-gray-700;
+}
+@utility border-strong {
+  @apply border-gray-700 dark:border-gray-500;
+}
+@utility divide-strong {
+  @apply divide-gray-700 dark:divide-gray-500;
+}
 
-  /* Neutral backgrounds */
-  .bg-surface {
-    @apply bg-white dark:bg-gray-800;
-  }
-  .bg-subtle {
-    @apply bg-gray-50 dark:bg-gray-800/50;
-  }
+/* Neutral backgrounds */
+@utility bg-surface {
+  @apply bg-white dark:bg-gray-800;
+}
+@utility bg-subtle {
+  @apply bg-gray-50 dark:bg-gray-800/50;
+}
 
-  /* Inputs */
-  .input-field {
-    @apply w-full px-3 py-2 border rounded-md focus:outline-none;
-    @apply dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200 dark:placeholder-gray-500;
-  }
-  .focus-ring-primary {
-    @apply focus:ring-2 focus:ring-[var(--blue)] focus:border-[var(--blue)] outline-none;
-  }
+/* Inputs */
+@utility input-field {
+  @apply w-full px-3 py-2 border rounded-md focus:outline-none;
+  @apply dark:bg-gray-800 dark:border-gray-600 dark:text-gray-200 dark:placeholder-gray-500;
+}
+@utility focus-ring-primary {
+  @apply focus:ring-2 focus:ring-[var(--blue)] focus:border-[var(--blue)] outline-none;
+}
 
-  /* Neutral button */
-  .btn-neutral {
-    @apply bg-gray-100 text-gray-700 hover:bg-gray-200 px-3 py-1.5 rounded-md inline-flex items-center gap-2;
-    @apply dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600;
-  }
+/* Neutral button */
+@utility btn-neutral {
+  @apply bg-gray-100 text-gray-700 hover:bg-gray-200 px-3 py-1.5 rounded-md inline-flex items-center gap-2;
+  @apply dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600;
+}
 
-  .text-brand-blue {
-    color: var(--blue);
-  }
-  .dark .text-brand-blue {
+@utility text-brand-blue {
+  color: var(--blue);
+  @variant dark {
     color: var(--blue-light);
   }
+}
 
-  .text-brand-green {
-    color: var(--green);
-  }
-  .dark .text-brand-green {
+@utility text-brand-green {
+  color: var(--green);
+  @variant dark {
     color: var(--green-light);
   }
+}
 
-  .text-brand-red {
-    color: var(--red);
-  }
-  .dark .text-brand-red {
+@utility text-brand-red {
+  color: var(--red);
+  @variant dark {
     color: var(--red-light);
   }
+}
 
-  .bg-brand-blue {
-    background-color: var(--blue);
-  }
+@utility bg-brand-blue {
+  background-color: var(--blue);
+}
 
-  .bg-brand-blue-light {
-    background-color: var(--blue-light);
-  }
+@utility bg-brand-blue-light {
+  background-color: var(--blue-light);
+}
 
-  .border-brand-blue {
-    border-color: var(--blue);
-  }
+@utility border-brand-blue {
+  border-color: var(--blue);
+}
 
-  .ring-current {
-    @apply ring-2 ring-orange-400;
-  }
+@utility ring-current {
+  @apply ring-2 ring-orange-400;
+}
 
-  .ring-upcoming {
-    @apply ring-2 ring-blue-400;
-  }
+@utility ring-upcoming {
+  @apply ring-2 ring-blue-400;
+}
 
-  /* Talk list state helpers */
-  .status-bar-current {
-    @apply bg-orange-500;
-  }
-  .status-bar-upcoming {
-    @apply bg-blue-500;
-  }
-  .status-bar-default {
-    @apply bg-gray-400;
-  }
+/* Talk list state helpers */
+@utility status-bar-current {
+  @apply bg-orange-500;
+}
+@utility status-bar-upcoming {
+  @apply bg-blue-500;
+}
+@utility status-bar-default {
+  @apply bg-gray-400;
+}
 
-  .card-bg-current {
-    @apply bg-orange-50 dark:bg-orange-950/40;
-  }
-  .card-bg-upcoming {
-    @apply bg-white dark:bg-gray-800;
-  }
-  .card-bg-default {
-    @apply bg-gray-50 dark:bg-gray-800/50;
-  }
+@utility card-bg-current {
+  @apply bg-orange-50 dark:bg-orange-950/40;
+}
+@utility card-bg-upcoming {
+  @apply bg-white dark:bg-gray-800;
+}
+@utility card-bg-default {
+  @apply bg-gray-50 dark:bg-gray-800/50;
+}
 
+@layer components {
   button.go-back,
   .go-back-button,
   .try-again-button {
@@ -565,6 +568,8 @@
 .dark input[type="email"],
 .dark input[type="search"],
 .dark input[type="number"],
+.dark input[type="url"],
+.dark input[type="datetime-local"],
 .dark select {
   background-color: #1f2937;
   border-color: #4b5563;
