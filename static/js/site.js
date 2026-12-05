@@ -163,6 +163,91 @@
     }
   });
 
+  // ── Conference Wi-Fi offline & HTMX error toast ─────────────────────────────────────────────
+  // On congested conference Wi-Fi, fetch errors (htmx:error) and unexpected 4xx/5xx responses
+  // (htmx:response:error without HX-Error-Fragment) would otherwise fail silently or leave
+  // dashboard cards stuck on "Loading...". Surface a dismissible toast with a Retry action.
+  (function () {
+    var toast = document.getElementById('network-toast');
+    var messageEl = document.getElementById('network-toast-message');
+    var retryBtn = document.getElementById('network-toast-retry');
+    var dismissBtn = document.getElementById('network-toast-dismiss');
+    if (!toast || !messageEl || !retryBtn || !dismissBtn) { return; }
+
+    var lastFailedElement = null;
+
+    function showToast(message, failedElement) {
+      messageEl.textContent = message;
+      lastFailedElement = failedElement || null;
+      retryBtn.hidden = !lastFailedElement;
+      toast.hidden = false;
+    }
+
+    function hideToast() {
+      toast.hidden = true;
+      lastFailedElement = null;
+      retryBtn.hidden = true;
+    }
+
+    dismissBtn.addEventListener('click', hideToast);
+
+    retryBtn.addEventListener('click', function () {
+      var target = lastFailedElement;
+      hideToast();
+      if (!target || !document.body.contains(target)) { return; }
+      var triggerAttr = target.getAttribute('hx-trigger') || '';
+      if (triggerAttr.indexOf('poll-now') !== -1 && globalThis.htmx) {
+        globalThis.htmx.trigger(target, 'poll-now');
+      } else if (target.tagName === 'FORM') {
+        if (typeof target.requestSubmit === 'function') {
+          target.requestSubmit();
+        } else if (globalThis.htmx) {
+          globalThis.htmx.trigger(target, 'submit');
+        }
+      } else if (
+        target.tagName === 'SELECT'
+        || target.tagName === 'INPUT'
+        || target.tagName === 'TEXTAREA'
+      ) {
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      } else if (typeof target.click === 'function') {
+        target.click();
+      }
+    });
+
+    globalThis.addEventListener('offline', function () {
+      showToast(toast.dataset.offlineMessage || 'Offline', null);
+    });
+
+    globalThis.addEventListener('online', function () {
+      hideToast();
+      if (!globalThis.htmx) { return; }
+      document.querySelectorAll('[data-poll-when-visible]').forEach(function (element) {
+        globalThis.htmx.trigger(element, 'poll-now');
+      });
+    });
+
+    document.body.addEventListener('htmx:error', function (event) {
+      var msg = navigator.onLine === false
+        ? (toast.dataset.offlineMessage || 'Offline')
+        : (toast.dataset.errorMessage || 'Connection error');
+      showToast(msg, event.target);
+    });
+
+    document.body.addEventListener('htmx:response:error', function (event) {
+      var response = event.detail && event.detail.ctx && event.detail.ctx.response;
+      if (response && response.headers.get('HX-Error-Fragment')) { return; }
+      showToast(toast.dataset.errorMessage || 'Connection error', event.target);
+    });
+
+    document.body.addEventListener('htmx:after:request', function (event) {
+      var response = event.detail && event.detail.ctx && event.detail.ctx.response;
+      if (response && response.status < 400 && !toast.hidden && navigator.onLine !== false) {
+        hideToast();
+      }
+    });
+  })();
+
   // ── Polls in hidden tabs and active inline forms ────────────────────────────────────────────
   // A list left open in a background tab refreshed itself every few minutes for nobody. An element
   // marked data-poll-when-visible skips its poll while the tab is hidden, and polls once (its

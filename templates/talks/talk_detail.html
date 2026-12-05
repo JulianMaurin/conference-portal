@@ -245,6 +245,7 @@
                               hx-post="{% url 'rate_talk' talk.id %}"
                               hx-target="#rating-widget"
                               hx-swap="outerHTML"
+                              hx-disable="this"
                               hx-include="#comment"
                               hx-vals='{"score": "{{ forloop.counter }}"}'
                               title="{{ rate_label }}">
@@ -266,6 +267,7 @@
                             hx-post="{% url 'delete_rating' talk.id %}"
                             hx-target="#rating-widget"
                             hx-swap="outerHTML"
+                            hx-disable="this"
                             hx-confirm="{{ remove_rating_confirm }}"
                             title="{{ remove_rating_label }}">
                       <span class="sr-only">{{ remove_rating_label }}</span>

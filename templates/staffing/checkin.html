@@ -105,7 +105,8 @@
                                 hx-post="{% url 'staffing_checkin_toggle' slot.pk %}"
                                 hx-vals='{"minutes": "{{ window_minutes }}"}'
                                 hx-target="#checkin-board"
-                                hx-swap="outerHTML">
+                                hx-swap="outerHTML"
+                                hx-disable="find button[type='submit']">
                             {% csrf_token %}
                             <input type="hidden" name="minutes" value="{{ window_minutes }}" />
                             <button type="submit"
