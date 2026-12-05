@@ -232,6 +232,7 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
     )
     list_filter = ("gender",)
     search_fields = ("name", "biography", "pronouns")
+    autocomplete_fields = ("user",)
 
     fieldsets: ClassVar[list[Any]] = [
         (
@@ -249,7 +250,7 @@ class SpeakerAdmin(admin.ModelAdmin[Speaker]):
         (
             _("Integration"),
             {
-                "fields": ("pretalx_id",),
+                "fields": ("pretalx_id", "user"),
                 "classes": ("collapse",),
             },
         ),

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
@@ -36,10 +36,12 @@ from .models import (
     SavedTalk,
     Talk,
     TalkQuerySet,
+    can_answer_officially,
     prefetch_streamings,
     unlock_video_access,
     user_can_rate,
 )
+from .models_qa import Answer, Question
 from .search import SearchOptions
 from .utils import get_talk_by_id_or_pretalx, parse_iso_date, pretalx_code_q, wants_htmx_fragment
 from .views_qa import is_moderator
@@ -161,7 +163,54 @@ class TalkDetailView(DetailView[Talk]):
                 .order_by("-created_at"),
             )
 
+        speakers = list(talk.speakers.all())
+        context["speakers"] = speakers
+        context["has_speaker_profiles"] = any(
+            speaker.biography or speaker.avatar or speaker.pronouns for speaker in speakers
+        )
+
+        user_can_answer = can_answer_officially(self.request.user, talk)
+        context["user_can_answer"] = user_can_answer
+        context["official_qa_questions"] = _official_qa_questions(
+            talk,
+            self.request.user,
+            include_unanswered=user_can_answer,
+        )
+
         return context
+
+
+def _official_qa_questions(
+    talk: Talk,
+    user: Any,
+    *,
+    include_unanswered: bool,
+) -> list[Question]:
+    """
+    Return published Q&A questions to display on the talk page, with official answers prefetched.
+
+    Stays empty for anonymous visitors and when the event's Q&A is disabled, matching the Q&A
+    thread's auth boundary. Regular attendees see questions that already have an official answer;
+    moderators and speakers also see unanswered published questions so they can reply inline.
+    """
+    if not talk.event.qa_visible or not getattr(user, "is_authenticated", False):
+        return []
+    published = Question.objects.filter(
+        talk=talk,
+        status__in=(Question.Status.APPROVED, Question.Status.ANSWERED),
+    )
+    if not include_unanswered:
+        published = published.filter(answers__is_official=True).distinct()
+    official_answers = Prefetch(
+        "answers",
+        queryset=Answer.objects.filter(is_official=True)
+        .select_related("user")
+        .order_by("created_at"),
+        to_attr="official_answers",
+    )
+    return list(
+        published.select_related("user").prefetch_related(official_answers).sorted_by_votes()
+    )
 
 
 def _filters_active(context: dict[str, Any], search_options: SearchOptions) -> bool:

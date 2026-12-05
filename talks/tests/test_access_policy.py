@@ -36,6 +36,7 @@ CLOSED_ENDPOINTS = [
     ("question_reject", "question", "post"),
     ("question_approve", "question", "post"),
     ("question_mark_answered", "question", "post"),
+    ("question_answer", "question", "post"),
     ("rate_talk", "talk", "post"),
     ("delete_rating", "talk", "post"),
     ("talk_rating_stats", "talk", "get"),

@@ -19,10 +19,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import (
     gettext_lazy as _,
     ngettext,
@@ -33,9 +34,9 @@ from django_htmx.http import reselect, reswap, retarget
 
 from utils.ratelimit import RateLimit, claim, question_limits, refund, seconds_until_reset
 
-from .forms_qa import QuestionForm
-from .models import Talk, is_qa_moderator, user_can_join_qa
-from .models_qa import Question, QuestionQuerySet, QuestionVote
+from .forms_qa import AnswerForm, QuestionForm
+from .models import Talk, can_answer_officially, is_qa_moderator, user_can_join_qa
+from .models_qa import Answer, Question, QuestionQuerySet, QuestionVote
 from .spam import spam_flag_reason
 from .utils import get_talk_by_id_or_pretalx, wants_htmx_fragment
 
@@ -237,6 +238,7 @@ class QuestionListView(LoginRequiredMixin, ListView[Question]):
 
         context["talk"] = self.talk
         context["user_can_moderate"] = is_moderator(self.request.user, self.talk.event)
+        context["user_can_answer"] = can_answer_officially(self.request.user, self.talk)
         # Reading the thread is open to anyone who can see the talk; taking part is not. Without
         # this the form would be offered to a visitor whose submission is then refused.
         context["user_can_join_qa"] = user_can_join_qa(self.request.user, self.talk.event)
@@ -480,7 +482,16 @@ def get_filtered_questions(
     if not talk.event.qa_visible:
         return Question.objects.none()
 
-    queryset = Question.objects.filter(talk=talk).select_related("user")
+    queryset = (
+        Question.objects.filter(talk=talk)
+        .select_related("user")
+        .prefetch_related(
+            Prefetch(
+                "answers",
+                queryset=Answer.objects.select_related("user").order_by("created_at"),
+            ),
+        )
+    )
 
     if status_filter == "mine":
         return queryset.filter(user=request.user).sorted_by_votes()
@@ -544,6 +555,7 @@ def build_question_list_context(
         "questions": questions,
         "talk": talk,
         "user_can_moderate": is_moderator(request.user, talk.event),
+        "user_can_answer": can_answer_officially(request.user, talk),
         "status_filter": status_filter,
     }
 
@@ -904,6 +916,62 @@ def approve_question(request: HttpRequest, question_id: int) -> HttpResponse:
         "approve",
         _("Question has been approved."),
     )
+
+
+@login_required
+@require_POST
+def create_answer(request: HttpRequest, question_id: int) -> HttpResponse:
+    """
+    Post an official answer to a published question.
+
+    Restricted to event moderators and speakers linked to the talk via ``Speaker.user``. Pending
+    and rejected questions cannot be answered here: answering one would either bypass moderation or
+    attach an official reply to a hidden question.
+    """
+    question = _get_accessible_question(request.user, question_id, visible_only=True)
+    if not can_answer_officially(request.user, question.talk):
+        raise PermissionDenied
+    if question.status not in _PUBLIC_STATUSES:
+        return _qa_error_response(
+            request,
+            _("Only published questions can receive an official answer."),
+            HTTPStatus.CONFLICT,
+            question.talk_id,
+        )
+
+    form = AnswerForm(request.POST)
+    if not form.is_valid():
+        errors = [str(error) for field_errors in form.errors.values() for error in field_errors]
+        message = "; ".join(errors) if errors else str(_("Your answer could not be saved."))
+        return _qa_error_response(
+            request,
+            message,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            question.talk_id,
+        )
+
+    Answer.objects.create(
+        question=question,
+        user=cast("CustomUser", request.user),
+        content=form.cleaned_data["content"],
+        is_official=True,
+    )
+    _flash(request, messages.SUCCESS, _("Official answer posted."))
+
+    if wants_htmx_fragment(request):
+        return render_question_list_fragment(
+            request,
+            question.talk,
+            _get_status_filter(request),
+        )
+    next_url = request.POST.get("next", "")
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect("talk_questions", talk_id=question.talk.pk)
 
 
 @login_required

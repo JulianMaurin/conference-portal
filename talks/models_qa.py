@@ -315,3 +315,10 @@ class Answer(models.Model):
         if self.question.status in (Question.Status.APPROVED, Question.Status.ANSWERED):
             self.question.status = Question.Status.ANSWERED
             self.question.save(update_fields=["status", "updated_at"])
+
+    @property
+    def display_name(self) -> StrOrPromise:
+        """Return the responder's display name without exposing their raw email."""
+        if not self.user:
+            return _("Organizer")
+        return self.user.label(obfuscate=True) or _("Organizer")

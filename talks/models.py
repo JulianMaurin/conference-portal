@@ -287,6 +287,20 @@ class Speaker(models.Model):
         help_text=_("Unique identifier for the speaker in the Pretalx system"),
     )
 
+    # Optional link to a portal account so the speaker can post official Q&A answers on their own
+    # talks without being granted event-wide moderation rights.
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="speaker_profiles",
+        help_text=_(
+            "Portal user linked to this speaker "
+            "(allows posting official Q&A answers on their talks)"
+        ),
+    )
+
     talks: RelatedManager[Talk]
 
     class Meta:
@@ -413,6 +427,23 @@ def is_qa_moderator(
     # ``staff_event_ids`` only exists on CustomUser. Anything else (an alternative auth backend, a
     # test double) is simply not event staff.
     return event.pk in getattr(user, "staff_event_ids", ())
+
+
+def can_answer_officially(
+    user: AbstractBaseUser | AnonymousUser | None,
+    talk: Talk,
+) -> bool:
+    """
+    Return whether *user* may post an official Q&A answer on *talk*.
+
+    Event moderators always can. A speaker linked to *talk* via ``Speaker.user`` can also answer
+    questions on their own talk without gaining moderation rights over the event.
+    """
+    if is_qa_moderator(user, talk.event):
+        return True
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    return talk.speakers.filter(user_id=user.pk).exists()
 
 
 def unlock_video_access(

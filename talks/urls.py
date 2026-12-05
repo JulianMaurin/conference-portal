@@ -27,6 +27,7 @@ from .views_qa import (
     QuestionListView,
     QuestionUpdateView,
     approve_question,
+    create_answer,
     delete_question,
     mark_question_answered,
     question_redirect_view,
@@ -73,4 +74,5 @@ urlpatterns = [
         name="question_mark_answered",
     ),
     path("questions/<int:question_id>/approve/", approve_question, name="question_approve"),
+    path("questions/<int:question_id>/answer/", create_answer, name="question_answer"),
 ]

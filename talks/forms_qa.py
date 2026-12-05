@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from utils import turnstile
 
-from .models_qa import Question
+from .models_qa import Answer, Question
 
 
 class QuestionForm(forms.ModelForm[Question]):
@@ -49,3 +49,20 @@ class QuestionForm(forms.ModelForm[Question]):
             msg = _("The anti-spam check did not pass. Please try again.")
             raise forms.ValidationError(msg)
         return cleaned
+
+
+class AnswerForm(forms.ModelForm[Answer]):
+    """Form for moderators and speakers to post an official Q&A answer."""
+
+    class Meta:
+        """Metadata for AnswerForm."""
+
+        model = Answer
+        fields: ClassVar[list[str]] = ["content"]
+
+    def clean_content(self) -> str:
+        """Strip surrounding whitespace and reject blank answers."""
+        content = (self.cleaned_data.get("content") or "").strip()
+        if not content:
+            raise forms.ValidationError(_("Please enter an answer."))
+        return content

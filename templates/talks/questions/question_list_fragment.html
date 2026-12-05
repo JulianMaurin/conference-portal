@@ -1,5 +1,6 @@
 {% load i18n %}
 {% load svg_tags %}
+{% load markdown_tags %}
 <div id="question-list"
      class="space-y-6"
      hx-get="{% url 'talk_questions' talk.id %}{% if status_filter and status_filter != 'all' %}?status_filter={{ status_filter }}{% endif %}"
@@ -82,10 +83,59 @@
             {% endif %}
           </div>
           <p class="text-strong mb-4">{{ question.content|linebreaksbr }}</p>
+          {% if question.answers.all %}
+            <div class="space-y-3 border-l-4 border-brand-blue pl-4 mb-3">
+              {% for answer in question.answers.all %}
+                <div>
+                  <div class="flex flex-wrap items-center gap-2 text-xs text-subtle mb-1">
+                    {% if answer.is_official %}
+                      <span class="badge badge-blue text-xs px-2 py-0.5">{% translate "Official answer" %}</span>
+                    {% endif %}
+                    <span class="font-medium text-muted">{{ answer.display_name }}</span>
+                    <span>·</span>
+                    <time datetime="{{ answer.created_at|date:'c' }}">
+                      {{ answer.created_at|date:"M j, Y g:i A" }}
+                    </time>
+                  </div>
+                  <div class="prose prose-sm max-w-none">{{ answer.content|render_markdown }}</div>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
           <!-- Timestamp -->
           <div class="text-xs text-subtle mb-2">
             {% translate "Asked" %} {{ question.created_at|timesince }} {% translate "ago" %}
           </div>
+          {% if user_can_answer %}
+            {% if question.status == "approved" or question.status == "answered" %}
+              <details class="mt-2 mb-2">
+                <summary class="cursor-pointer text-sm font-medium text-brand-blue hover:underline">
+                  {% translate "Post official answer" %}
+                </summary>
+                <form method="post"
+                      action="{% url 'question_answer' question.id %}"
+                      hx-post="{% url 'question_answer' question.id %}"
+                      hx-vals='{"status_filter":"{{ status_filter }}"}'
+                      hx-target="#question-list"
+                      hx-swap="outerHTML"
+                      class="mt-2 space-y-2">
+                  {% csrf_token %}
+                  <label for="qa-answer-{{ question.id }}" class="sr-only">{% translate "Official answer" %}</label>
+                  {% translate "Write an official answer (Markdown supported)..." as answer_placeholder %}
+                  <textarea id="qa-answer-{{ question.id }}"
+                            name="content"
+                            rows="3"
+                            maxlength="2000"
+                            required
+                            placeholder="{{ answer_placeholder }}"
+                            class="w-full px-3 py-2 text-sm border rounded-md focus:outline-none focus-ring-primary"></textarea>
+                  <button type="submit" class="btn-primary px-3 py-1.5 rounded-md text-sm">
+                    {% translate "Publish official answer" %}
+                  </button>
+                </form>
+              </details>
+            {% endif %}
+          {% endif %}
           <!-- Moderator actions -->
           {% if user_can_moderate or question.user_id == request.user.id %}
             <div class="flex flex-wrap gap-2 mt-2">

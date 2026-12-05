@@ -15,7 +15,7 @@ from django.db.models import Exists, OuterRef
 from django.db.models.functions import Lower
 
 from staffing.models import AllocationRun, Assignment, GivenUp, VolunteerProfile
-from talks.models import Talk
+from talks.models import Speaker, Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk
@@ -42,6 +42,7 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (QuestionVote, "user", (("question",),)),
     (Answer, "user", ()),
     (Talk, "session_chair", ()),
+    (Speaker, "user", ()),
     # A talk assignment has a null shift and the other way round. SQL never matches a null in a
     # comparison, so each key only ever matches rows of its own kind.
     (Assignment, "user", (("talk", "role"), ("shift", "role"))),
