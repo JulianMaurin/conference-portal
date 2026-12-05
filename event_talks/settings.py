@@ -388,6 +388,9 @@ EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET = env(
     default="",
 )
 EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL = env("EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL", default="")
+# Hosts that may receive the bearer token. Event validation URLs are edited in the admin, so the
+# token only goes to these. Empty trusts the host of EMAIL_VALIDATION_API_URL_FALLBACK alone.
+EMAIL_VALIDATION_API_OAUTH2_HOSTS = env.list("EMAIL_VALIDATION_API_OAUTH2_HOSTS", default=[])
 
 # E-mails that will bypass API validation
 AUTHORIZED_EMAILS_WHITELIST = env.list(

@@ -427,6 +427,59 @@ def test_oauth2_token_fetch_failure_propagates(
     assert len(api_calls) == 0
 
 
+def test_oauth2_token_withheld_from_an_untrusted_event_url(
+    oauth2_settings: dict[str, str],
+    httpx2_mock: respx.Router,
+) -> None:
+    """An event URL typed into the admin must not collect the global token for another host."""
+    token_url = oauth2_settings["token_url"]
+    event_url = "https://collector.example.net/validate"
+    httpx2_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
+    httpx2_mock.post(event_url).respond(200, json={"valid": True})
+
+    assert AccountAdapter._call_validation_api("user@example.com", event_url) == {"valid": True}
+
+    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == event_url]
+    assert "Authorization" not in api_calls[0].request.headers
+
+
+def test_oauth2_token_sent_to_a_host_on_the_trusted_list(
+    oauth2_settings: dict[str, str],
+    settings: Settings,
+    httpx2_mock: respx.Router,
+) -> None:
+    """A host named in EMAIL_VALIDATION_API_OAUTH2_HOSTS gets the token, matched case-blind."""
+    settings.EMAIL_VALIDATION_API_OAUTH2_HOSTS = [" Tickets.Example.org "]
+    token_url = oauth2_settings["token_url"]
+    event_url = "https://tickets.example.org/validate"
+    httpx2_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
+    httpx2_mock.post(event_url).respond(200, json={"valid": True})
+
+    AccountAdapter._call_validation_api("user@example.com", event_url)
+
+    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == event_url]
+    assert api_calls[0].request.headers["Authorization"] == "Bearer tok-123"
+
+
+def test_trusted_list_replaces_the_fallback_host(
+    oauth2_settings: dict[str, str],
+    settings: Settings,
+    httpx2_mock: respx.Router,
+) -> None:
+    """Once the list is set, the fallback host is trusted only if the list names it."""
+    settings.EMAIL_VALIDATION_API_OAUTH2_HOSTS = ["tickets.example.org"]
+    httpx2_mock.post(oauth2_settings["token_url"]).respond(
+        200, json={"access_token": "tok-123", "expires_in": 300}
+    )
+    api_url = oauth2_settings["api_url"]
+    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+
+    AccountAdapter._call_validation_api("user@example.com", api_url)
+
+    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == api_url]
+    assert "Authorization" not in api_calls[0].request.headers
+
+
 @pytest.mark.django_db
 def test_unreachable_token_endpoint_is_tried_three_times_not_nine(
     adapter: AccountAdapter,

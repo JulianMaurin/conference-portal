@@ -193,14 +193,23 @@ Before the app creates an account for a new attendee, it sends the email address
 validation API. The API tells whether that address bought a ticket. An event can define its own
 `validation_api_url`. If it does not, the app uses the fallback below.
 
-| Variable                                    | Default        | Purpose                                                                |
-| ------------------------------------------- | -------------- | ---------------------------------------------------------------------- |
-| `EMAIL_VALIDATION_API_URL_FALLBACK`         | empty          | Validation API URL for an event that does not define its own.          |
-| `EMAIL_VALIDATION_API_TIMEOUT`              | `10`           | Timeout in seconds for validation API calls.                           |
-| `AUTHORIZED_EMAILS_WHITELIST`               | `ADMIN_EMAILS` | Emails that bypass API validation entirely. Case and spacing ignored.  |
-| `EMAIL_VALIDATION_API_OAUTH2_CLIENT_ID`     | empty          | OAuth2 client id for authenticated validation calls.                   |
-| `EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET` | empty          | OAuth2 client secret.                                                  |
-| `EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL`     | empty          | OAuth2 token endpoint. All three OAuth2 values are required to enable. |
+| Variable                                    | Default        | Purpose                                                                 |
+| ------------------------------------------- | -------------- | ----------------------------------------------------------------------- |
+| `EMAIL_VALIDATION_API_URL_FALLBACK`         | empty          | Validation API URL for an event that does not define its own.           |
+| `EMAIL_VALIDATION_API_TIMEOUT`              | `10`           | Timeout in seconds for validation API calls.                            |
+| `AUTHORIZED_EMAILS_WHITELIST`               | `ADMIN_EMAILS` | Emails that bypass API validation entirely. Case and spacing ignored.   |
+| `EMAIL_VALIDATION_API_OAUTH2_CLIENT_ID`     | empty          | OAuth2 client id for authenticated validation calls.                    |
+| `EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET` | empty          | OAuth2 client secret.                                                   |
+| `EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL`     | empty          | OAuth2 token endpoint. All three OAuth2 values are required to enable.  |
+| `EMAIL_VALIDATION_API_OAUTH2_HOSTS`         | empty          | Comma-separated hosts trusted with the token. Empty: fallback URL host. |
+
+!!! warning "The OAuth2 token goes only to trusted hosts"
+
+    Organizers type each event's `validation_api_url` in the admin. The app sends the OAuth2 token only
+    to a host in `EMAIL_VALIDATION_API_OAUTH2_HOSTS`, or to the host of
+    `EMAIL_VALIDATION_API_URL_FALLBACK` if that list is empty. A call to any other host goes out without
+    the token and logs a warning. If an event uses its own API host with OAuth2, add that host to the
+    list.
 
 !!! warning "An unset `AUTHORIZED_EMAILS_WHITELIST` falls back to `ADMIN_EMAILS`"
 

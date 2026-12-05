@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from json.decoder import JSONDecodeError
 from typing import TYPE_CHECKING, Any, cast, override
+from urllib.parse import urlparse
 
 import httpx2
 import structlog
@@ -161,6 +162,30 @@ def _get_oauth_token() -> str | None:
     if ttl > 0:
         cache.set(OAUTH_BEARER_CACHE_KEY, token, timeout=ttl)
     return token
+
+
+def _host(url: str) -> str:
+    """Return the lowercased host name of *url*, or "" when it has none or cannot be parsed."""
+    try:
+        return (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _may_receive_token(api_url: str) -> bool:
+    """
+    Return whether the OAuth2 bearer token may be sent to *api_url*.
+
+    The token is global, but each event's validation URL is typed into the admin. Without a check,
+    anyone allowed to edit an event could point its URL at their own server and collect the token.
+    Only the hosts in ``EMAIL_VALIDATION_API_OAUTH2_HOSTS`` get it. When that list is empty, only
+    the host of ``EMAIL_VALIDATION_API_URL_FALLBACK`` does, which comes from the deployment itself.
+    """
+    trusted = {host.strip().lower() for host in settings.EMAIL_VALIDATION_API_OAUTH2_HOSTS}
+    trusted.discard("")
+    if not trusted:
+        trusted = {_host(settings.EMAIL_VALIDATION_API_URL_FALLBACK)} - {""}
+    return _host(api_url) in trusted
 
 
 def public_access_suffices() -> bool:
@@ -499,8 +524,13 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
 
         headers: dict[str, str] = {}
         token = _get_oauth_token()
-        if token:
+        if token and _may_receive_token(api_url):
             headers["Authorization"] = f"Bearer {token}"
+        elif token:
+            logger.warning(
+                "Validation API host is not trusted with the OAuth2 token; calling without it",
+                host=_host(api_url),
+            )
         return _post_validation_request(email, api_url, headers)
 
     def can_login_by_email(self, email: str, *, allow_public: bool = True) -> bool:
