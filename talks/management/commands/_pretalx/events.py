@@ -103,8 +103,12 @@ def maybe_update_event_name(
     """
     Fetch the event name from the API and update the ``Event`` row when freshly created.
 
-    Returns the fetched event name (may be empty if unavailable).
+    Returns the fetched event name (may be empty if unavailable). An existing event keeps its name,
+    so it is not fetched at all: the request has no retry, and a short network error there aborted
+    the whole import over a name it would not have used.
     """
+    if not created:
+        return ""
     event = pretalx_client.event(pretalx_event_slug)
     event_name = (event.name.en or "") if event is not None else ""
 
@@ -113,7 +117,7 @@ def maybe_update_event_name(
         VerbosityLevel.NORMAL,
     )
 
-    if created and event_name and event_name != event_obj.slug:
+    if event_name and event_name != event_obj.slug:
         event_obj.name = event_name
         event_obj.save()
         ctx.log(

@@ -269,6 +269,8 @@ class TestEventHelpers:
         maybe_update_event_name(client, "pyconde-2099", event, _ctx(), created=False)
         event.refresh_from_db()
         assert event.name == "Human Name"
+        # Not even fetched: a failed request here would abort an import over an unused name.
+        client.event.assert_not_called()
 
     def test_maybe_update_event_name_handles_unparsable_event(self) -> None:
         """When the API event fails to parse (client returns None), the name resolves to ''."""
