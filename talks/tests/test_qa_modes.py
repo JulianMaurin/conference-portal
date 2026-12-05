@@ -297,6 +297,31 @@ class TestFrozenModeClosesEditing:
         question.refresh_from_db()
         assert question.content == "A clearer question"
 
+    @pytest.mark.parametrize(
+        ("mode", "shown"), [(Event.QAMode.FROZEN, False), (Event.QAMode.OPEN, True)]
+    )
+    def test_the_author_buttons_follow_the_mode(
+        self, client: Client, mode: str, *, shown: bool
+    ) -> None:
+        """
+        A frozen Q&A hides the author's Edit and Delete buttons.
+
+        Both endpoints refuse with a 409 then, so a button that is shown only leads to an error.
+        """
+        talk = _talk_with_qa(mode)
+        author = _member_of(talk, "author@example.com")
+        question = baker.make(
+            Question, talk=talk, user=author, content="An early question", status="approved"
+        )
+        client.force_login(author)
+
+        response = client.get(reverse("talk_questions", kwargs={"talk_id": talk.pk}))
+
+        content = response.content.decode()
+        assert "An early question" in content
+        assert (reverse("question_edit", kwargs={"question_id": question.pk}) in content) is shown
+        assert (reverse("question_delete", kwargs={"question_id": question.pk}) in content) is shown
+
 
 @pytest.mark.django_db
 class TestDisabledModeClosesEveryEndpoint:

@@ -142,7 +142,11 @@
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                 {% endif %}
               {% endif %}
-              {% if question.user_id == request.user.id %}
+              {% comment %}
+                The same rule the edit and delete views enforce: a frozen Q&A refuses both with a
+                409, so the author controls only appear while it still takes questions.
+              {% endcomment %}
+              {% if question.user_id == request.user.id and talk.event.qa_accepts_questions %}
                 {% if question.status == "pending" or question.status == "approved" %}
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 badge badge-blue hover:bg-blue-200 px-2 py-1"
