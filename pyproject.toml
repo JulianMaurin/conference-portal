@@ -221,6 +221,13 @@ addopts = [
     "--cov-report=xml:reports/coverage.xml",
     "--verbose",
 ]
+# Fail on Django deprecations instead of meeting them at the next upgrade. Some only fire at runtime
+# (ADMINS pairs warned only when an error email went out), so a test that reaches the code path is
+# the earliest place to see them. The two aliases cover the next release and the one after.
+filterwarnings = [
+    "error::django.utils.deprecation.RemovedInNextVersionWarning",
+    "error::django.utils.deprecation.RemovedAfterNextVersionWarning",
+]
 
 [tool.coverage.run]
 omit = [
