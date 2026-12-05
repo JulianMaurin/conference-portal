@@ -53,14 +53,27 @@
       ``_qa_error_response`` points its HTMX fragment here, and the same view's non-HTMX
       branch flashes a message and redirects back to this page - which showed nothing at all
       before, because no template in this render path iterated ``messages``. So a question
-      rejected without JavaScript simply vanished.
+      rejected without JavaScript simply vanished. Each message is styled by its level, so a
+      confirmation no longer looks like an error.
     {% endcomment %}
     <div id="question-error" class="mb-6">
       {% for message in messages %}
-        <div class="alert-error flex items-start gap-2" role="alert">
-          {% svg 'exclamation-circle' "h-5 w-5 shrink-0" %}
-          <p class="text-sm">{{ message }}</p>
-        </div>
+        {% if message.level_tag == "error" %}
+          <div class="alert-error flex items-start gap-2" role="alert">
+            {% svg 'exclamation-circle' "h-5 w-5 shrink-0" %}
+            <p class="text-sm">{{ message }}</p>
+          </div>
+        {% elif message.level_tag == "warning" %}
+          <output class="alert-warning flex items-start gap-2">
+            {% svg 'exclamation-triangle' "h-5 w-5 shrink-0" %}
+            <span class="text-sm">{{ message }}</span>
+          </output>
+        {% else %}
+          <output class="alert-success flex items-start gap-2">
+            {% svg 'check-circle' "h-5 w-5 shrink-0" %}
+            <span class="text-sm">{{ message }}</span>
+          </output>
+        {% endif %}
       {% endfor %}
     </div>
     {% if not talk.event.qa_accepts_questions %}

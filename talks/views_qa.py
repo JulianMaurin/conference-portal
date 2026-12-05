@@ -80,6 +80,18 @@ _QA_ERROR_TARGET = "#question-error"
 _QA_ERROR_SELECT = "#qa-error-body"
 
 
+def _flash(request: HttpRequest, level: int, message: str | StrOrPromise) -> None:
+    """
+    Queue *message* for the next full page, but not for an HTMX request.
+
+    An HTMX action answers with a fragment of the list, which renders no messages. Queued anyway,
+    they piled up and all appeared on the next full page load: a moderator who approved fifteen
+    questions then reloaded to fifteen banners.
+    """
+    if not is_htmx_request(request):
+        messages.add_message(request, level, message)
+
+
 def _qa_error_response(
     request: HttpRequest,
     message: str | StrOrPromise,
@@ -373,12 +385,13 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
 
         # Show success message
         if question.status == Question.Status.PENDING:
-            messages.success(
+            _flash(
                 self.request,
+                messages.SUCCESS,
                 _("Your question was submitted and is waiting for a moderator to approve it."),
             )
         else:
-            messages.success(self.request, _("Your question has been posted."))
+            _flash(self.request, messages.SUCCESS, _("Your question has been posted."))
 
         # If this is an HTMX request, return to the question list
         if is_htmx_request(self.request):
@@ -607,7 +620,7 @@ def delete_question(request: HttpRequest, question_id: int) -> HttpResponse:
         raise PermissionDenied
     talk = question.talk
     question.delete()
-    messages.success(request, _("Your question has been deleted."))
+    _flash(request, messages.SUCCESS, _("Your question has been deleted."))
     if is_htmx_request(request):
         return render_question_list_fragment(request, talk, _get_status_filter(request))
     return redirect("talk_questions", talk_id=talk.pk)
@@ -719,24 +732,27 @@ class QuestionUpdateView(
         QuestionVote.objects.filter(question=self.object).exclude(user=self.request.user).delete()
 
         if sent_back and reason:
-            messages.warning(
+            _flash(
                 self.request,
+                messages.WARNING,
                 _(
                     "Your question was updated. It needs another look from a moderator before it "
                     "reappears, and its votes were reset.",
                 ),
             )
         elif sent_back:
-            messages.warning(
+            _flash(
                 self.request,
+                messages.WARNING,
                 _(
                     "Your question was updated and is waiting for a moderator to approve it "
                     "again. Its votes were reset.",
                 ),
             )
         else:
-            messages.warning(
+            _flash(
                 self.request,
+                messages.WARNING,
                 _("Your question was updated and all previous votes were cleared."),
             )
         if is_htmx_request(self.request):
@@ -791,7 +807,7 @@ def _moderate_question(
         # a 403 here would confirm a held question to someone who is not shown it.
         raise Http404
     getattr(question, action)()
-    messages.success(request, success_message)
+    _flash(request, messages.SUCCESS, success_message)
 
     if is_htmx_request(request):
         return render_question_list_fragment(

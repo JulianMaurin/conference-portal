@@ -470,3 +470,41 @@ class TestQuestionEditAccess:
         client.force_login(user)
         url = reverse("question_edit", args=[question.pk])
         assert client.get(url).status_code == HTTPStatus.OK
+
+
+@pytest.mark.django_db
+class TestQaMessages:
+    """Confirmations reach full-page requests only, styled by level."""
+
+    def test_htmx_moderation_leaves_no_message_behind(
+        self,
+        client: Client,
+        staff_user: CustomUser,
+        question: Question,
+        talk: Talk,
+    ) -> None:
+        """An HTMX approve answers with a fragment; nothing piles up for the next page load."""
+        question.status = Question.Status.PENDING
+        question.save(update_fields=["status"])
+        client.force_login(staff_user)
+
+        client.post(reverse("question_approve", args=[question.pk]), HTTP_HX_REQUEST="true")
+        page = client.get(reverse("talk_questions", args=[talk.pk]))
+
+        assert list(page.context["messages"]) == []
+
+    def test_full_page_confirmation_is_not_styled_as_an_error(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+    ) -> None:
+        """Without JavaScript, the delete confirmation shows as a success, not a red alert."""
+        client.force_login(user)
+
+        page = client.post(reverse("question_delete", args=[question.pk]), follow=True)
+        content = page.content.decode()
+
+        assert "Your question has been deleted." in content
+        assert 'class="alert-success' in content
+        assert 'class="alert-error' not in content
