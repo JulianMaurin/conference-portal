@@ -8,11 +8,14 @@ during a talk, so its lookups are cached. The entries are keyed by a version tok
 covers changes that send no signal, such as ``QuerySet.update()`` in an import command.
 """
 
+from functools import cache as memoize
 from typing import TYPE_CHECKING, Any, Final
 from uuid import uuid4
 
 import structlog
 from django.conf import settings
+from django.contrib.staticfiles import finders
+from django.contrib.staticfiles.storage import ManifestFilesMixin, staticfiles_storage
 from django.core.cache import cache
 from django.db.models import Q
 from django.utils.translation import gettext as _
@@ -240,6 +243,47 @@ def _has_publicly_listed_event(*, version: str | None = None) -> bool:
     return _cached("has_public_event", compute, version=version)
 
 
+#: The files templates/base.html links from an event's ``static/images/<slug>/`` directory.
+BRAND_ASSET_FILES: Final = (
+    "favicon.ico",
+    "apple-touch-icon.png",
+    "favicon-32x32.png",
+    "favicon-16x16.png",
+    "site.webmanifest",
+)
+
+
+def _static_file_exists(path: str) -> bool:
+    """
+    Return whether ``{% static path %}`` can find *path*.
+
+    With the manifest storage used in production, ``{% static %}`` raises for a file the manifest
+    lacks, which turns the whole page into a 500. Other storages hand out a URL either way, so there
+    the source directories and STATIC_ROOT are searched instead.
+    """
+    if isinstance(staticfiles_storage, ManifestFilesMixin):
+        try:
+            staticfiles_storage.stored_name(path)
+        except ValueError:
+            return False
+        return True
+    return bool(finders.find(path)) or staticfiles_storage.exists(path)
+
+
+@memoize
+def brand_assets_subdir(slug: str) -> str:
+    """
+    Return the directory under ``static/images/`` with the event's icons, or "" if any is missing.
+
+    An event added in the admin has no such directory until someone commits one, and the base
+    template must then use the default favicon rather than fail on every page. Static files only
+    change with a new release, which restarts the process, so the answer is kept per slug.
+    """
+    if slug and all(_static_file_exists(f"images/{slug}/{name}") for name in BRAND_ASSET_FILES):
+        return slug
+    return ""
+
+
 def branding(request: HttpRequest) -> dict[str, Any]:
     """Inject branding and event-related variables into all templates."""
     version = _get_version(_VERSION_KEY)
@@ -284,7 +328,7 @@ def branding(request: HttpRequest) -> dict[str, Any]:
         "brand_venue_url": event["venue_url"],
         "brand_transcriptions_url": event["transcriptions_url"],
         "brand_logo_svg_name": event["logo_svg_name"],
-        "brand_assets_subdir": event["slug"],
+        "brand_assets_subdir": brand_assets_subdir(event["slug"]),
         "brand_made_by_name": event["made_by_name"],
         "brand_made_by_url": event["made_by_url"],
         "pretalx_schedule_url": event["pretalx_schedule_url"],

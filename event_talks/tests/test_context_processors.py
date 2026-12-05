@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.staticfiles.storage import ManifestStaticFilesStorage
 from django.core.cache import cache
 from django.test import RequestFactory, override_settings
 from django.utils import translation
@@ -15,6 +16,8 @@ from users.models import CustomUser
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from pytest_django import DjangoAssertNumQueries, DjangoCaptureOnCommitCallbacks, Settings
     from pytest_mock import MockerFixture
 
@@ -568,3 +571,62 @@ class TestBrandingCache:
             Event.objects.create(name="Saved Anyway", slug="saved-anyway", is_active=True)
 
         assert Event.objects.filter(slug="saved-anyway").exists()
+
+
+class TestBrandAssets:
+    """The favicon links only name an event's own directory when every file in it exists."""
+
+    @pytest.fixture(autouse=True)
+    def _forget_answers(self) -> Iterator[None]:
+        context_processors.brand_assets_subdir.cache_clear()
+        yield
+        context_processors.brand_assets_subdir.cache_clear()
+
+    @staticmethod
+    def _manifest_with(mocker: MockerFixture, names: list[str]) -> None:
+        storage = ManifestStaticFilesStorage()
+        storage.hashed_files = {name: name.replace(".", ".abc123.") for name in names}
+        mocker.patch.object(context_processors, "staticfiles_storage", storage)
+
+    def test_an_event_with_its_icons_in_the_repository_uses_them(self) -> None:
+        """The checked-in PyCon DE directory is found in the source tree during development."""
+        assert context_processors.brand_assets_subdir("pyconde-pydata-2026") == (
+            "pyconde-pydata-2026"
+        )
+
+    def test_an_event_without_icons_gets_the_default_favicon(self) -> None:
+        """An event added in the admin has no directory yet; the default favicon stands in."""
+        assert context_processors.brand_assets_subdir("added-in-the-admin") == ""
+
+    def test_a_manifest_without_the_icons_falls_back(self, mocker: MockerFixture) -> None:
+        """
+        In production a missing manifest entry would raise in the template and fail every page.
+
+        That is what happened to a new event in a test deployment: all of its pages answered 500.
+        """
+        self._manifest_with(mocker, ["images/favicon.ico"])
+
+        assert context_processors.brand_assets_subdir("new-event") == ""
+
+    def test_a_manifest_with_only_some_icons_falls_back(self, mocker: MockerFixture) -> None:
+        """The template links every one of the files, so one missing file is as bad as all."""
+        self._manifest_with(mocker, ["images/new-event/favicon.ico"])
+
+        assert context_processors.brand_assets_subdir("new-event") == ""
+
+    def test_a_manifest_with_all_icons_uses_them(self, mocker: MockerFixture) -> None:
+        """Once the directory is committed and collected, the event gets its own icons."""
+        names = [f"images/new-event/{name}" for name in context_processors.BRAND_ASSET_FILES]
+        self._manifest_with(mocker, names)
+
+        assert context_processors.brand_assets_subdir("new-event") == "new-event"
+
+    @pytest.mark.django_db
+    @override_settings(DEFAULT_EVENT="")
+    def test_branding_passes_the_checked_directory_on(self) -> None:
+        """The template variable follows the check, not the raw slug."""
+        Event.objects.create(name="New", slug="added-in-the-admin", year=2099, is_active=True)
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+
+        assert branding(request)["brand_assets_subdir"] == ""

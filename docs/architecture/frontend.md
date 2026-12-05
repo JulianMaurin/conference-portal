@@ -200,6 +200,12 @@ and marks the result safe. Reads are cached with `lru_cache`, and the resolved p
 stay inside the `svg/` directory to guard against path traversal. The event logo is rendered the
 same way, using the event's `logo_svg_name`.
 
+The favicons come from `static/images/<event slug>/`: `favicon.ico`, `apple-touch-icon.png`,
+`favicon-32x32.png`, `favicon-16x16.png` and `site.webmanifest`. An event that lacks any of these
+files gets the default `static/images/favicon.ico` instead. The list is `BRAND_ASSET_FILES` in
+`event_talks/context_processors.py`. Without this fallback, a new event added in the admin would
+answer 500 on every page in production, where a static file that is not in the manifest raises.
+
 ## Dark mode
 
 Dark mode is class-based: the `dark` class on `<html>` flips every `dark:` Tailwind variant. The
