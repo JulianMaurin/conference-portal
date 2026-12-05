@@ -281,8 +281,12 @@ def find_tight_transitions(user: CustomUser, duty: Duty) -> list[Duty]:
     worth a heads-up.
     """
     tolerance = timedelta(minutes=transition_minutes(duty.event))
+    # ``overlapping`` has strict bounds, so a duty exactly ``tolerance`` away would be filtered out
+    # before the inclusive gap check below, though the solver counts that gap as tight. The extra
+    # minute only widens the candidates; the gap check still decides.
+    reach = tolerance + timedelta(minutes=1)
     nearby = _assignments_of(user).filter(  # type: ignore[attr-defined]
-        overlapping(duty.start - tolerance, duty.end + tolerance),
+        overlapping(duty.start - reach, duty.end + reach),
     )
     found = {}
     for other in (duty_of(a) for a in nearby):

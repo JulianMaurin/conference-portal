@@ -1047,6 +1047,28 @@ class TestConflicts:
         assert "Reception" in warning
         assert same_room.context["staffing_warning"] is None
 
+    @pytest.mark.parametrize(("gap", "warned"), [(5, True), (6, False)])
+    def test_gap_equal_to_the_transition_time_warns(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        moderator: CustomUser,
+        make_shift: ShiftFactory,
+        make_talk: TalkFactory,
+        chair_role: StaffRole,
+        put: Callable[..., Assignment],
+        gap: int,
+        warned: bool,  # noqa: FBT001
+    ) -> None:
+        """A gap of exactly the 5 transition minutes is tight, as the solver counts it."""
+        put(moderator, make_shift(offset=-180 - gap, minutes=180))
+        talk = make_talk("After a short gap")
+        client.force_login(admin_user)
+
+        response = _assign(client, talk, chair_role, moderator)
+
+        assert (response.context["staffing_warning"] is not None) is warned
+
     def test_admin_is_warned_about_each_overruled_declaration(
         self,
         client: Client,
