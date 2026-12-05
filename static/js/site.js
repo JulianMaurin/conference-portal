@@ -423,4 +423,11 @@
       }
     });
   })();
+
+  // ── Offline schedule Service Worker registration ────────────────────────────────────────────
+  if ('serviceWorker' in navigator) {
+    globalThis.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+    });
+  }
 })();

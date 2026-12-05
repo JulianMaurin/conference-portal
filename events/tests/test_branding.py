@@ -417,3 +417,41 @@ class TestSocialCardTemplate:
         assert _parse_hex_rgb("") is None
         assert _parse_hex_rgb("#zzz000") is None
         assert _parse_hex_rgb("#123") is None
+
+
+@pytest.mark.django_db
+class TestServiceWorkerView:
+    """Root-scoped /sw.js serves the offline schedule Service Worker with safe cache headers."""
+
+    def test_service_worker_endpoint_serves_javascript_with_root_scope(
+        self, client: Client
+    ) -> None:
+        """Anonymous requests receive /sw.js with no-cache and Service-Worker-Allowed: /."""
+        resp = client.get("/sw.js")
+        assert resp.status_code == HTTPStatus.OK
+        assert resp["Content-Type"].startswith("application/javascript")
+        assert resp["Cache-Control"] == "no-cache"
+        assert resp["Service-Worker-Allowed"] == "/"
+        body = resp.content.decode()
+        assert "conference-portal-v2" in body
+        assert "HX-Request" in body
+        assert "isLogoutOrDelete" in body
+
+    def test_authenticated_html_responses_receive_private_no_store(self, client: Client) -> None:
+        """Authenticated HTML pages emit Cache-Control: private, no-store so SW never caches PII."""
+        from users.models import CustomUser  # noqa: PLC0415
+
+        Event.objects.create(
+            name="SW Auth Conf",
+            slug="sw-auth-conf",
+            is_active=True,
+            visibility=Event.Visibility.PUBLIC,
+        )
+        user = CustomUser.objects.create_user(email="sw-user@example.com")
+        client.force_login(user)
+
+        resp = client.get("/")
+        assert resp.status_code == HTTPStatus.OK
+        cache_control = resp["Cache-Control"].lower()
+        assert "private" in cache_control
+        assert "no-store" in cache_control

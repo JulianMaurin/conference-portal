@@ -1,17 +1,20 @@
 """Public views for event-level metadata such as the dynamic web app manifest."""
 
+from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.staticfiles.storage import staticfiles_storage
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_safe
 
 from event_talks.context_processors import branding, static_file_exists
 
 
 if TYPE_CHECKING:
-    from django.http import HttpRequest, HttpResponse
+    from django.http import HttpRequest
 
 
 def _manifest_icons(ctx: dict[str, Any]) -> list[dict[str, str]]:
@@ -58,3 +61,22 @@ def site_webmanifest(request: HttpRequest) -> HttpResponse:
         "icons": _manifest_icons(ctx),
     }
     return JsonResponse(payload, content_type="application/manifest+json")
+
+
+@lru_cache(maxsize=1)
+def _load_service_worker_source() -> str:
+    """Read ``templates/sw.js`` once per process so ``/sw.js`` avoids context processors and I/O."""
+    return (Path(settings.BASE_DIR) / "templates" / "sw.js").read_text(encoding="utf-8")
+
+
+@login_not_required
+@require_safe
+def service_worker(_request: HttpRequest) -> HttpResponse:
+    """Serve the root-scoped Service Worker with no-cache headers so updates roll out promptly."""
+    response = HttpResponse(
+        _load_service_worker_source(),
+        content_type="application/javascript; charset=utf-8",
+    )
+    response["Cache-Control"] = "no-cache"
+    response["Service-Worker-Allowed"] = "/"
+    return response

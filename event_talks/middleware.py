@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from django.utils.cache import patch_vary_headers
+from django.utils.cache import patch_cache_control, patch_vary_headers
 
 
 if TYPE_CHECKING:
@@ -27,7 +27,20 @@ class VaryOnHtmxMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        """Add the two HTMX request headers to the response's ``Vary`` header."""
+        """
+        Add HTMX headers to ``Vary`` and mark authenticated HTML responses ``private, no-store``.
+
+        Marking authenticated HTML responses ``private, no-store`` prevents the Service Worker (and
+        shared proxies) from storing personalized pages containing private notes, superuser
+        comments, or hidden-event talks.
+        """
         response = self.get_response(request)
         patch_vary_headers(response, ("HX-Request", "HX-Request-Type"))
+        user = getattr(request, "user", None)
+        if (
+            getattr(user, "is_authenticated", False)
+            and response.get("Content-Type", "").startswith("text/html")
+            and not response.has_header("Cache-Control")
+        ):
+            patch_cache_control(response, private=True, no_store=True)
         return response
