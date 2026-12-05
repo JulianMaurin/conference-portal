@@ -168,6 +168,8 @@ class TestEventAdmin:
                 "show_rating_summary": "on",
                 "users": [str(keep.pk), str(add.pk)],
                 # The event and staffing inlines, submitted unchanged.
+                "announcements-TOTAL_FORMS": "0",
+                "announcements-INITIAL_FORMS": "0",
                 "social_card_templates-TOTAL_FORMS": "0",
                 "social_card_templates-INITIAL_FORMS": "0",
                 "staff_roles-TOTAL_FORMS": "0",

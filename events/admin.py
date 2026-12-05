@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from staffing.admin import StaffingSettingsInline, StaffRoleInline, StationInline
 from users.models import CustomUser
 
-from .models import Event, SocialCardTemplate
+from .models import Announcement, Event, SocialCardTemplate
 
 
 if TYPE_CHECKING:
@@ -81,6 +81,23 @@ class SocialCardTemplateInline(admin.TabularInline[SocialCardTemplate, Event]):
     model = SocialCardTemplate
     extra = 0
     fields = ("name", "image", "title_color", "speaker_color", "code_color", "is_active")
+
+
+class AnnouncementInline(admin.TabularInline[Announcement, Event]):
+    """Publish live conference announcement banners directly from the Event page."""
+
+    model = Announcement
+    extra = 0
+    fields = ("level", "message", "link_url", "link_label", "starts_at", "ends_at", "is_active")
+
+
+@admin.register(Announcement)
+class AnnouncementAdmin(admin.ModelAdmin[Announcement]):
+    """Admin list view for managing live conference announcements across events."""
+
+    list_display = ("event", "level", "message", "is_active", "starts_at", "ends_at")
+    list_filter = ("event", "level", "is_active")
+    search_fields = ("message",)
 
 
 @admin.register(Event)
@@ -165,7 +182,13 @@ class EventAdmin(admin.ModelAdmin[Event]):
         add page would let someone type that same role there and collide with it.
         """
         return (
-            [SocialCardTemplateInline, StaffRoleInline, StationInline, StaffingSettingsInline]
+            [
+                AnnouncementInline,
+                SocialCardTemplateInline,
+                StaffRoleInline,
+                StationInline,
+                StaffingSettingsInline,
+            ]
             if obj
             else []
         )

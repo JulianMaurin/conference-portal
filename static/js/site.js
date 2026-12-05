@@ -383,4 +383,44 @@
       }).catch(function () {});
     }
   });
+
+  // ── Dismissible event announcements ─────────────────────────────────────────────────────────
+  (function () {
+    var STORAGE_KEY = 'dismissed-announcements';
+
+    function loadDismissed() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        var parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function saveDismissed(ids) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ids)); } catch (err) { /* ignore */ }
+    }
+
+    var dismissed = loadDismissed();
+    if (dismissed.length) {
+      document.querySelectorAll('[data-announcement-id]').forEach(function (el) {
+        if (dismissed.indexOf(el.getAttribute('data-announcement-id')) !== -1) {
+          el.hidden = true;
+        }
+      });
+    }
+
+    document.addEventListener('click', function (event) {
+      var btn = event.target.closest && event.target.closest('[data-dismiss-announcement]');
+      if (!btn) { return; }
+      var id = btn.getAttribute('data-dismiss-announcement');
+      var banner = btn.closest('[data-announcement-id]');
+      if (banner) { banner.hidden = true; }
+      if (id && dismissed.indexOf(id) === -1) {
+        dismissed.push(id);
+        saveDismissed(dismissed);
+      }
+    });
+  })();
 })();

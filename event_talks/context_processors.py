@@ -18,10 +18,11 @@ from django.contrib.staticfiles import finders
 from django.contrib.staticfiles.storage import ManifestFilesMixin, staticfiles_storage
 from django.core.cache import cache
 from django.db.models import Q
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from events.branding import event_media_icons
-from events.models import DEFAULT_THEME_COLOR, PUBLICLY_LISTED_VISIBILITIES, Event
+from events.models import DEFAULT_THEME_COLOR, PUBLICLY_LISTED_VISIBILITIES, Announcement, Event
 from events.session import get_selected_event_slug
 from users.models import CustomUser
 
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 # Bump the version suffix if the cached values ever change shape, so old entries cannot be misread.
-_KEY_PREFIX: Final = "branding:v2"
+_KEY_PREFIX: Final = "branding:v3"
 _VERSION_KEY: Final = f"{_KEY_PREFIX}:version"
 # Long enough to absorb the HTMX polling, short enough that a change no signal reports (a
 # QuerySet.update(), a row edited in psql) shows up within a minute.
@@ -162,9 +163,9 @@ def _get_event_for_user(user: CustomUser, session_slug: str, default_slug: str) 
 
 def _get_current_event(
     user: CustomUser | None, session_slug: str, default_slug: str
-) -> Event | None:
+) -> tuple[Event | None, bool]:
     """
-    Return the current event for this user, or from the default event setting.
+    Return ``(event, is_member_or_staff)`` for this user, or fall back to the default event.
 
     Resolution order for authenticated users:
     1. Event slug stored in the session (set during login).
@@ -180,14 +181,28 @@ def _get_current_event(
     if user is not None:
         event = _get_event_for_user(user, session_slug, default_slug)
         if event:
-            return event
+            return event, True
 
     if default_slug:
         event = Event.objects.filter(slug=default_slug, is_active=True).first()
         if event:
-            return event
+            return event, False
 
-    return Event.objects.filter(is_active=True).first()
+    return Event.objects.filter(is_active=True).first(), False
+
+
+def _can_see_event_announcements(
+    event: Event,
+    member: CustomUser | None,
+    *,
+    is_member_or_staff: bool,
+) -> bool:
+    """Return whether *member* (or an anonymous visitor) may read live announcements for *event*."""
+    if event.visibility in PUBLICLY_LISTED_VISIBILITIES:
+        return True
+    if member is None:
+        return False
+    return member.is_superuser or is_member_or_staff
 
 
 def _current_event_fields(
@@ -208,13 +223,26 @@ def _current_event_fields(
     member = user if isinstance(user, CustomUser) and user.is_authenticated else None
 
     def compute() -> dict[str, Any] | None:
-        event = _get_current_event(member, session_slug, default_slug)
+        event, is_member_or_staff = _get_current_event(member, session_slug, default_slug)
         if event is None:
             return None
         fields: dict[str, Any] = {name: getattr(event, name) or "" for name in _EVENT_FIELDS}
         fields["year"] = str(event.year) if event.year else ""
         fields["logo_url"] = event.logo.url if event.logo else ""
         fields["media_icons"] = event_media_icons(event.slug)
+        now = timezone.now()
+        if _can_see_event_announcements(event, member, is_member_or_staff=is_member_or_staff):
+            fields["announcements"] = list(
+                Announcement.objects.filter(
+                    event=event,
+                    is_active=True,
+                )
+                .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
+                .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
+                .values("id", "message", "level", "link_url", "link_label")
+            )
+        else:
+            fields["announcements"] = []
         return fields
 
     if member is None:
@@ -311,6 +339,7 @@ def branding(request: HttpRequest) -> dict[str, Any]:
             "brand_logo_url": "",
             "brand_theme_color": DEFAULT_THEME_COLOR,
             "brand_media_icons": {},
+            "brand_announcements": [],
             "brand_assets_subdir": "",
             "brand_made_by_name": "",
             "brand_made_by_url": "",
@@ -337,6 +366,7 @@ def branding(request: HttpRequest) -> dict[str, Any]:
         "brand_logo_url": event["logo_url"],
         "brand_theme_color": event["theme_color"] or DEFAULT_THEME_COLOR,
         "brand_media_icons": event["media_icons"],
+        "brand_announcements": event["announcements"],
         "brand_assets_subdir": brand_assets_subdir(event["slug"]),
         "brand_made_by_name": event["made_by_name"],
         "brand_made_by_url": event["made_by_url"],

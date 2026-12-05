@@ -23,12 +23,14 @@ from event_talks.context_processors import (
 from users.models import CustomUser
 
 from .branding import remove_event_icons
-from .models import Event
+from .models import Announcement, Event
 
 
 @receiver(post_save, sender=Event, dispatch_uid="events.branding.event_saved")
+@receiver(post_save, sender=Announcement, dispatch_uid="events.branding.announcement_saved")
+@receiver(post_delete, sender=Announcement, dispatch_uid="events.branding.announcement_deleted")
 def invalidate_branding_on_event_change(**kwargs: Any) -> None:  # noqa: ARG001
-    """Drop the cached branding, so a new name, URL, logo or visibility reaches the next render."""
+    """Drop the cached branding, so edits to events or announcements reach the next render."""
     transaction.on_commit(invalidate_branding_cache)
 
 

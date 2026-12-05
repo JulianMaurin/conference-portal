@@ -266,6 +266,7 @@ class Event(models.Model):
     talks: RelatedManager[Talk]
     users: RelatedManager[CustomUser]
     social_card_templates: RelatedManager[SocialCardTemplate]
+    announcements: RelatedManager[Announcement]
 
     class Meta:
         """Metadata for the Event model."""
@@ -401,3 +402,63 @@ class SocialCardTemplate(models.Model):
     def __str__(self) -> str:
         """Return a readable event-scoped template label."""
         return f"{self.event.slug}: {self.name}"
+
+
+class Announcement(models.Model):
+    """Short event-scoped banner for live conference updates (room moves, schedule shifts)."""
+
+    class Level(models.TextChoices):
+        """Visual severity of the banner."""
+
+        INFO = "info", _("Info")
+        WARNING = "warning", _("Warning")
+        URGENT = "urgent", _("Urgent")
+
+    event = models.ForeignKey(
+        Event,
+        on_delete=models.CASCADE,
+        related_name="announcements",
+    )
+    message = models.CharField(
+        max_length=500,
+        help_text=_("Banner message shown to attendees of this event."),
+    )
+    link_url = models.URLField(
+        blank=True,
+        default="",
+        help_text=_("Optional link for more details."),
+    )
+    link_label = models.CharField(
+        max_length=80,
+        blank=True,
+        default="",
+        help_text=_("Optional button or link text (defaults to 'More info')."),
+    )
+    level = models.CharField(
+        max_length=16,
+        choices=Level.choices,
+        default=Level.INFO,
+    )
+    starts_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("Optional start time; leave blank to show immediately."),
+    )
+    ends_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("Optional end time; leave blank to show until deactivated."),
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Metadata for Announcement."""
+
+        verbose_name = _("Announcement")
+        verbose_name_plural = _("Announcements")
+        ordering: ClassVar[list[str]] = ["-created_at", "-pk"]
+
+    def __str__(self) -> str:
+        """Return a compact preview of the announcement."""
+        return f"{self.event.slug}: {self.message[:60]}"
