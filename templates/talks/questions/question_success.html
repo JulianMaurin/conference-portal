@@ -2,14 +2,6 @@
 {# This template is returned when a question is successfully created via HTMX #}
 {# data-reset-form: site.js resets that form after the swap, so the next question starts blank. #}
 <div class="alert-success" data-reset-form="question-form">
-  <!-- Auto-refresh the question list -->
-  <div hx-get="{% url 'talk_questions' question.talk.id %}"
-       hx-vals='{"status_filter":"{{ status_filter }}"}'
-       hx-trigger="load"
-       hx-target="#question-list"
-       hx-swap="outerHTML"
-       aria-hidden="true"
-       class="hidden"></div>
   {% comment %}
     A question held for review is not visible to anyone else, so saying it is would be a plain
     untruth - and the asker would go looking for it in the thread.
@@ -25,4 +17,7 @@
       {% translate "Other participants can now see and vote on your question." %}
     </p>
   {% endif %}
+</div>
+<div id="question-list-container" hx-swap-oob="innerHTML">
+  {% include "talks/questions/question_list_fragment.html" %}
 </div>

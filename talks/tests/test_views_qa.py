@@ -355,6 +355,10 @@ class TestQuestionCreate:
         )
         assert response.status_code == HTTPStatus.OK
         assert Question.objects.filter(talk=talk, content="How do I use HTMX?").exists()
+        html = response.content.decode()
+        assert 'id="question-list-container" hx-swap-oob="innerHTML"' in html
+        assert "How do I use HTMX?" in html
+        assert 'hx-trigger="load"' not in html
 
     def test_question_auto_votes_for_author(
         self,

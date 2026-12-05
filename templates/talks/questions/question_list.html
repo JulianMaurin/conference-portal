@@ -81,7 +81,7 @@
               id="question-form"
               action="{% url 'question_create' talk.pk %}"
               hx-post="{% url 'question_create' talk.pk %}"
-              hx-vals='{"status_filter":"{{ status_filter }}"}'
+              hx-include="#filter"
               hx-target="#question-success"
               hx-swap="innerHTML"
               hx-indicator="#question-submit-indicator"

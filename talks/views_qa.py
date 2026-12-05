@@ -395,18 +395,16 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
         else:
             _flash(self.request, messages.SUCCESS, _("Your question has been posted."))
 
-        # If this is an HTMX request, return to the question list
+        # If this is an HTMX request, return the confirmation banner plus an out-of-band refresh
+        # of the question list so the browser needs no second round-trip.
         if wants_htmx_fragment(self.request):
-            user_can_moderate = is_moderator(self.request.user, self.talk.event)
             status_filter = _get_status_filter(self.request)
+            ctx = build_question_list_context(self.request, self.talk, status_filter)
+            ctx["question"] = question
             return render(
                 self.request,
                 "talks/questions/question_success.html",
-                {
-                    "question": question,
-                    "user_can_moderate": user_can_moderate,
-                    "status_filter": status_filter,
-                },
+                ctx,
             )
 
         return response
