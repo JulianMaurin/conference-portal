@@ -10,6 +10,7 @@ import datetime as dt
 from typing import TYPE_CHECKING, Any
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from talks.management.commands._pretalx.talks import (
     _diff_talk_fields,
@@ -217,10 +218,20 @@ def close_open_change(event: Any, pretalx_code: str) -> PendingPretalxChange | N
     delete a live talk with its ratings and staffing plan, and a CREATE for a talk a direct import
     already created would create a duplicate. The row is dismissed rather than deleted, with no
     user, so the admin list still shows what was detected and that the system closed it.
+
+    Admin-dismissed rows for the submission are stamped ``resynced_at`` too. An admin dismissal
+    only silences the diff the admin saw while it stays unchanged; once the talk was back in sync,
+    the same diff showing up again is a new event and has to alert again.
     """
     change = _find_open_change(event, pretalx_code)
     if change is not None:
         change.mark_dismissed(user=None)
+    PendingPretalxChange.objects.filter(
+        event=event,
+        pretalx_code__iexact=pretalx_code,
+        dismissed_by_admin=True,
+        resynced_at__isnull=True,
+    ).update(resynced_at=timezone.now())
     return change
 
 
@@ -243,6 +254,40 @@ def _apply_updates(
     return existing
 
 
+def _find_matching_dismissed(
+    event: Any,
+    pretalx_code: str,
+    values: dict[str, Any],
+) -> PendingPretalxChange | None:
+    """
+    Return the latest admin-dismissed row for this submission if its reviewed diff still matches.
+
+    A VANISHED warning can only be dismissed, never applied, and an admin may also dismiss an
+    unwanted UPDATE/CREATE/DELETE to keep local data as-is. Without this check, the very next cron
+    run creates a fresh open row with ``notified_at=None`` and emails the digest again. Only manual
+    admin dismissals (``dismissed_by_admin``) suppress re-opening, and only until a run sees the
+    talk back in sync (``resynced_at`` set by ``close_open_change``). System auto-closes mean the
+    talk was in sync, so a later re-divergence alerts again.
+    """
+    latest = (
+        PendingPretalxChange.objects.filter(
+            event=event,
+            pretalx_code__iexact=pretalx_code,
+        )
+        .order_by("-last_detected_at", "-pk")
+        .first()
+    )
+    if (
+        latest is not None
+        and latest.dismissed_at is not None
+        and latest.dismissed_by_admin
+        and latest.resynced_at is None
+        and all(getattr(latest, field) == values[field] for field in _REVIEWED_FIELDS)
+    ):
+        return latest
+    return None
+
+
 def record_pending_change(  # noqa: PLR0913
     *,
     event: Any,
@@ -257,8 +302,10 @@ def record_pending_change(  # noqa: PLR0913
     Upsert an open ``PendingPretalxChange`` row for ``(event, pretalx_code)``.
 
     Returns ``(change, created)`` mirroring Django's ``get_or_create`` shape. When an open row
-    already exists the existing record is updated in place; once it has been applied or dismissed a
-    fresh row is created so the audit trail of past decisions is preserved.
+    already exists the existing record is updated in place. When the latest row was manually
+    dismissed by an admin for the exact same reviewed diff, that dismissed row is returned without
+    creating a duplicate; otherwise a fresh row is created so the audit trail of past decisions is
+    preserved.
 
     The create is wrapped in a savepoint and guarded against the partial unique constraint: if a
     concurrent detect run (e.g. cron racing the admin "Check Pretalx now" button) inserts the open
@@ -277,6 +324,10 @@ def record_pending_change(  # noqa: PLR0913
     existing = _find_open_change(event, pretalx_code)
     if existing is not None:
         return _apply_updates(existing, values), False
+
+    dismissed = _find_matching_dismissed(event, pretalx_code, values)
+    if dismissed is not None:
+        return dismissed, False
 
     try:
         with transaction.atomic():

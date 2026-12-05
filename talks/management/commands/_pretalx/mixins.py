@@ -257,7 +257,8 @@ class ProcessingMixin(LoggingMixin):
         if ctx.dry_run:
             return
         recorded, _ = record_pending_change(event=ctx.event_obj, **change)
-        self._detected_changes.append(recorded)
+        if recorded.is_pending:
+            self._detected_changes.append(recorded)
 
     @staticmethod
     def _log_mode_banners(ctx: ImportContext) -> None:

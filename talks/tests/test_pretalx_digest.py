@@ -15,6 +15,7 @@ from talks.management.commands._pretalx.digest import maybe_send_digest
 from talks.management.commands._pretalx.pending import record_pending_change
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.models import PendingPretalxChange
+from users.models import CustomUser
 
 
 if TYPE_CHECKING:
@@ -238,3 +239,19 @@ class TestRedetectionResetsNotified:
         again.refresh_from_db()
         assert again.pk == change.pk
         assert again.notified_at is None
+
+    def test_admin_dismissed_update_reopens_only_when_diff_changes(self) -> None:
+        """An admin-dismissed UPDATE stays closed for the same diff, but reopens on a new diff."""
+        event = Event.objects.create(slug="evt", name="Evt", year=2099)
+        admin = CustomUser.objects.create_user(email="admin@example.com")
+        change = self._record(event, "New")
+        change.mark_dismissed(user=admin)
+
+        same = self._record(event, "New")
+        assert same.pk == change.pk
+        assert same.is_dismissed
+
+        newer = self._record(event, "Newer")
+        assert newer.pk != change.pk
+        assert newer.is_pending
+        assert newer.notified_at is None

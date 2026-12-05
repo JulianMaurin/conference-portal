@@ -269,8 +269,12 @@ Key fields:
 - `pretalx_payload` - a self-contained snapshot of the new values, so applying does not need a fresh
     Pretalx fetch.
 - `first_detected_at`, `last_detected_at`, `applied_at`/`applied_by`, `dismissed_at`/`dismissed_by`.
+- `dismissed_by_admin` - an admin dismissed the row, rather than the importer closing it. Unlike
+    `dismissed_by`, it survives the admin's account being deleted.
 - `notified_at` - when the row last went out in the importer's digest email; null until then, and
     reset to null when the diff changes so the next digest reports it again.
+- `resynced_at` - when a later run found the talk matching Pretalx again after an admin dismissed
+    the row. Until then, detecting the same diff again does not reopen the dismissed row.
 
 !!! info "Pending-change constraint"
 
@@ -278,7 +282,8 @@ Key fields:
     row per `(event, pretalx_code)`. The constraint is partial
     (`applied_at IS NULL AND dismissed_at IS NULL`). Re-detecting the same diff updates the existing
     open row and bumps `last_detected_at` instead of creating duplicates; a fresh detection after a row
-    is applied or dismissed creates a new open row.
+    is applied creates a new open row. After an admin dismissal, only a different diff, or the same diff
+    once `resynced_at` is set, creates a new open row.
 
     A row is "pending" while `is_pending` is true (both timestamps null). `mark_applied()` and
     `mark_dismissed()` stamp the matching timestamp and author.

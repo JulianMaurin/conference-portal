@@ -16,6 +16,7 @@ from talks.management.commands._pretalx.vanished import find_vanished_talks
 from talks.management.commands.import_pretalx_talks import Command
 from talks.models import PendingPretalxChange, Talk
 from talks.tests._pretalx_factory import make_submission
+from users.models import CustomUser
 
 
 if TYPE_CHECKING:
@@ -239,6 +240,118 @@ class TestImportFlagsVanishedTalks:
 
         assert not PendingPretalxChange.objects.exists()
         assert "does not end in a Pretalx code" in command.stdout.getvalue()  # type: ignore[attr-defined]
+
+    @pytest.mark.parametrize("admin_deleted", [False, True], ids=["admin_kept", "admin_deleted"])
+    def test_admin_dismissed_vanished_row_is_not_reopened_or_emailed_again(
+        self,
+        command: Command,
+        event: Event,
+        settings: Settings,
+        admin_deleted: bool,  # noqa: FBT001
+    ) -> None:
+        """
+        Dismissing a VANISHED warning keeps subsequent cron runs quiet.
+
+        Also once the admin's account is deleted, which clears ``dismissed_by``: the dismissal was
+        still an admin's, not a system close.
+        """
+        settings.PRETALX_DIGEST_RECIPIENTS = ["admin@example.com"]
+        admin = CustomUser.objects.create_user(email="admin@example.com")
+        _talk(event, "GONE01", title="Kept Locally")
+
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        assert len(mail.outbox) == 1
+        row = PendingPretalxChange.objects.get(pretalx_code="GONE01")
+        row.mark_dismissed(user=admin)
+        if admin_deleted:
+            admin.delete()
+
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+
+        assert PendingPretalxChange.objects.filter(pretalx_code="GONE01").count() == 1
+        assert len(mail.outbox) == 1
+
+    def test_system_closed_vanished_row_reopens_if_talk_vanishes_again(
+        self,
+        command: Command,
+        event: Event,
+    ) -> None:
+        """A system auto-close (dismissed_by=None) does not suppress a future disappearance."""
+        _talk(event, "FLAP01", title="Flapping Talk")
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        # Talk comes back: system auto-closes with user=None.
+        command._process_submissions(
+            [make_submission(code="KEEP01"), make_submission(code="FLAP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        # Talk vanishes again: a fresh pending row is created.
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+
+        assert PendingPretalxChange.objects.filter(
+            pretalx_code="FLAP01",
+            applied_at__isnull=True,
+            dismissed_at__isnull=True,
+        ).exists()
+
+    def test_admin_dismissed_vanished_row_alerts_again_after_talk_returned(
+        self,
+        command: Command,
+        event: Event,
+        settings: Settings,
+    ) -> None:
+        """A dismissal stops silencing the warning once a run has seen the talk back in sync."""
+        settings.PRETALX_DIGEST_RECIPIENTS = ["admin@example.com"]
+        admin = CustomUser.objects.create_user(email="admin@example.com")
+        _talk(event, "FLAP02", title="Flapping Talk")
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        dismissed = PendingPretalxChange.objects.get(pretalx_code="FLAP02")
+        dismissed.mark_dismissed(user=admin)
+        sent_before = len(mail.outbox)
+
+        # The talk comes back. No open row exists, but the dismissal is marked as resynced.
+        command._process_submissions(
+            [make_submission(code="KEEP01"), make_submission(code="FLAP02")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+        dismissed.refresh_from_db()
+        assert dismissed.resynced_at is not None
+
+        # The talk vanishes again: the same diff is a new event, so it opens a row and emails.
+        command._process_submissions(
+            [make_submission(code="KEEP01")],
+            _ctx(event),
+            unparsable_codes=[],
+        )
+
+        reopened = PendingPretalxChange.objects.get(
+            pretalx_code="FLAP02",
+            applied_at__isnull=True,
+            dismissed_at__isnull=True,
+        )
+        assert reopened.pk != dismissed.pk
+        assert len(mail.outbox) == sent_before + 1
 
 
 def test_command_runs_the_check_on_a_live_fetch(httpx2_mock: respx.Router, event: Event) -> None:

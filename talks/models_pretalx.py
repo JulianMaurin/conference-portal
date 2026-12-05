@@ -126,6 +126,21 @@ class PendingPretalxChange(models.Model):
         related_name="dismissed_pretalx_changes",
         help_text=_("Admin who dismissed this change"),
     )
+    # Kept apart from ``dismissed_by``, which is cleared when that admin's account is deleted. The
+    # importer only lets an admin dismissal silence a diff, and must not take a deleted admin's
+    # dismissals for system closes and email them again.
+    dismissed_by_admin = models.BooleanField(
+        default=False,
+        help_text=_("An admin dismissed this change (not the importer closing it)"),
+    )
+    resynced_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_(
+            "When a later run found the talk matching Pretalx again after an admin dismissed this "
+            "change (null = not seen in sync since)",
+        ),
+    )
     notified_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -192,8 +207,9 @@ class PendingPretalxChange(models.Model):
         """Record that *user* dismissed this change just now and save the row."""
         self.dismissed_at = timezone.now()
         self.dismissed_by = user
+        self.dismissed_by_admin = user is not None
         # See mark_applied: keep auto_now ``last_detected_at`` out of update_fields.
-        self.save(update_fields=["dismissed_at", "dismissed_by"])
+        self.save(update_fields=["dismissed_at", "dismissed_by", "dismissed_by_admin"])
 
     # ------------------------------------------------------------------
     # Display helpers

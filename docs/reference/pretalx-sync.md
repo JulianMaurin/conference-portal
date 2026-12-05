@@ -209,12 +209,20 @@ Each row carries:
 - `pretalx_payload` - a snapshot rich enough to apply later without going back to Pretalx.
 - `first_detected_at`, `last_detected_at`, `applied_at`, `applied_by`, `dismissed_at`,
     `dismissed_by`.
+- `dismissed_by_admin` - an admin dismissed the row, as opposed to the importer closing it. It stays
+    set when that admin's account is deleted and `dismissed_by` goes back to `null`.
 - `notified_at` - when the row last went out in a digest email (`null` = not emailed yet).
+- `resynced_at` - when a later run found the talk matching Pretalx again after an admin dismissed
+    the row (`null` = not seen in sync since).
 
 A partial-unique constraint enforces at most one **open** (neither applied nor dismissed) row per
 `(event, pretalx_code)`. Re-running detect for an unchanged diff is idempotent: it refreshes the
-same row instead of creating a duplicate. After a row is applied or dismissed, a fresh detection
-opens a new row.
+same row instead of creating a duplicate. After a row is applied, a fresh detection opens a new row.
+
+An admin dismissal silences the diff that the admin saw. If the next run detects the same diff (same
+kind, fields, and speakers), it opens no new row and sends no email. A different diff opens a new
+row. If a run finds the talk back in sync, it sets `resynced_at` on the dismissed row. After that,
+the same diff opens a new row and alerts again, because it is a new event.
 
 A later run can make an open row obsolete. For example, a direct import created the talk, or a
 withdrawn talk came back. If the local talk then matches Pretalx, the run dismisses the open row
