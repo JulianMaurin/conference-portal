@@ -120,7 +120,56 @@ class TestTalkDetailView:
         content = response.content.decode()
         # Player API is still loaded (needed for future Vimeo interactions)
         # but the jump button should not be rendered.
-        assert "jump-to-time" not in content
+        assert 'id="jump-to-time"' not in content
+
+    @pytest.mark.parametrize(
+        ("link", "button"),
+        [("https://vimeo.com/event/123/embed", False), ("https://www.youtube.com/embed/abc", True)],
+    )
+    def test_live_stream_jump(
+        self,
+        client: Client,
+        user: CustomUser,
+        event: Event,
+        link: str,
+        button: bool,  # noqa: FBT001
+    ) -> None:
+        """
+        A live YouTube stream gets the jump button; a live Vimeo stream gets the hint instead.
+
+        YouTube's player seeks in a live stream (checked on a real one). Vimeo reports a duration of
+        0 for a live event and refuses every seek (checked on a real event: RangeError, "less than
+        the duration of the video (0)"), so a button could only fail there.
+        """
+        now = timezone.now()
+        room = baker.make(Room, event=event)
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=now - timedelta(hours=1),
+            end_time=now + timedelta(hours=1),
+            video_link=link,
+        )
+        talk = baker.make(
+            Talk,
+            event=event,
+            room=room,
+            video_link="",
+            start_time=now - timedelta(minutes=10),
+            duration=timedelta(minutes=30),
+        )
+        client.force_login(user)
+
+        content = client.get(reverse("talk_detail", args=[talk.pk])).content.decode()
+
+        assert ('id="jump-to-time"' in content) is button
+        # The YouTube script binds the button during a live stream too.
+        assert ("player.seekTo" in content) is button
+        hint = content[content.index('id="jump-to-time-hint"') :].split(">", 1)[0]
+        assert ("hidden" in hint) is button
+        # What the Vimeo script needs to show the moving position counted back from live.
+        assert f'data-offset="{talk.get_video_start_time()}"' in hint
+        assert "__POS__" in hint
 
     @override_settings(SHOW_UPCOMING_TALKS_LINKS=True)
     def test_youtube_player_script_included_for_youtube_talk(

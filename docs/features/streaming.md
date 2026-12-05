@@ -48,8 +48,8 @@ A streaming usually covers several back-to-back talks, so the talk does not star
 the video. `get_video_start_time()` returns the talk's explicit `video_start_time` if set, otherwise
 the number of seconds between the streaming start and the talk start. The offset is never negative.
 A stream may start up to a minute after the talk (`STREAMING_START_MARGIN`), and then the talk is at
-the very start of the video. The detail page uses this to offer a "Jump to" button (for recordings)
-or a manual-skip hint (for a still-live stream).
+the very start of the video. The detail page uses this to offer a "Jump to" button. See below for
+how it behaves during a live stream.
 
 ## Provider detection and embedding
 
@@ -85,9 +85,18 @@ iframe at the wrong thing. The conversion lives in `embeddable_video_url()` in
 [`utils/url.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/url.py).
 
 A live stream is detected with `has_active_streaming()`: true when the matched streaming's window
-contains the current time. The detail page uses this to switch the start-of-talk control from a
-seekable "Jump to" button to a "please skip manually" note, since you cannot reliably seek a live
-feed.
+contains the current time. The two players behave differently while live:
+
+- **YouTube** seeks to the offset counted from the start of the stream, live and on the recording
+    afterwards. A YouTube talk always gets the "Jump to" button.
+- **Vimeo** reports a duration of 0 for a live event and refuses every seek. On a Vimeo page the
+    script asks the player whether it is live. If it is, the button is hidden and a hint shows the
+    position to drag to, counted back from the live edge (for example `-14:03`). The hint updates
+    every second. This also covers a talk whose own link is a live event, which the server cannot
+    recognize as live.
+
+For a Vimeo recording the button seeks to the offset. If the player refuses, the page shows a hint
+to skip there by hand.
 
 ## Importing live stream URLs
 

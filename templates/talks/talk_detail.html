@@ -101,19 +101,38 @@
           </div>
           <!-- Video Start Time Controls -->
           {% if talk.get_video_start_time and not talk.is_upcoming %}
-            <div class="mb-8 flex items-center">
-              {% if talk.has_active_streaming %}
-                <div class="text-sm text-muted">
+            {% comment %}
+              YouTube's player jumps in a live stream as well as in a recording, so it always
+              gets the button. Vimeo's player reports a duration of 0 for a live event and refuses
+              every seek, so a live Vimeo stream gets the hint instead, which its script fills in
+              with the position counted back from the live edge. For a recording the button jumps,
+              and the hint appears if the player refuses.
+            {% endcomment %}
+            {% with live=talk.has_active_streaming provider=talk.video_provider.lower %}
+              <div class="mb-8 flex flex-wrap items-center gap-y-2">
+                {% if not live or provider == "youtube" %}
+                  <button type="button"
+                          id="jump-to-time"
+                          class="btn-secondary btn-neutral"
+                          data-offset="{{ talk.get_video_start_time }}">
+                    {% blocktrans with start_time=talk.get_video_start_time|format_seconds %}Jump to {{ start_time }}{% endblocktrans %}
+                  </button>
+                  <span class="ml-3 text-sm text-subtle">{% trans "(Skip to estimated talk start)" %}</span>
+                {% endif %}
+                {# The Vimeo script fills in the position counted back from the live edge. #}
+                {% blocktrans trimmed with position="__POS__" asvar live_hint %}
+                  This is a live stream. Please skip back to {{ position }} in the player to see the start of the talk.
+                {% endblocktrans %}
+                <div id="jump-to-time-hint"
+                     class="text-sm text-muted basis-full"
+                     data-live-template="{{ live_hint }}"
+                     data-offset="{{ talk.get_video_start_time }}"
+                     {% if not live or provider == "youtube" %}hidden{% endif %}>
                   {% blocktrans with start_time=talk.get_video_start_time|format_seconds %}This is a live stream. Please skip manually to
                   {{ start_time }} to see the start of the talk.{% endblocktrans %}
                 </div>
-              {% else %}
-                <button type="button" id="jump-to-time" class="btn-secondary btn-neutral">
-                  {% blocktrans with start_time=talk.get_video_start_time|format_seconds %}Jump to {{ start_time }}{% endblocktrans %}
-                </button>
-              {% endif %}
-              <span class="ml-3 text-sm text-subtle">{% trans "(Skip to estimated talk start)" %}</span>
-            </div>
+              </div>
+            {% endwith %}
           {% endif %}
         {% elif talk.has_recording %}
           {% comment %}
@@ -229,26 +248,69 @@
   {% if talk.get_video_link and talk.video_provider.lower == "vimeo" %}
     <script src="https://player.vimeo.com/api/player.js"></script>
     <script nonce="{{ csp_nonce }}">
+    // A live player counts back from its live edge, so the talk start is a moving position:
+    // "0:45 into the stream" is "-12:15" once the stream has run 13 minutes. The player says it is
+    // live by reporting a duration of 0, which also catches a talk whose own link is a live event
+    // the server cannot recognize. Then the button goes (the player refuses every seek while live)
+    // and the hint shows the position to drag to, updated every second. For a recording the button
+    // jumps, and the hint appears when the player refuses.
+    function formatBack(seconds) {
+      const total = Math.max(0, Math.round(seconds));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const secs = String(total % 60).padStart(2, '0');
+      const head = hours ? hours + ':' + String(minutes).padStart(2, '0') : String(minutes);
+      return '-' + head + ':' + secs;
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
       const iframe = document.querySelector('#video-iframe');
-
-      if (iframe) {
-        const player = new Vimeo.Player(iframe);
-
-        {% if talk.get_video_start_time and not talk.has_active_streaming %}
-        const jumpButton = document.getElementById('jump-to-time');
-        if (jumpButton) {
-          jumpButton.addEventListener('click', function() {
-            const startTime = {{ talk.get_video_start_time }};
-            player.setCurrentTime(startTime).then(function() {
-              console.log('Starting video at', startTime, 'seconds');
-            }).catch(function(error) {
-              console.error('Error setting start time:', error);
-            });
-          });
-        }
-        {% endif %}
+      const hint = document.getElementById('jump-to-time-hint');
+      if (!iframe || !hint) {
+        return;
       }
+      const button = document.getElementById('jump-to-time');
+      const offset = Number(hint.dataset.offset);
+      const player = new Vimeo.Player(iframe);
+
+      function showHint() {
+        hint.hidden = false;
+      }
+
+      function showLivePosition() {
+        player.getSeekable().then(function(ranges) {
+          if (!ranges.length) {
+            return;
+          }
+          // Each range is a [start, end] pair; the last end is the live edge.
+          const liveEdge = ranges[ranges.length - 1][1];
+          const position = formatBack(liveEdge - offset);
+          hint.textContent = hint.dataset.liveTemplate.replace('__POS__', position);
+        });
+      }
+
+      player.getDuration().then(function(duration) {
+        if (duration !== 0) {
+          return;
+        }
+        if (button) {
+          button.hidden = true;
+          if (button.nextElementSibling) {
+            button.nextElementSibling.hidden = true;
+          }
+        }
+        showHint();
+        showLivePosition();
+        setInterval(showLivePosition, 1000);
+      });
+
+      if (!button) {
+        return;
+      }
+
+      button.addEventListener('click', function() {
+        player.setCurrentTime(Number(button.dataset.offset)).catch(showHint);
+      });
     });
     </script>
   {% endif %}
@@ -268,7 +330,7 @@
         const player = new YT.Player(iframe.id, {
           events: {
             onReady: () => {
-              {% if talk.get_video_start_time and not talk.has_active_streaming %}
+              {% if talk.get_video_start_time %}
                 const jumpButton = document.getElementById('jump-to-time');
                 if (jumpButton) {
                   jumpButton.addEventListener('click', function() {
