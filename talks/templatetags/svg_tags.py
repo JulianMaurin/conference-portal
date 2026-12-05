@@ -30,16 +30,27 @@ register = template.Library()
 
 
 @lru_cache(maxsize=256)
-def _read_svg(svg_path: str, css_class: str) -> str:
-    """Read and cache an SVG file, optionally injecting CSS classes."""
+def _render_svg(base_dir: str, name: str, css_class: str) -> str:
+    """
+    Return the markup of icon *name* with *css_class* injected, or "" if it cannot be read.
+
+    The path check is cached along with the file: resolving a path costs a system call per path
+    component, and a long talk list renders close to a thousand icons, which made the checks alone
+    about a quarter of the page's render time. *base_dir* is part of the key so a test that moves
+    BASE_DIR does not get another directory's icons.
+    """
+    svg_dir = (Path(base_dir) / "svg").resolve()
+    svg_path = (svg_dir / f"{name}.svg").resolve()
+    # Guard against path traversal (e.g. name="../../etc/passwd")
+    if not svg_path.is_relative_to(svg_dir):
+        return ""
     try:
-        svg_content = Path(svg_path).read_text()
+        svg_content = svg_path.read_text()
     except OSError:
         return ""
-    else:
-        if css_class:
-            svg_content = svg_content.replace("<svg", f'<svg class="{css_class}"')
-        return svg_content
+    if css_class:
+        svg_content = svg_content.replace("<svg", f'<svg class="{css_class}"')
+    return svg_content
 
 
 @register.simple_tag
@@ -62,9 +73,4 @@ def svg(name: str, css_class: str = "") -> SafeString:
         {% svg 'info' %}
         {% svg 'arrow' 'h-4 w-4 text-blue-500' %}
     """
-    svg_dir = Path(settings.BASE_DIR) / "svg"
-    svg_path = (svg_dir / f"{name}.svg").resolve()
-    # Guard against path traversal (e.g. name="../../etc/passwd")
-    if not svg_path.is_relative_to(svg_dir.resolve()):
-        return mark_safe("")  # nosec: B308
-    return mark_safe(_read_svg(str(svg_path), css_class))  # nosec: B308, B703  # noqa: S308
+    return mark_safe(_render_svg(str(settings.BASE_DIR), name, css_class))  # nosec: B308, B703  # noqa: S308

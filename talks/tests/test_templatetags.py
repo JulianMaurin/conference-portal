@@ -2,6 +2,7 @@
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.test import override_settings
@@ -11,6 +12,10 @@ from talks.templatetags.highlight import highlight
 from talks.templatetags.stat_tags import stat_card
 from talks.templatetags.svg_tags import svg
 from talks.templatetags.time_filters import format_seconds
+
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 # ---------------------------------------------------------------------------
@@ -135,6 +140,28 @@ class TestSvgTag:
             result = svg("icon")
             assert "<svg" in result
             assert "class=" not in result
+
+    def test_a_name_outside_the_svg_directory_is_refused(self, tmp_path: Path) -> None:
+        """An event's logo name comes from the admin, so it must not reach other files."""
+        (tmp_path / "svg").mkdir()
+        (tmp_path / "secret.svg").write_text("<svg>secret</svg>")
+
+        with override_settings(BASE_DIR=tmp_path):
+            assert svg("../secret") == ""
+
+    def test_a_repeated_icon_does_not_touch_the_disk_again(
+        self, tmp_path: Path, mocker: MockerFixture
+    ) -> None:
+        """A talk list renders hundreds of icons; only the first of each may cost system calls."""
+        (tmp_path / "svg").mkdir()
+        (tmp_path / "svg" / "star.svg").write_text("<svg></svg>")
+        with override_settings(BASE_DIR=tmp_path):
+            svg("star", "h-4")
+            resolve = mocker.spy(Path, "resolve")
+
+            assert svg("star", "h-4") == '<svg class="h-4"></svg>'
+
+        assert resolve.call_count == 0
 
     def test_every_icon_a_template_asks_for_exists(self) -> None:
         """
