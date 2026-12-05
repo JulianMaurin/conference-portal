@@ -143,15 +143,6 @@ class Room(models.Model):
             return cls.objects.filter(event=event, name=name).first()
         return None
 
-    def is_streaming_live(self) -> bool:
-        """Check if there's currently a live streaming for this room."""
-        now = timezone.now()
-        return Streaming.objects.filter(
-            room=self,
-            start_time__lte=now,
-            end_time__gte=now,
-        ).exists()
-
 
 class Streaming(models.Model):
     """Represents a video streaming session for a room."""

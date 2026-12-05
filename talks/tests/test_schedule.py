@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 
 import pytest
-from django.template import Context, Template
 from django.urls import reverse
 from django.utils import timezone
 from model_bakery import baker
@@ -608,48 +607,6 @@ class TestScheduleView:
         # Each in a different grid column
         assert "/ 2 /" in content
         assert "/ 3 /" in content
-
-
-# ---------------------------------------------------------------------------
-# Template Tag Tests
-# ---------------------------------------------------------------------------
-class TestScheduleCellTag:
-    """Tests for the schedule_cell template tag."""
-
-    def test_lookup_existing(self) -> None:
-        """Returns the value when time_slot and room_id exist."""
-        tpl = "{% load schedule_tags %}{% schedule_cell grid slot rid as val %}{{ val }}"
-        template = Template(tpl)
-        slot = datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
-        grid = {slot: {1: "TalkA"}}
-        context = Context({"grid": grid, "slot": slot, "rid": 1})
-        assert template.render(context).strip() == "TalkA"
-
-    def test_lookup_missing_room(self) -> None:
-        """Returns None when room_id is missing from the slot."""
-        tpl = (
-            "{% load schedule_tags %}"
-            "{% schedule_cell grid slot rid as val %}"
-            "{% if val %}yes{% else %}no{% endif %}"
-        )
-        template = Template(tpl)
-        slot = datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
-        grid = {slot: {1: "TalkA"}}
-        context = Context({"grid": grid, "slot": slot, "rid": 99})
-        assert template.render(context).strip() == "no"
-
-    def test_lookup_missing_slot(self) -> None:
-        """Returns None when the time slot is missing entirely."""
-        tpl = (
-            "{% load schedule_tags %}"
-            "{% schedule_cell grid slot rid as val %}"
-            "{% if val %}yes{% else %}no{% endif %}"
-        )
-        template = Template(tpl)
-        slot = datetime(2026, 3, 1, 11, 0, tzinfo=UTC)
-        grid = {datetime(2026, 3, 1, 10, 0, tzinfo=UTC): {1: "TalkA"}}
-        context = Context({"grid": grid, "slot": slot, "rid": 1})
-        assert template.render(context).strip() == "no"
 
 
 # ---------------------------------------------------------------------------

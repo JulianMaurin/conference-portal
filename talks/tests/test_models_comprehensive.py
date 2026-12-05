@@ -37,24 +37,6 @@ class TestRoom:
         room = baker.make(Room, name="Main Hall")
         assert str(room) == "Main Hall"
 
-    def test_is_streaming_live_true(self) -> None:
-        """Return True when a streaming session is currently active in this room."""
-        room = baker.make(Room)
-        now = timezone.now()
-        baker.make(
-            Streaming,
-            room=room,
-            start_time=now - timedelta(hours=1),
-            end_time=now + timedelta(hours=1),
-            video_link="https://youtube.com/live",
-        )
-        assert room.is_streaming_live() is True
-
-    def test_is_streaming_live_false(self) -> None:
-        """Return False when no streaming session is currently active."""
-        room = baker.make(Room)
-        assert room.is_streaming_live() is False
-
 
 # ---------------------------------------------------------------------------
 # Streaming
