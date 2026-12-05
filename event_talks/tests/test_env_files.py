@@ -27,6 +27,7 @@ _ENV_READ = re.compile(r"(?<!\w)env(?:\.\w+)?\(\s*\"([A-Z][A-Z0-9_]*)\"")
 # Read by Docker Compose, the deploy script, or manage.py, never by settings.py.
 COMPOSE_ONLY = {
     "COMPOSE_BAKE",
+    "COMPOSE_PROJECT_NAME",
     "CONTAINER_PREFIX",
     "DJANGO_HOST_PORT",
     "WEB_CONCURRENCY",  # read by uvicorn
