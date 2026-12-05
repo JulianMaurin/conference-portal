@@ -5,11 +5,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import structlog
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.http import HttpRequest, HttpResponse, HttpResponseNotFound
 from django.urls import path
 
-from utils.log_processors import drop_request_query_string
+from utils.log_processors import drop_feed_tokens, drop_request_query_string, mask_feed_tokens
 
 
 if TYPE_CHECKING:
@@ -107,3 +108,39 @@ def test_a_request_without_a_query_string_is_left_alone() -> None:
 def test_the_settings_run_the_query_string_processor() -> None:
     """The processor only helps if the structlog chain in settings actually runs it."""
     assert drop_request_query_string in structlog.get_config()["processors"]
+
+
+@pytest.mark.parametrize(
+    ("path", "masked"),
+    [
+        ("/talks/saved/feed/AbC:1x-y_Z.ics", "/talks/saved/feed/<token>.ics"),
+        ("/staffing/calendar/tok.en:sig.ics", "/staffing/calendar/<token>.ics"),
+        ("GET /staffing/calendar/secret.ics", "GET /staffing/calendar/<token>.ics"),
+        ("/talks/saved/feed/rotate/", "/talks/saved/feed/rotate/"),
+        ("/talks/12/calendar.ics", "/talks/12/calendar.ics"),
+    ],
+)
+def test_feed_tokens_are_masked(path: str, masked: str) -> None:
+    """Only the token of a feed URL goes; other calendar URLs carry no secret and stay."""
+    assert mask_feed_tokens(path) == masked
+
+
+def test_a_feed_token_is_masked_in_the_message_and_the_request() -> None:
+    """A 500's message (Django) and a failed request line (django-structlog) both hold the path."""
+    logged = {
+        "event": "Internal Server Error: /talks/saved/feed/secret.ics",
+        "request": "GET /talks/saved/feed/secret.ics",
+        "user_id": 7,
+    }
+
+    event = drop_feed_tokens(None, "error", logged)
+
+    assert "secret" not in str(event)
+    assert event["user_id"] == logged["user_id"]
+
+
+def test_the_settings_mask_feed_tokens_for_structlog_and_stdlib_records() -> None:
+    """Records from Django skip the structlog chain, so the formatters' pre-chain masks them too."""
+    assert drop_feed_tokens in structlog.get_config()["processors"]
+    for formatter in settings.LOGGING["formatters"].values():
+        assert drop_feed_tokens in formatter["foreign_pre_chain"]

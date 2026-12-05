@@ -21,7 +21,7 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 
 from event_talks.sentry_options import data_collection as sentry_data_collection
 from utils.log_files import fall_back_to_console
-from utils.log_processors import drop_request_query_string
+from utils.log_processors import drop_feed_tokens, drop_request_query_string
 
 
 # Monkeypatch Django classes to support generic type parameters at runtime
@@ -731,7 +731,9 @@ _TIMED_ROTATING_FILE_HANDLER = "utils.log_rotation.SharedTimedRotatingFileHandle
 # Records from the standard library (Django itself, allauth, ...) skip the structlog processors
 # configured further down, so they need their timestamp, level and logger name added here. Without
 # this chain a Django 500 reached error.log as a bare message with an unrendered traceback object.
+# A 500's message holds the request path, so the feed tokens are masked here as well.
 _LOG_FOREIGN_PRE_CHAIN = [
+    drop_feed_tokens,
     structlog.stdlib.add_log_level,
     structlog.stdlib.add_logger_name,
     structlog.processors.TimeStamper(fmt="iso"),
@@ -879,6 +881,8 @@ processors.extend(
         structlog.contextvars.merge_contextvars,
         # Keep OAuth codes and other query-string secrets out of the request lines
         drop_request_query_string,
+        # Keep the bearer tokens of the iCalendar feed URLs out of the request lines
+        drop_feed_tokens,
         # Filter logs according to their level
         structlog.stdlib.filter_by_level,
         # Add a timestamp in ISO 8601 format

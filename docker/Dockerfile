@@ -238,6 +238,8 @@ ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 # --no-proxy-headers: nginx is the only client, and Django decides what to trust from it
 #   (SECURE_PROXY_SSL_HEADER, ALLAUTH_TRUSTED_PROXY_COUNT), as it did under Daphne.
 # --lifespan off: Django's ASGI handler does not implement lifespan, and would log an error for it.
+# --no-access-log: nginx keeps the access log, with feed tokens masked (deploy/nginx), and Django
+#   logs every failed request. uvicorn's own line would repeat each request, tokens and all.
 CMD ["uvicorn", "event_talks.asgi:application", "--host", "0.0.0.0", "--port", "8000", \
-     "--no-proxy-headers", "--lifespan", "off", "--no-server-header", \
+     "--no-proxy-headers", "--lifespan", "off", "--no-server-header", "--no-access-log", \
      "--timeout-graceful-shutdown", "30"]

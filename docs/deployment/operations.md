@@ -88,6 +88,10 @@ Each request log line includes `request_id` and `user_id` so you can trace one r
 entries. Client IP addresses are omitted from general app logs. Keep `LOG_EMAIL_HASH=True` (the
 default) in production so log files store keyed HMAC hashes rather than clear-text email addresses.
 
+The iCalendar feed URLs carry a secret token in the path. The app logs write `<token>` in its place,
+and so does the nginx access log. uvicorn writes no access log of its own (`--no-access-log`), so
+the token does not reach `docker logs` either.
+
 If `DJANGO_LOGS_DIR` is not writable by UID 65532, the container still starts, prints
 `WARNING: log files disabled`, and sends all log events to `docker logs`. To restore file logging,
 fix ownership on the host logs directory with `ensure_permissions.sh` and restart the container.
