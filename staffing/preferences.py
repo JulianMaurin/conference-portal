@@ -612,6 +612,14 @@ def duties_of(user: CustomUser, event: Event) -> list[Assignment]:
     )
 
 
+def _requested(profile: VolunteerProfile) -> set[tuple[tuple[str, int], int]]:
+    """Return the duties and roles the volunteer asked for, as (duty key, role id)."""
+    return {
+        (duty_of(ask).key, ask.role_id)  # type: ignore[arg-type]
+        for ask in Ask.objects.filter(profile=profile).select_related(*_ASK_DUTY)
+    }
+
+
 def sync_duty_flags(profile: VolunteerProfile) -> list[Assignment]:
     """
     Flag the volunteer's duties that their free time no longer covers, and unflag the ones it does.
@@ -619,15 +627,24 @@ def sync_duty_flags(profile: VolunteerProfile) -> list[Assignment]:
     Called after the volunteer changes their free time. A change of free time is often a slip, so it
     never removes a duty: it raises a flag for an administrator to act on, and giving the time back
     lowers it. Returns the assignments that were newly flagged.
+
+    A duty the volunteer asked for, or took themselves, is never flagged. They chose that duty and
+    that time, which is a newer and more specific answer than their free time, just as an ask
+    counts for the allocation without the time being marked as free.
     """
     ranges = ranges_of([profile.pk]).get(profile.pk, [])
+    requested = _requested(profile)
     now = timezone.now()
     newly: list[Assignment] = []
     for assignment in duties_of(profile.user, profile.event):
         duty = duty_of(assignment)
         if duty.end <= now:
             continue
-        free = covers(ranges, duty.start, duty.end)
+        free = (
+            assignment.source == Assignment.Source.TAKEN
+            or (duty.key, assignment.role_id) in requested
+            or covers(ranges, duty.start, duty.end)
+        )
         if not free and not assignment.flag:
             assignment.flag = Assignment.Flag.AVAILABILITY
             assignment.flagged_at = now

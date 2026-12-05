@@ -427,6 +427,54 @@ class TestDutyFlags:
         mine.refresh_from_db()
         assert mine.flag == ""
 
+    def test_a_duty_the_volunteer_asked_for_is_not_flagged(
+        self,
+        moderator: CustomUser,
+        chair_role: StaffRole,
+        make_talk: TalkFactory,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """They asked for it outside their free time on purpose, so it is no problem to report."""
+        talk = make_talk("Tomorrow", offset=24 * 60)
+        profile = preferences.get_or_create_profile(moderator, talk.event)
+        preferences.add_ask(profile, Duty(talk), chair_role)
+        mine = put(moderator, talk)
+        # Flagged before asks were taken into account; the next save lowers it.
+        Assignment.objects.filter(pk=mine.pk).update(flag=Assignment.Flag.AVAILABILITY)
+
+        assert preferences.sync_duty_flags(profile) == []
+        mine.refresh_from_db()
+        assert mine.flag == ""
+
+    def test_an_ask_for_another_role_does_not_cover_the_duty(
+        self,
+        moderator: CustomUser,
+        chair_role: StaffRole,
+        timekeeper_role: StaffRole,
+        make_talk: TalkFactory,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """Asking to chair says nothing about keeping the time in the same talk."""
+        talk = make_talk("Tomorrow", offset=24 * 60)
+        profile = preferences.get_or_create_profile(moderator, talk.event)
+        preferences.add_ask(profile, Duty(talk), chair_role)
+        mine = put(moderator, talk, timekeeper_role)
+
+        assert [a.pk for a in preferences.sync_duty_flags(profile)] == [mine.pk]
+
+    def test_a_spot_the_volunteer_took_is_not_flagged(
+        self,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """Taking an open spot shortly before the start is as deliberate as an ask."""
+        talk = make_talk("Tomorrow", offset=24 * 60)
+        profile = preferences.get_or_create_profile(moderator, talk.event)
+        put(moderator, talk, source=Assignment.Source.TAKEN)
+
+        assert preferences.sync_duty_flags(profile) == []
+
     def test_past_duties_are_left_alone(
         self,
         moderator: CustomUser,

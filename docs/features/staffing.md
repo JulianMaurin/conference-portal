@@ -232,7 +232,8 @@ The rules behind the page:
 - An ask or an audience plan that overlaps one of the volunteer's own duties is refused, with the
     duty named. Only an administrator moves duties.
 - Removing free time that a duty needs does not remove the duty. It flags the duty for the
-    administrators and tells the volunteer. Giving the time back removes that flag again.
+    administrators and tells the volunteer. Giving the time back removes that flag again. A duty the
+    volunteer asked for in that role, or took themselves, is never flagged: they chose it.
 
 ### Why free time is stored as time ranges
 
