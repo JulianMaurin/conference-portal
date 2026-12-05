@@ -96,9 +96,11 @@ much lower, because many attendees share the venue's NAT IP address:
 | `/static/` | `burst=30 nodelay` | Assets; a page load fetches many at once        |
 | `/media/`  | `burst=20 nodelay` | Uploaded images                                 |
 
-Every proxied and file-serving location also sets `limit_conn conn 10`, a per-IP concurrency cap.
-HTTP/2 multiplexes over one TCP connection (a real browser uses one or two), so 10 leaves headroom
-for API clients and WebSocket connections. Requests over the limit get a `429`.
+Every proxied and file-serving location also sets `limit_conn conn 100`, a cap on the requests one
+IP address has in flight at the same time. Over HTTP/2, nginx counts each request, not each TCP
+connection, so one browser loading a page already uses several. Hundreds of attendees can share the
+venue's NAT address, so the cap is high. It stops one client from taking every worker. Requests over
+the limit get a `429`.
 
 ### Blocking scanner traffic early
 
@@ -136,7 +138,7 @@ Static files are served by Nginx directly from disk, not by Django:
 
 ```nginx
 location ^~ /static/ {
-    limit_conn conn 10;
+    limit_conn conn 100;
     limit_req zone=general burst=30 nodelay;
     alias /var/cache/talks.example.com/staticfiles/;
     expires 30d;

@@ -12,8 +12,9 @@ limit_req_zone $binary_remote_addr zone=general:10m rate=30r/s;
 limit_req_status 429;
 
 # Per-IP concurrency cap.
-# HTTP/2 multiplexes over one TCP connection, so a real browser uses 1-2 connections; 10 leaves
-# headroom for API clients / websockets.
+# Over HTTP/2, limit_conn counts requests in flight, not TCP connections, so one browser loading a
+# page already uses several. Many attendees also share the venue's NAT IP, so the cap must allow
+# hundreds of people behind one address; it only stops a single client from hogging every worker.
 limit_conn_zone $binary_remote_addr zone=conn:10m;
 limit_conn_status 429;
 
@@ -113,7 +114,7 @@ server {
     # "^~" makes this a prefix match that wins over the regex locations above, so asset URLs are
     # never tested against the exploit-path patterns.
     location ^~ /static/ {
-        limit_conn conn 10;
+        limit_conn conn 100;
         limit_req zone=general burst=30 nodelay;
         alias /var/cache/talks.example.com/staticfiles/;
         expires 30d;
@@ -126,7 +127,7 @@ server {
 
     # ── Media files ───────────────────────────────────────────────────────────────────────────────
     location ^~ /media/ {
-        limit_conn conn 10;
+        limit_conn conn 100;
         limit_req zone=general burst=20 nodelay;
         alias /var/opt/talks.example.com/media/;
         expires 30d;
@@ -139,9 +140,8 @@ server {
 
     # ── Django app ───────────────────────────────────────────────────────────────────────────────
     location / {
-        # Per-IP concurrency: HTTP/2 multiplexes over one connection, so a real browser uses 1-2; 10
-        # leaves room for API clients and websockets.
-        limit_conn conn 10;
+        # Per-IP requests in flight: see the limit_conn_zone comment at the top.
+        limit_conn conn 100;
         limit_req zone=general burst=10;
         proxy_pass http://django_talks_app;
         proxy_http_version 1.1;
