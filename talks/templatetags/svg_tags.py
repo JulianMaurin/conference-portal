@@ -14,7 +14,7 @@ Usage:
        {% svg 'icon-name' 'optional-css-classes' %}
 
 Notes:
-    - SVG files live in the top-level ``svg/`` directory
+    - SVG files live in the ``assets/svg/`` directory
     - All SVG files are assumed to be safe and will be marked as safe HTML
 """
 
@@ -39,7 +39,7 @@ def _render_svg(base_dir: str, name: str, css_class: str) -> str:
     about a quarter of the page's render time. *base_dir* is part of the key so a test that moves
     BASE_DIR does not get another directory's icons.
     """
-    svg_dir = (Path(base_dir) / "svg").resolve()
+    svg_dir = (Path(base_dir) / "assets" / "svg").resolve()
     svg_path = (svg_dir / f"{name}.svg").resolve()
     # Guard against path traversal (e.g. name="../../etc/passwd")
     if not svg_path.is_relative_to(svg_dir):
@@ -58,7 +58,7 @@ def svg(name: str, css_class: str = "") -> SafeString:
     """
     Render an SVG file inline in a Django template.
 
-    Loads an SVG from the top-level ``svg/`` directory and injects it directly into the HTML with
+    Loads an SVG from the ``assets/svg/`` directory and injects it directly into the HTML with
     optional CSS classes for styling.
 
     Args:

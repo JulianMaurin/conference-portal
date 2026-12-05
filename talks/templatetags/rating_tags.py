@@ -16,7 +16,7 @@ MAX_STARS = 5
 
 
 def _star_svg(css_class: str) -> str:
-    """Return the star SVG loaded from the svg/ folder with the given CSS classes."""
+    """Return the star SVG loaded from the assets/svg/ folder with the given CSS classes."""
     return str(svg("star", css_class))
 
 

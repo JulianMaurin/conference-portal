@@ -119,8 +119,8 @@ class TestSvgTag:
     @override_settings(BASE_DIR=Path("/tmp/test_svg_project"))  # noqa: S108
     def test_svg_with_css_class(self, tmp_path: Path) -> None:
         """Inject a class attribute into the SVG root element."""
-        svg_dir = tmp_path / "svg"
-        svg_dir.mkdir()
+        svg_dir = tmp_path / "assets" / "svg"
+        svg_dir.mkdir(parents=True)
         svg_file = svg_dir / "test.svg"
         svg_file.write_text('<svg viewBox="0 0 24 24"><path d="M0 0"/></svg>')
 
@@ -131,8 +131,8 @@ class TestSvgTag:
     @override_settings(BASE_DIR=Path("/tmp/test_svg_project"))  # noqa: S108
     def test_svg_without_css_class(self, tmp_path: Path) -> None:
         """Return the raw SVG markup without adding a class attribute."""
-        svg_dir = tmp_path / "svg"
-        svg_dir.mkdir()
+        svg_dir = tmp_path / "assets" / "svg"
+        svg_dir.mkdir(parents=True)
         svg_file = svg_dir / "icon.svg"
         svg_file.write_text('<svg viewBox="0 0 24 24"><path d="M0 0"/></svg>')
 
@@ -143,8 +143,8 @@ class TestSvgTag:
 
     def test_a_name_outside_the_svg_directory_is_refused(self, tmp_path: Path) -> None:
         """An event's logo name comes from the admin, so it must not reach other files."""
-        (tmp_path / "svg").mkdir()
-        (tmp_path / "secret.svg").write_text("<svg>secret</svg>")
+        (tmp_path / "assets" / "svg").mkdir(parents=True)
+        (tmp_path / "assets" / "secret.svg").write_text("<svg>secret</svg>")
 
         with override_settings(BASE_DIR=tmp_path):
             assert svg("../secret") == ""
@@ -153,8 +153,9 @@ class TestSvgTag:
         self, tmp_path: Path, mocker: MockerFixture
     ) -> None:
         """A talk list renders hundreds of icons; only the first of each may cost system calls."""
-        (tmp_path / "svg").mkdir()
-        (tmp_path / "svg" / "star.svg").write_text("<svg></svg>")
+        svg_dir = tmp_path / "assets" / "svg"
+        svg_dir.mkdir(parents=True)
+        (svg_dir / "star.svg").write_text("<svg></svg>")
         with override_settings(BASE_DIR=tmp_path):
             svg("star", "h-4")
             resolve = mocker.spy(Path, "resolve")
@@ -174,7 +175,7 @@ class TestSvgTag:
         navigation tests.
         """
         template_root = Path(settings.BASE_DIR) / "templates"
-        svg_dir = Path(settings.BASE_DIR) / "svg"
+        svg_dir = Path(settings.BASE_DIR) / "assets" / "svg"
 
         missing = {
             f"{name} ({path.relative_to(template_root)})"
@@ -183,7 +184,9 @@ class TestSvgTag:
             if not (svg_dir / f"{name}.svg").is_file()
         }
 
-        assert not missing, f"templates reference icons with no file in svg/: {sorted(missing)}"
+        assert not missing, (
+            f"templates reference icons with no file in assets/svg/: {sorted(missing)}"
+        )
 
 
 # ---------------------------------------------------------------------------

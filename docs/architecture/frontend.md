@@ -184,9 +184,9 @@ small and self-contained so a view can render exactly one of them in response to
 ## SVG icons
 
 Icons are inlined from `.svg` files rather than referenced with `<img src>`, which lets them inherit
-color and size from Tailwind classes. The files live in the top-level
-[`svg/`](https://github.com/PioneersHub/conference-portal/tree/main/svg) directory, and the `svg`
-template tag in
+color and size from Tailwind classes. The files live in the
+[`assets/svg/`](https://github.com/PioneersHub/conference-portal/tree/main/assets/svg) directory,
+and the `svg` template tag in
 [`talks/templatetags/svg_tags.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/templatetags/svg_tags.py)
 reads and injects them:
 
@@ -195,10 +195,10 @@ reads and injects them:
 {% svg 'calendar' "h-4 w-4 mr-1" %}
 ```
 
-The tag reads `svg/<name>.svg`, optionally injects the given CSS classes onto the `<svg>` element,
-and marks the result safe. Reads are cached with `lru_cache`, and the resolved path is checked to
-stay inside the `svg/` directory to guard against path traversal. The event logo is rendered the
-same way, using the event's `logo_svg_name`.
+The tag reads `assets/svg/<name>.svg`, optionally injects the given CSS classes onto the `<svg>`
+element, and marks the result safe. Reads are cached with `lru_cache`, and the resolved path is
+checked to stay inside the `assets/svg/` directory to guard against path traversal. The event logo
+is rendered the same way when `logo_svg_name` is used without an uploaded `Event.logo`.
 
 The favicons come from `static/images/<event slug>/`: `favicon.ico`, `apple-touch-icon.png`,
 `favicon-32x32.png`, `favicon-16x16.png` and `site.webmanifest`. An event that lacks any of these

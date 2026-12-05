@@ -74,10 +74,9 @@ conference-portal/
 ├── utils/                  # Email hashing, URL helpers
 ├── templates/              # Django templates (base, home, talks, staffing, users, account)
 ├── locale/                 # Translation catalogs (de, es, pt_BR)
-├── assets/css/             # Tailwind CSS source (input.css)
+├── assets/                 # Tailwind CSS source (css/input.css) and inline SVG icons (svg/)
 ├── scripts/                # Project automation scripts (including dev-setup.sh)
 ├── static/                 # Compiled CSS/JS and per-event images
-├── svg/                    # SVG icons loaded via template tag
 ├── docker/                 # Dockerfile, compose.yaml, entrypoint, backup scripts
 ├── nginx/                  # Example Nginx config with rate limiting and caching
 ├── docs/                   # Documentation site (Zensical)
