@@ -10,11 +10,16 @@
 # gives both reproducibility and patching.
 ARG WOLFI_BASE=cgr.dev/chainguard/wolfi-base:latest@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7
 
-# Tailwind CLI release. Pinned, not "latest": the same commit must build the same CSS, and a
-# "latest" URL also lets BuildKit reuse a cached download of an older binary without saying so.
-# Renovate bumps it through the comment below (customManagers:dockerfileVersions in renovate.json5).
-# renovate: datasource=github-releases depName=tailwindlabs/tailwindcss
-ARG TAILWIND_VERSION=v4.3.5
+# Tailwind CLI release, one version and sha256 per architecture, since each downloads its own
+# binary. Pinned, not "latest": the same commit must build the same CSS, and a "latest" URL also
+# lets BuildKit reuse a cached download of an older binary without saying so. The checksum makes
+# the build fail if the file at that URL is not the one reviewed here. Renovate updates each pair
+# (customManagers in renovate.json5): it hashes the same-named asset of the new release, and groups
+# the two architectures into one pull request so they always move together.
+ARG TAILWIND_X64_VERSION=v4.3.5
+ARG TAILWIND_X64_SHA256=e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc
+ARG TAILWIND_ARM64_VERSION=v4.3.5
+ARG TAILWIND_ARM64_SHA256=ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad
 
 # Stage 0: Tailwind CSS, built on the BUILD machine's own platform, not the target's.
 #
@@ -28,15 +33,17 @@ ARG TAILWIND_VERSION=v4.3.5
 # through BUILDARCH. BuildKit only builds the stage that is actually used. Tailwind names its
 # x86-64 build "x64", where Docker says "amd64".
 FROM --platform=$BUILDPLATFORM ${WOLFI_BASE} AS tailwind-amd64
-ARG TAILWIND_VERSION
-ADD --chmod=0555 \
-    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-x64" \
+ARG TAILWIND_X64_VERSION
+ARG TAILWIND_X64_SHA256
+ADD --chmod=0555 --checksum=sha256:${TAILWIND_X64_SHA256} \
+    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_X64_VERSION}/tailwindcss-linux-x64" \
     /usr/local/bin/tailwindcss
 
 FROM --platform=$BUILDPLATFORM ${WOLFI_BASE} AS tailwind-arm64
-ARG TAILWIND_VERSION
-ADD --chmod=0555 \
-    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-arm64" \
+ARG TAILWIND_ARM64_VERSION
+ARG TAILWIND_ARM64_SHA256
+ADD --chmod=0555 --checksum=sha256:${TAILWIND_ARM64_SHA256} \
+    "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_ARM64_VERSION}/tailwindcss-linux-arm64" \
     /usr/local/bin/tailwindcss
 
 FROM tailwind-${BUILDARCH} AS tailwind
@@ -184,8 +191,12 @@ COPY --from=builder --chown=root:root --chmod=0555 /app/locale /app/locale/
 # directory needs the execute (traverse) bit or the non-root django user can't open the file
 # inside it. The execute bit is harmless on the JSON file itself.
 COPY --from=builder --chown=root:root --chmod=0555 /staticfiles/staticfiles.json /staticfiles/staticfiles.json
-ADD --chmod=0444 \
-    "https://github.com/notofonts/notofonts.github.io/raw/refs/heads/main/fonts/NotoSans/full/variable-ttf/NotoSans%5Bwdth,wght%5D.ttf" \
+# Noto Sans for the social cards, pinned to a commit with its checksum. The "main" branch URL this
+# used before served whatever the font repository held that day, so two builds of the same commit
+# could draw different cards. A font rarely needs an update; to take one, put the new commit in the
+# URL and the sha256 of the downloaded file in --checksum.
+ADD --chmod=0444 --checksum=sha256:ae80a5e79e4afbf493e9f4684ec4988e6a861b3598102ee48950b4b7a754cdff \
+    "https://github.com/notofonts/notofonts.github.io/raw/28b15b4b43b7bed62b5cf6e6b0b5ff5846270535/fonts/NotoSans/full/variable-ttf/NotoSans%5Bwdth,wght%5D.ttf" \
     /usr/share/fonts/truetype/noto/NotoSans.ttf
 
 # Fail the BUILD (not production) if any compiled extension cannot resolve a runtime shared library

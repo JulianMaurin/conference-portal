@@ -1,6 +1,6 @@
 // Renovate configuration: automated dependency updates across pyproject.toml / uv.lock, GitHub
 // Actions, docker/Dockerfile (base-image digests, the COPY --from uv pin, and the Tailwind CLI
-// release), docker/compose.yaml, and .pre-commit-config.yaml hook revs.
+// release with its checksums), docker/compose.yaml, and .pre-commit-config.yaml hook revs.
 //
 // Setup: install the Renovate GitHub App (https://github.com/apps/renovate) and merge the one-time
 // "Configure Renovate" onboarding PR. Renovate's GitHub-sourced security PRs need the repo's
@@ -14,10 +14,38 @@
   // config:best-practices applies this repo's policy by default: GitHub Actions pinned to a full
   // commit SHA (with the version kept in the trailing comment), Docker images pinned by digest, and
   // weekly uv.lock maintenance. It also enables the Dependency Dashboard issue. ":enablePreCommit"
-  // is separate because the pre-commit manager is off by default. "customManagers:dockerfileVersions"
-  // reads a "# renovate: datasource=... depName=..." comment above an ARG/ENV *_VERSION line, which
-  // is how docker/Dockerfile pins the Tailwind CLI binary it downloads.
-  extends: ["config:best-practices", ":enablePreCommit", "customManagers:dockerfileVersions"],
+  // is separate because the pre-commit manager is off by default.
+  extends: ["config:best-practices", ":enablePreCommit"],
+
+  // The Tailwind CLI binary docker/Dockerfile downloads, one dependency per architecture, each a
+  // version with the sha256 of that release's asset. The github-release-attachments datasource
+  // finds the asset whose hash is the current digest, then hashes the same-named asset of the new
+  // release, so the checksum moves with the version. Grouped in packageRules below, so both
+  // architectures always land in the same pull request.
+  customManagers: [
+    {
+      customType: "regex",
+      description: "Tailwind CLI for amd64: version and asset sha256",
+      managerFilePatterns: ["/^docker/Dockerfile$/"],
+      matchStrings: [
+        "ARG TAILWIND_X64_VERSION=(?<currentValue>\\S+)\\nARG TAILWIND_X64_SHA256=(?<currentDigest>[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "github-release-attachments",
+      packageNameTemplate: "tailwindlabs/tailwindcss",
+      depNameTemplate: "tailwindcss-linux-x64",
+    },
+    {
+      customType: "regex",
+      description: "Tailwind CLI for arm64: version and asset sha256",
+      managerFilePatterns: ["/^docker/Dockerfile$/"],
+      matchStrings: [
+        "ARG TAILWIND_ARM64_VERSION=(?<currentValue>\\S+)\\nARG TAILWIND_ARM64_SHA256=(?<currentDigest>[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "github-release-attachments",
+      packageNameTemplate: "tailwindlabs/tailwindcss",
+      depNameTemplate: "tailwindcss-linux-arm64",
+    },
+  ],
 
   timezone: "Europe/Berlin",
 
@@ -49,6 +77,11 @@
   semanticCommitScope: "deps",
 
   packageRules: [
+    {
+      description: "Tailwind CLI: both architectures of docker/Dockerfile in one PR",
+      matchPackageNames: ["tailwindlabs/tailwindcss"],
+      groupName: "Tailwind CLI",
+    },
     {
       // The default ("replace") never touches a ">=" range, since every new release satisfies it,
       // so pyproject.toml would never record what uv.lock moves to. requires-python is left out:
