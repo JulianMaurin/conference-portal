@@ -16,7 +16,8 @@
 #   1. validate the target (allowlist) and the tag (a git sha, nothing else)
 #   2. pull the shared app image and the static-assets image at that tag, optionally checking that
 #      CI really built them
-#   3. extract the assets and add them to the target's nginx cache dir, keeping the old ones
+#   3. extract the assets and add them to the target's nginx cache dir, keeping the old ones, then
+#      dump the database, since the new container applies its migrations on start
 #   4. point the target's compose at the new tag and roll the container
 #   5. health-check; roll back to the previous tag if it does not come up, and prune the superseded
 #      assets only once the new build is confirmed to be serving
@@ -35,6 +36,8 @@ STATIC_IMAGE="${REGISTRY}/event-talks-static"
 HEALTH_TIMEOUT=180
 # Targets this script may deploy. Must match the GitHub allowlist in .github/workflows/deploy.yml.
 ALLOWED_TARGETS=("talks.pycon.de" "videos.pydata-berlin.org")
+# How many pre-deploy database dumps to keep per target, in <COMPOSE_DIR>/db-backups.
+BACKUP_KEEP=5
 # Check each image's signed build provenance before deploying it. Needs the GitHub CLI and a token
 # on the server, so it stays off until that is set up; turn it on here, per server. See
 # docs/deployment/ci-cd.md. The environment variable is a convenience for a manual run.
@@ -63,6 +66,7 @@ tag="$(printf '%s' "${SSH_ORIGINAL_COMMAND:-}" | tr -d '[:space:]')"
 COMPOSE_DIR="${HOME}/${target}"
 STATIC_DIR="/var/cache/${target}/staticfiles"
 ENV_FILE="${COMPOSE_DIR}/.env"
+BACKUP_DIR="${COMPOSE_DIR}/db-backups"
 [[ -f "$ENV_FILE" ]] || die "env file not found: ${ENV_FILE}"
 
 # Container name = CONTAINER_PREFIX-django (CONTAINER_PREFIX is the domain in each target's .env).
@@ -112,6 +116,44 @@ trap cleanup EXIT
 docker cp "${cid}:/staticfiles/." "${tmp}/"
 rsync -rlpt --chmod=D755,F644 "${tmp}/" "${STATIC_DIR}/"
 log "synced $(find "${tmp}" -type f | wc -l | tr -d ' ') static files to ${STATIC_DIR}"
+
+# 3b. Dump the database before the new container starts. Its entrypoint applies the new migrations,
+#     and a rollback in step 5 only swaps the image back: the schema stays migrated. This dump is
+#     the way back if the old code cannot run on it (see "Rollback and migrations" in ci-cd.md).
+#     Same approach as docker/backup_db.sh, which is not installed on the server: write to a temp
+#     file and keep it only if pg_dump succeeds. A failed dump stops the deploy before anything
+#     changes.
+backup_db() {
+  local db_container="${prefix}-postgres" final partial
+  local running
+  # A missing container is a first deploy: there is nothing to back up. A stopped one holds data,
+  # and compose would start it and let the new image migrate it with no dump taken first.
+  if ! running="$(docker inspect -f '{{ .State.Running }}' "$db_container" 2>/dev/null)"; then
+    log "no ${db_container} container; skipping the pre-deploy backup (first deploy)"
+    return 0
+  fi
+  [[ "$running" == "true" ]] ||
+    die "${db_container} exists but is stopped; start it so the deploy can back it up first"
+  # chmod as well as umask: an older deploy may have left the directory open to other accounts.
+  (umask 077 && mkdir -p "$BACKUP_DIR")
+  chmod 700 "$BACKUP_DIR"
+  final="${BACKUP_DIR}/$(date +%Y-%m-%d_%H-%M-%S)-before-${tag}.sql"
+  partial="${final}.partial"
+  # The dump holds attendee data, so only the deploy account may read it. Single quotes: the
+  # variables are resolved inside the container.
+  # shellcheck disable=SC2016
+  if ! (umask 077 && docker exec "$db_container" \
+      sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$partial"); then
+    rm -f "$partial"
+    die "pre-deploy database backup failed; nothing was changed"
+  fi
+  mv "$partial" "$final"
+  log "database backed up to ${final}"
+  # Keep the newest BACKUP_KEEP dumps. Names start with a timestamp, so a name sort is a date sort.
+  find "$BACKUP_DIR" -maxdepth 1 -name '*-before-*.sql' -print0 | sort -z \
+    | head -z -n "-${BACKUP_KEEP}" | xargs -0 -r rm -f
+}
+backup_db
 
 # 4. Point this target's compose at the new tag and roll the app container.
 set_env_var() {
