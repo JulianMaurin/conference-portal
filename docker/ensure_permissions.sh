@@ -47,7 +47,9 @@ mkdir -p "${STATIC_DIR}" &&
     find "${STATIC_DIR}" -type d -print0 | xargs -0 chmod 755 &&
     find "${STATIC_DIR}" -type f -print0 | xargs -0 -r chmod 644
 
-# Media: Django needs read and write. Nginx needs read only.
+# Media: Django needs read and write. Nginx needs read only. Directories and files get their modes
+# separately: a recursive chmod 640 first would take the execute bit off every directory until the
+# next line put it back, and a live site cannot read or write through a directory without it.
 # DEFAULT_EVENT is optional: pre-create its talk_images subdir only when set. Without this
 # default the script aborts under `set -u` when the documented invocation does not export it.
 DEFAULT_EVENT="${DEFAULT_EVENT:-}"
@@ -57,11 +59,11 @@ if [[ -n "${DEFAULT_EVENT}" ]]; then
 fi
 mkdir -p "${MEDIA_TALK_IMAGES}" &&
     chown -R "${DJANGO_UID}:${NGINX_GID}" "${MEDIA_DIR}" &&
-    chmod -R 640 "${MEDIA_DIR}" &&
-    find "${MEDIA_DIR}" -type d -print0 | xargs -0 chmod 2750
+    find "${MEDIA_DIR}" -type d -print0 | xargs -0 chmod 2750 &&
+    find "${MEDIA_DIR}" -type f -print0 | xargs -0 -r chmod 640
 
 # Logs: Django needs read and write
 mkdir -p "${LOGS_DIR}" &&
     chown -R "${DJANGO_UID}:${DJANGO_GID}" "${LOGS_DIR}" &&
-    chmod -R 600 "${LOGS_DIR}" &&
-    find "${LOGS_DIR}" -type d -print0 | xargs -0 chmod 700
+    find "${LOGS_DIR}" -type d -print0 | xargs -0 chmod 700 &&
+    find "${LOGS_DIR}" -type f -print0 | xargs -0 -r chmod 600
