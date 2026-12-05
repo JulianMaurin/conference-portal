@@ -16,7 +16,6 @@
     <meta name="robots" content="noindex" />
     <link rel="icon" href="{% static 'images/favicon.ico' %}" />
     <link rel="stylesheet" href="{% static 'css/tailwind.min.css' %}" />
-    <script src="{% static 'js/site.js' %}" defer></script>
     <title>{% trans "Server Error" %}</title>
   </head>
   <body class="min-h-screen flex flex-col">
@@ -42,9 +41,7 @@
         </div>
         <div class="flex flex-col sm:flex-row gap-4 mb-12">
           <a href="{% url 'home' %}" class="btn-primary">{% trans "Return to Homepage" %}</a>
-          <button type="button"
-                  class="try-again-button btn-outline-primary"
-                  data-action="reload">{% trans "Try Again" %}</button>
+          <a href="" class="try-again-button btn-outline-primary">{% trans "Try Again" %}</a>
         </div>
         <div class="mt-8 border-t border-weak pt-8 w-full max-w-2xl">
           <h2 class="text-xl font-semibold text-label mb-4 text-center">{% trans "You can still visit:" %}</h2>

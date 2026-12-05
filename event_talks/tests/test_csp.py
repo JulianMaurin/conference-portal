@@ -76,3 +76,20 @@ def test_talk_images_on_pretalx_may_load() -> None:
     img_src = settings.SECURE_CSP["img-src"]
     assert "pretalx.com" in img_src
     assert "*.pretalx.com" in img_src
+    assert "*.gravatar.com" in img_src
+
+
+def test_script_src_excludes_broad_video_domains() -> None:
+    """Only exact player script hosts belong in script-src, not apex or video-media CDNs."""
+    script_src = set(settings.SECURE_CSP["script-src"])
+    assert "*.googlevideo.com" not in script_src
+    assert "vimeo.com" not in script_src
+    assert "youtube.com" not in script_src
+    assert "player.vimeo.com" in script_src
+    assert "www.youtube.com" in script_src
+
+
+def test_server_error_template_needs_no_javascript() -> None:
+    """500.html renders without a request or CSP nonce, so it must not load scripts."""
+    html = Path(settings.BASE_DIR, "templates", "500.html").read_text()
+    assert "<script" not in html.lower()

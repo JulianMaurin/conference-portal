@@ -249,6 +249,13 @@ SECURE_HSTS_PRELOAD = env.bool("SECURE_HSTS_PRELOAD", default=False)
 # The players' own sites, needed in several directives; each written once.
 _CSP_PLAYER_SITES = ["vimeo.com", "*.vimeo.com", "youtube.com", "*.youtube.com"]
 _CSP_VIDEO_HOSTS = [*_CSP_PLAYER_SITES, "*.vimeocdn.com", "*.ytimg.com"]
+# Narrow script-src to the exact player API hosts rather than apex sites or video-media CDNs.
+_CSP_PLAYER_SCRIPT_HOSTS = [
+    "player.vimeo.com",
+    "f.vimeocdn.com",
+    "www.youtube.com",
+    "s.ytimg.com",
+]
 # Talk images the Pretalx importer links to stay on Pretalx (``Talk.external_image_url``), so the
 # browser loads them from there. A self-hosted Pretalx, or any other host an organizer links images
 # from, goes in CSP_EXTRA_IMG_SRC, because settings cannot read the events' Pretalx URLs.
@@ -257,6 +264,7 @@ _CSP_VIDEO_HOSTS = [*_CSP_PLAYER_SITES, "*.vimeocdn.com", "*.ytimg.com"]
 _CSP_IMAGE_HOSTS = [
     "pretalx.com",
     "*.pretalx.com",
+    "*.gravatar.com",
     *(host.strip() for host in env.list("CSP_EXTRA_IMG_SRC", default=[]) if host.strip()),
 ]
 SECURE_CSP = {
@@ -264,8 +272,7 @@ SECURE_CSP = {
     "script-src": [
         CSP.SELF,
         CSP.NONCE,
-        *_CSP_VIDEO_HOSTS,
-        "*.googlevideo.com",
+        *_CSP_PLAYER_SCRIPT_HOSTS,
         "challenges.cloudflare.com",
     ],
     "style-src": [CSP.SELF, CSP.UNSAFE_INLINE, "*.vimeocdn.com", "*.ytimg.com"],

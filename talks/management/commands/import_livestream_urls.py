@@ -7,11 +7,13 @@ import httpx2
 import pandas as pd
 import structlog
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
 
 from events.models import Event
 from talks.models import Room, Streaming
+from talks.validators import validate_video_link
 
 
 logger = structlog.get_logger(__name__)
@@ -203,37 +205,47 @@ class Command(BaseCommand):
                 )
                 skipped_count += 1
                 continue
+            video_link = str(row[COL_EMBED_LINK]).strip()
+            try:
+                validate_video_link(video_link)
+            except ValidationError as exc:
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Invalid livestream URL '{video_link}' for room '{room.name}': "
+                        f"{' '.join(exc.messages)}. Skipping this row.",
+                    ),
+                )
+                skipped_count += 1
+                continue
             streams_to_create.append(
                 Streaming(
                     room=room,
                     start_time=row[COL_START_TIME],
                     end_time=row[COL_END_TIME],
-                    video_link=row[COL_EMBED_LINK],
+                    video_link=video_link,
                 ),
             )
 
         return streams_to_create, skipped_count
 
     def _report_dry_run(self, s_df: pd.DataFrame, event: Event | None = None) -> None:
-        """Print what would be imported without touching the database."""
-        valid_count = 0
-        invalid_count = 0
+        """
+        Print what would be imported without touching the database.
 
-        for _, row in s_df.iterrows():
-            room = self.get_room(row[COL_ROOM], event)
-            if room:
-                valid_count += 1
-                self.stdout.write(
-                    f"Would process: Room={room.name}, "
-                    f"Start={row[COL_START_TIME]}, End={row[COL_END_TIME]}",
-                )
-            else:
-                invalid_count += 1
+        Builds the streams the way the real import does, so a row with an unknown room or a rejected
+        video link is reported as skipped here too, not as one that would be imported.
+        """
+        streams, skipped_count = self._build_streams(s_df, event)
+        for stream in streams:
+            self.stdout.write(
+                f"Would process: Room={stream.room.name}, "
+                f"Start={stream.start_time}, End={stream.end_time}",
+            )
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Dry run completed. Would process {valid_count} streaming sessions "
-                f"(would skip: {invalid_count}).",
+                f"Dry run completed. Would process {len(streams)} streaming sessions "
+                f"(would skip: {skipped_count}).",
             ),
         )
 

@@ -9,9 +9,12 @@ begins.
 # ruff: noqa: BLE001
 import asyncio
 import hashlib
+import ipaddress
+import socket
 import warnings
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 import httpx2
 from django.conf import settings
@@ -103,6 +106,92 @@ def save_avatar_bytes(cache_dir: Path, url: str, data: bytes) -> None:
 # ---------------------------------------------------------------------------
 
 
+_DISALLOWED_HOST_SUFFIXES = (".localhost", ".local", ".internal")
+# Pretalx and Gravatar may answer an avatar URL with a redirect to a CDN. Each hop is checked like
+# the first URL, so a redirect cannot lead the importer to an internal address.
+_MAX_REDIRECTS = 3
+
+
+def _checked_hostname(url: str) -> str | None:
+    """Return the lowercased host of an HTTP(S) *url*, or None when the URL alone rules it out."""
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return None
+    hostname = parsed.hostname.lower().rstrip(".")
+    if hostname == "localhost" or hostname.endswith(_DISALLOWED_HOST_SUFFIXES):
+        return None
+    return hostname
+
+
+# The NAT64 prefix (RFC 6052) carries an IPv4 address in its last 32 bits, and a NAT64 gateway
+# connects to that address. Python counts the whole prefix as global, so 64:ff9b::127.0.0.1 would
+# pass. The embedded address is what has to be public.
+_NAT64_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+
+
+def _is_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Return True if a connection to *address* goes to the public internet."""
+    # Python counts most multicast ranges as global, but no avatar is served from one.
+    if address.is_multicast:
+        return False
+    if isinstance(address, ipaddress.IPv6Address) and address in _NAT64_PREFIX:
+        return _is_public(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
+    return address.is_global
+
+
+def _all_global(infos: list[tuple[Any, ...]]) -> bool:
+    """Return False if ``getaddrinfo`` found nothing, or any result is a non-public address."""
+    if not infos:
+        return False
+    try:
+        return all(_is_public(ipaddress.ip_address(info[4][0])) for info in infos)
+    except ValueError:
+        return False
+
+
+def _is_safe_avatar_url(url: str) -> bool:
+    """
+    Return True if *url* is an HTTP(S) URL that does not target a non-public address.
+
+    Blocks loopback, link-local (cloud metadata), private, and reserved IPs as well as non-HTTP
+    schemes before any outbound request is made. An IP literal needs no DNS, because ``getaddrinfo``
+    returns it as is. A host that does not resolve is refused, since there is nothing to check and
+    the download could not work anyway. This does not stop DNS rebinding, since httpx2 resolves the
+    name again when it connects; it stops a Pretalx profile that simply points at an internal
+    address.
+    """
+    hostname = _checked_hostname(url)
+    if hostname is None:
+        return False
+    try:
+        infos = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    return _all_global(infos)
+
+
+async def _is_safe_avatar_url_async(url: str) -> bool:
+    """
+    Async counterpart of :func:`_is_safe_avatar_url`.
+
+    Resolves through the event loop, so concurrent downloads do not wait on each other's lookups.
+    """
+    hostname = _checked_hostname(url)
+    if hostname is None:
+        return False
+    loop = asyncio.get_running_loop()
+    try:
+        infos = await loop.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    return _all_global(infos)
+
+
+def _redirect_target(response: httpx2.Response) -> str:
+    """Return the absolute URL a redirect *response* points to."""
+    return str(response.url.join(response.headers["location"]))
+
+
 def _declared_too_large(response: httpx2.Response) -> bool:
     """Return True if the response advertises a Content-Length over the cap (cheap early reject)."""
     content_length = response.headers.get("content-length")
@@ -111,28 +200,59 @@ def _declared_too_large(response: httpx2.Response) -> bool:
     return int(content_length) > _MAX_AVATAR_BYTES
 
 
+def _read_capped(response: httpx2.Response) -> bytes | None:
+    """Read the body of a successful *response*, or return None once it passes the size cap."""
+    response.raise_for_status()
+    if _declared_too_large(response):
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in response.iter_bytes():
+        total += len(chunk)
+        if total > _MAX_AVATAR_BYTES:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+async def _read_capped_async(response: httpx2.Response) -> bytes | None:
+    """Async counterpart of :func:`_read_capped`."""
+    response.raise_for_status()
+    if _declared_too_large(response):
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in response.aiter_bytes():
+        total += len(chunk)
+        if total > _MAX_AVATAR_BYTES:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def download_avatar_bytes_sync(url: str, request_timeout: float = 15) -> bytes | None:
     """
     Download *url* synchronously via :mod:`httpx2`, capped at ``_MAX_AVATAR_BYTES``.
 
     Streams the body so an oversized (or non-image) response is aborted without being fully
-    buffered. Returns ``None`` on any HTTP error or when the size cap is exceeded.
+    buffered. Follows up to ``_MAX_REDIRECTS`` redirects, checking each target. Returns ``None`` on
+    any HTTP error, unsafe URL, too many redirects, or when the size cap is exceeded.
+
+    Asks ``has_redirect_location`` rather than ``is_redirect``, which is true for a 3xx without a
+    Location header too. Reading that missing header raised a KeyError no caller catches. A 3xx
+    without one goes to ``_read_capped`` instead, whose ``raise_for_status`` turns it into None.
     """
-    try:
-        with httpx2.stream("GET", url, timeout=request_timeout) as resp:
-            resp.raise_for_status()
-            if _declared_too_large(resp):
-                return None
-            chunks: list[bytes] = []
-            total = 0
-            for chunk in resp.iter_bytes():
-                total += len(chunk)
-                if total > _MAX_AVATAR_BYTES:
-                    return None
-                chunks.append(chunk)
-            return b"".join(chunks)
-    except httpx2.HTTPError:
-        return None
+    for _ in range(_MAX_REDIRECTS + 1):
+        if not _is_safe_avatar_url(url):
+            return None
+        try:
+            with httpx2.stream("GET", url, timeout=request_timeout, follow_redirects=False) as resp:
+                if not resp.has_redirect_location:
+                    return _read_capped(resp)
+                url = _redirect_target(resp)
+        except httpx2.HTTPError:
+            return None
+    return None
 
 
 async def _download_avatar_bytes_async(
@@ -141,21 +261,19 @@ async def _download_avatar_bytes_async(
     request_timeout: float = 15,
 ) -> bytes | None:
     """Async counterpart of :func:`download_avatar_bytes_sync`, sharing the given *client*."""
-    try:
-        async with client.stream("GET", url, timeout=request_timeout) as resp:
-            resp.raise_for_status()
-            if _declared_too_large(resp):
-                return None
-            chunks: list[bytes] = []
-            total = 0
-            async for chunk in resp.aiter_bytes():
-                total += len(chunk)
-                if total > _MAX_AVATAR_BYTES:
-                    return None
-                chunks.append(chunk)
-            return b"".join(chunks)
-    except httpx2.HTTPError:
-        return None
+    for _ in range(_MAX_REDIRECTS + 1):
+        if not await _is_safe_avatar_url_async(url):
+            return None
+        try:
+            async with client.stream(
+                "GET", url, timeout=request_timeout, follow_redirects=False
+            ) as resp:
+                if not resp.has_redirect_location:
+                    return await _read_capped_async(resp)
+                url = _redirect_target(resp)
+        except httpx2.HTTPError:
+            return None
+    return None
 
 
 # ---------------------------------------------------------------------------

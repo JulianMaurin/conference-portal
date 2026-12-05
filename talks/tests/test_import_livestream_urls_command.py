@@ -227,6 +227,31 @@ class TestHandleCommand:
         assert "DRY RUN" in output
 
     @patch.object(Command, "fetch_spreadsheet_data")
+    def test_dry_run_skips_a_rejected_video_link_like_the_import(
+        self,
+        mock_fetch: MagicMock,
+        sample_dataframe: pd.DataFrame,
+    ) -> None:
+        """A link the import would refuse is reported as skipped, not as one it would process."""
+        baker.make(Room, name="Titanium")
+        baker.make(Room, name="Helium")
+        sample_dataframe.loc[1, "Embed Link"] = "https://evil.example/stream"
+        mock_fetch.return_value = sample_dataframe
+
+        stdout = StringIO()
+        call_command(
+            "import_livestream_urls",
+            "--livestreams-sheet-id=test-id",
+            "--livestreams-worksheet-name=Sheet1",
+            "--dry-run",
+            stdout=stdout,
+        )
+        output = stdout.getvalue()
+        assert "Invalid livestream URL 'https://evil.example/stream'" in output
+        assert "Would process: Room=Helium" not in output
+        assert "Would process 1 streaming sessions (would skip: 2)" in output
+
+    @patch.object(Command, "fetch_spreadsheet_data")
     def test_clears_existing_streamings(
         self,
         mock_fetch: MagicMock,

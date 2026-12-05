@@ -3,7 +3,9 @@
 from io import StringIO
 
 import pandas as pd
+import pytest
 
+from events.models import Event
 from talks.management.commands.import_livestream_urls import (
     COL_EMBED_LINK,
     COL_END_TIME,
@@ -12,6 +14,7 @@ from talks.management.commands.import_livestream_urls import (
     COL_VIMEO_RESTREAM,
     Command,
 )
+from talks.models import Room
 
 
 def _command() -> Command:
@@ -152,3 +155,41 @@ def test_keeps_only_vimeo_rows_with_embed_link() -> None:
     cleaned = cmd._clean_streams_dataframe(df)
 
     assert list(cleaned[COL_ROOM]) == ["Room A"]
+
+
+@pytest.mark.django_db
+def test_skips_rows_with_invalid_video_link() -> None:
+    """Rows whose embed link fails ``validate_video_link`` are skipped with a warning."""
+    event = Event.objects.create(slug="live", name="Live", year=2026)
+    Room.objects.create(event=event, name="Room A")
+    cmd = _command()
+    df = _frame(
+        [
+            {
+                COL_ROOM: "Room A",
+                COL_START_TIME: "2026-06-12 10:00",
+                COL_END_TIME: "2026-06-12 11:00",
+                COL_EMBED_LINK: "https://vimeo.com/12345",
+                COL_VIMEO_RESTREAM: "Vimeo",
+            },
+            {
+                COL_ROOM: "Room A",
+                COL_START_TIME: "2026-06-12 11:00",
+                COL_END_TIME: "2026-06-12 12:00",
+                COL_EMBED_LINK: "https://evil.example/embed/1",
+                COL_VIMEO_RESTREAM: "Vimeo",
+            },
+        ],
+    )
+    cleaned = cmd._clean_streams_dataframe(df)
+
+    streams, skipped = cmd._build_streams(cleaned, event)
+
+    assert len(streams) == 1
+    assert streams[0].video_link == "https://vimeo.com/12345"
+    assert skipped == 1
+    output = cmd.stdout.getvalue()  # type: ignore[union-attr]
+    assert "Invalid livestream URL" in output
+    # The provider list is filled in, not left as a raw "%(providers)s" placeholder.
+    assert "%(" not in output
+    assert "Allowed providers:" in output
