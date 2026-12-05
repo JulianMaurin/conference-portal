@@ -73,6 +73,7 @@ def _clear_cache(settings: Settings) -> Generator[None]:
             "OPTIONS": {"MAX_ENTRIES": 10_000, "CULL_FREQUENCY": 50},
         },
     }
+    settings.PICKLE_PRETALX_TALKS = False
     cache.clear()
     yield
     cache.clear()

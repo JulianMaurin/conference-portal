@@ -239,6 +239,8 @@ class TestAttendeeAndOrganizerJourneys:
             "--event-slug",
             "pretalx-journey",
             "--detect-only",
+            "--no-use-cache",
+            "--skip-images",
         )
         pending = PendingPretalxChange.objects.get(event=event, pretalx_code="JRN123")
         assert not Talk.objects.filter(event=event, pretalx_code="JRN123").exists()

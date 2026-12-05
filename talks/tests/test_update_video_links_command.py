@@ -265,6 +265,7 @@ class TestHandleCommand:
             "update_video_links",
             "--vimeo-access-token=tok",
             "--vimeo-project-ids=proj1",
+            "--event-slug=",
             stdout=stdout,
         )
         talk.refresh_from_db()
@@ -286,6 +287,7 @@ class TestHandleCommand:
             "update_video_links",
             "--vimeo-access-token=tok",
             "--vimeo-project-ids=proj1",
+            "--event-slug=",
             "--dry-run",
             stdout=stdout,
         )
@@ -303,6 +305,7 @@ class TestHandleCommand:
                 "update_video_links",
                 "--vimeo-access-token=tok",
                 "--vimeo-project-ids=proj1",
+                "--event-slug=",
             )
 
     @patch.object(Command, "fetch_vimeo_data")
