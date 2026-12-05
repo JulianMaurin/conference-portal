@@ -14,7 +14,7 @@ Usage:
        {% svg 'icon-name' 'optional-css-classes' %}
 
 Notes:
-    - SVG files should be stored in static/images/icons/ directory
+    - SVG files live in the top-level ``svg/`` directory
     - All SVG files are assumed to be safe and will be marked as safe HTML
 """
 
@@ -58,7 +58,7 @@ def svg(name: str, css_class: str = "") -> SafeString:
     """
     Render an SVG file inline in a Django template.
 
-    Loads an SVG from the static/images/icons directory and injects it directly into the HTML with
+    Loads an SVG from the top-level ``svg/`` directory and injects it directly into the HTML with
     optional CSS classes for styling.
 
     Args:
