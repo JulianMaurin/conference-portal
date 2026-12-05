@@ -8,6 +8,11 @@ from enum import StrEnum
 from typing import NamedTuple
 
 
+#: Upper bound for a stored Pretalx submission code. Submissions use 6-char codes but Pretalx has
+#: historically widened them, so leave headroom.
+MAX_PRETALX_CODE_LENGTH = 32
+
+
 class VideoProvider(StrEnum):
     """Enumeration of video streaming providers."""
 

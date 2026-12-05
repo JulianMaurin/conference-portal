@@ -15,11 +15,12 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Avg, Count, Q
+from django.db.models.functions import Upper
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from events.models import PUBLICLY_LISTED_VISIBILITIES, Event
-from talks.types import RatingStats, VideoProvider
+from talks.types import MAX_PRETALX_CODE_LENGTH, RatingStats, VideoProvider
 from talks.validators import validate_video_link
 from utils.url import add_query_param, embeddable_video_url, is_vimeo_url, is_youtube_url
 
@@ -555,6 +556,21 @@ class TalkQuerySet(models.QuerySet["Talk"]):  # type: ignore[call-arg]
         )
 
 
+def pretalx_code_from_link(link: str) -> str:
+    """
+    Return the Pretalx submission code in *link*: the last segment of its path.
+
+    A query string or fragment is ignored, as is a trailing slash. A segment longer than any code,
+    or a link that cannot be parsed, gives "": such a link is not a Pretalx talk page.
+    """
+    try:
+        path = urlparse(link).path.rstrip("/")
+    except ValueError:
+        return ""
+    code = path.rsplit("/", maxsplit=1)[-1]
+    return code if len(code) <= MAX_PRETALX_CODE_LENGTH else ""
+
+
 class Talk(models.Model):
     """Represents a conference talk."""
 
@@ -656,6 +672,15 @@ class Talk(models.Model):
         default="",
         help_text=_("Link to talk description in pretalx"),
     )
+    # Stored rather than parsed on demand so lookups can use an index and the database can refuse
+    # a second talk with the same code in one event (see Meta.constraints). save() fills it in.
+    pretalx_code = models.CharField(
+        max_length=MAX_PRETALX_CODE_LENGTH,
+        blank=True,
+        default="",
+        editable=False,
+        help_text=_("Pretalx submission code, taken from the Pretalx link when the talk is saved."),
+    )
     slido_link = models.URLField(
         blank=True,
         default="",
@@ -733,6 +758,17 @@ class Talk(models.Model):
         ordering: ClassVar[list[str]] = ["start_time"]
         verbose_name = _("Talk")
         verbose_name_plural = _("Talks")
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            # Two overlapping imports each created a talk they saw as missing. Codes are compared
+            # case-insensitively, like every lookup does. Upper comes first so the index also serves
+            # lookups by code alone (the admin search, the talk URL).
+            models.UniqueConstraint(
+                Upper("pretalx_code"),
+                "event",
+                condition=~Q(pretalx_code=""),
+                name="unique_pretalx_code_per_event",
+            ),
+        ]
         indexes: ClassVar[list[models.Index]] = [
             models.Index(fields=["start_time"]),
             models.Index(fields=["room"]),
@@ -753,7 +789,13 @@ class Talk(models.Model):
 
     # Columns ``apply_derived_defaults`` computes rather than reads. Named here so ``save`` can keep
     # them in a partial write; see the note there.
-    DERIVED_FIELDS: ClassVar[tuple[str, ...]] = ("duration", "track", "end_time", "video_link")
+    DERIVED_FIELDS: ClassVar[tuple[str, ...]] = (
+        "duration",
+        "track",
+        "end_time",
+        "video_link",
+        "pretalx_code",
+    )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """
@@ -797,6 +839,7 @@ class Talk(models.Model):
             self.track = self.default_track()
         self.end_time = self.start_time + self.duration
         self.video_link = self._enrich_video_link()
+        self.pretalx_code = pretalx_code_from_link(self.pretalx_link)
 
     def default_duration(self) -> timedelta:
         """Return the default duration for this talk's presentation type."""
@@ -1048,17 +1091,6 @@ class Talk(models.Model):
             case _:
                 return ""
 
-    @property
-    def pretalx_code(self) -> str:
-        """Return the Pretalx submission code parsed from ``pretalx_link``."""
-        if not self.pretalx_link:
-            return ""
-
-        path = urlparse(self.pretalx_link).path.rstrip("/")
-        if not path:
-            return ""
-        return path.rsplit("/", maxsplit=1)[-1]
-
     class TalkTiming(IntEnum):
         """
         Represents a talk's timing relative to now.
@@ -1241,10 +1273,7 @@ def prefetch_streamings(talks: list[Talk]) -> None:
 # Rating + SavedTalk models live in talks.models_rating. Import them here so that importing
 # talks.models always registers every Talk-related model with Django. Migrations, admin
 # autodiscovery, and model_bakery all rely on that side effect.
-from talks.models_pretalx import (  # noqa: E402
-    MAX_PRETALX_CODE_LENGTH,
-    PendingPretalxChange,
-)
+from talks.models_pretalx import PendingPretalxChange  # noqa: E402
 from talks.models_rating import (  # noqa: E402
     COMMENT_MAX_LENGTH,
     MAX_RATING_SCORE,

@@ -16,14 +16,11 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from talks.types import MAX_PRETALX_CODE_LENGTH
+
 
 if TYPE_CHECKING:
     from users.models import CustomUser
-
-
-#: Upper bound for the Pretalx code stored on the pending row. Submissions use 6-char
-#: codes but Pretalx has historically widened them, so leave headroom.
-MAX_PRETALX_CODE_LENGTH = 32
 
 
 class PendingPretalxChange(models.Model):

@@ -38,7 +38,7 @@ from talks.management.commands._pretalx.talks import (
 from talks.management.commands._pretalx.types import VerbosityLevel
 from talks.management.commands._pretalx.validation import is_valid_submission
 from talks.management.commands._pretalx.vanished import find_vanished_talks
-from talks.models import MAX_PRETALX_CODE_LENGTH, PendingPretalxChange, Talk
+from talks.models import PendingPretalxChange, Talk
 
 
 if TYPE_CHECKING:
@@ -231,15 +231,6 @@ class ProcessingMixin(LoggingMixin):
                 VerbosityLevel.NORMAL,
                 "WARNING",
             )
-            if len(talk.pretalx_code) > MAX_PRETALX_CODE_LENGTH:
-                # Not a Pretalx code at all, so the link was edited by hand. The column cannot hold
-                # it, and PostgreSQL would fail the whole run here, outside any per-talk handling.
-                ctx.log(
-                    f"Not recording talk '{talk.title}': its link does not end in a Pretalx code",
-                    VerbosityLevel.NORMAL,
-                    "WARNING",
-                )
-                continue
             self._record_detected(
                 ctx,
                 pretalx_code=talk.pretalx_code,

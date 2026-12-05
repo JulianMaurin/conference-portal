@@ -102,20 +102,10 @@ def pretalx_code_q(code: str) -> Q:
     """
     Return a Q matching talks whose Pretalx code is exactly *code*, case-insensitively.
 
-    ``Talk.pretalx_code`` is a property over the last path segment of ``pretalx_link``, so there is
-    no column to filter on directly. Anchoring to that segment is what keeps the match meaningful. A
-    bare ``pretalx_link__icontains`` would match anywhere in the URL, so searching for the host, for
-    "talk", or for the event slug would return every talk that has a link at all.
-
-    An empty *code* matches nothing, so callers can OR this in without widening their queryset.
+    Matches the stored ``Talk.pretalx_code``, which the unique index on ``Upper(pretalx_code)``
+    serves. An empty *code* matches nothing, so callers can OR this in without widening their
+    queryset.
     """
     if not code:
         return Q(pk__in=())
-    # Both spellings, because the stored links are inconsistent about the trailing slash. A pasted
-    # link can also carry a query string or a fragment (``?lang=en``), which ``Talk.pretalx_code``
-    # ignores. The code is then followed by ``?`` or ``#``, which never appear in a path.
-    q = Q()
-    for end in (f"/{code}", f"/{code}/"):
-        q |= Q(pretalx_link__iendswith=end)
-        q |= Q(pretalx_link__icontains=f"{end}?") | Q(pretalx_link__icontains=f"{end}#")
-    return q
+    return Q(pretalx_code__iexact=code)

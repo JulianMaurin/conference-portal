@@ -159,7 +159,9 @@ Key fields:
     to a per-event placeholder.
 - `image_locked` - keeps `image` as it is: the Pretalx import never replaces a locked image with a
     generated social card. Uploading an image in the admin sets it.
-- `pretalx_link` - the Pretalx talk page; `pretalx_code` parses the submission code out of it.
+- `pretalx_link` - the Pretalx talk page. `save()` stores its last path segment, the submission
+    code, in `pretalx_code`. A unique constraint allows one talk per code (case-insensitive) and
+    event, so overlapping imports cannot create duplicates. Talks without a code are exempt.
 - `slido_link`, `video_link` (validated, YouTube links get `enablejsapi=1` appended),
     `transcription_url`, `video_start_time`.
 - `event` - required (`on_delete=CASCADE`).

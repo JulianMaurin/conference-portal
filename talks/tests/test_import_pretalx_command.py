@@ -35,7 +35,6 @@ from talks.management.commands._pretalx.submission import (
     submission_is_lightning_talk,
 )
 from talks.management.commands._pretalx.talks import (
-    find_talk_for_submission,
     map_presentation_type,
     update_talk,
 )
@@ -1519,35 +1518,6 @@ class TestMatchBySubmissionCode:
         command._process_single_submission(mock_submission, ctx)
 
         assert PendingPretalxChange.objects.get().kind == PendingPretalxChange.Kind.CREATE
-
-    def test_duplicates_prefer_the_exact_link_and_are_logged(
-        self,
-        mock_submission: Submission,
-    ) -> None:
-        """Duplicates left by an earlier URL change resolve to the current link, with a warning."""
-        event = Event.objects.create(slug="evt", name="Evt", year=2099)
-        baker.make(Talk, event=event, pretalx_link=f"{self.OLD_URL}/talk/{mock_submission.code}")
-        current = baker.make(
-            Talk,
-            event=event,
-            pretalx_link=f"{self.NEW_URL}/talk/{mock_submission.code}",
-        )
-        messages: list[str] = []
-
-        def _capture(
-            message: str,
-            verbosity: VerbosityLevel,
-            min_level: VerbosityLevel,
-            style: str | None = None,
-        ) -> None:
-            """Collect log lines so the duplicate warning can be asserted."""
-            messages.append(message)
-
-        ctx = _ctx(log_fn=_capture, pretalx_event_url=self.NEW_URL, event_obj=event)
-        data = SubmissionData(mock_submission, self.NEW_URL)
-
-        assert find_talk_for_submission(data, ctx) == current
-        assert any("Several talks share Pretalx code" in line for line in messages)
 
 
 @pytest.mark.django_db

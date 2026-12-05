@@ -224,12 +224,12 @@ class TestImportFlagsVanishedTalks:
         change.refresh_from_db()
         assert change.is_dismissed
 
-    def test_link_without_a_pretalx_code_is_only_logged(
+    def test_link_without_a_pretalx_code_is_not_flagged(
         self,
         command: Command,
         event: Event,
     ) -> None:
-        """A path segment too long for a code cannot be stored, so it is logged, not recorded."""
+        """A link that does not end in a code (edited by hand) gives no code, so nothing to flag."""
         _talk(event, "x" * 40)
 
         command._process_submissions(
@@ -239,7 +239,7 @@ class TestImportFlagsVanishedTalks:
         )
 
         assert not PendingPretalxChange.objects.exists()
-        assert "does not end in a Pretalx code" in command.stdout.getvalue()  # type: ignore[attr-defined]
+        assert "no longer returned" not in command.stdout.getvalue()  # type: ignore[attr-defined]
 
     @pytest.mark.parametrize("admin_deleted", [False, True], ids=["admin_kept", "admin_deleted"])
     def test_admin_dismissed_vanished_row_is_not_reopened_or_emailed_again(

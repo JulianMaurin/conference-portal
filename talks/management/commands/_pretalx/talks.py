@@ -92,22 +92,9 @@ def find_talk_for_submission(data: SubmissionData, ctx: ImportContext) -> Talk |
     The submission code is the stable part, and it is unique within a Pretalx event, so the lookup
     is the code scoped to the event being imported. The caller then rewrites the stored link.
 
-    Earlier URL changes may already have left duplicates behind. The talk whose link is exactly the
-    current one wins, otherwise the oldest; either way the duplicates are logged for an admin.
+    The database holds at most one talk per code and event (``unique_pretalx_code_per_event``).
     """
-    matches = list(
-        Talk.objects.filter(pretalx_code_q(data.code), event=ctx.event_obj).order_by("pk"),
-    )
-    if not matches:
-        return None
-    if len(matches) > 1:
-        ctx.log(
-            f"Several talks share Pretalx code {data.code} (ids "
-            f"{', '.join(str(talk.pk) for talk in matches)}); syncing only one of them",
-            VerbosityLevel.NORMAL,
-            "WARNING",
-        )
-    return next((talk for talk in matches if talk.pretalx_link == data.pretalx_link), matches[0])
+    return Talk.objects.filter(pretalx_code_q(data.code), event=ctx.event_obj).first()
 
 
 # ------------------------------------------------------------------
