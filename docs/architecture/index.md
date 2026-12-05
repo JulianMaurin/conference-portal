@@ -177,6 +177,14 @@ logo, footer links, and page title always match an event the user can actually s
 `brand_*` template variables plus `brand_assets_subdir` (the event slug, used to locate per-event
 favicons and talk images).
 
+The processor runs on every render, including the HTMX fragments that poll during a talk, so it
+caches its lookups for 60 seconds in the Django cache. The key holds the user, the session's event
+slug, and `DEFAULT_EVENT`, and only the event's fields are cached, never translated text. Saving or
+deleting an `Event`, or changing a user's event memberships, drops every entry at once through the
+signal handlers in `events/signals.py`. A change that sends no signal, such as `QuerySet.update()`,
+shows within the 60 seconds. If the cache cannot be reached, the processor queries the database as
+before instead of failing the page.
+
 ### Access control
 
 Talks are filtered to the events a user may see. `TalkQuerySet.accessible_to(user)` returns every

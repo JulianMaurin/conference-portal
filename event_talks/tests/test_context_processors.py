@@ -1,14 +1,22 @@
 """Tests for event_talks.context_processors."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.core.cache import cache
 from django.test import RequestFactory, override_settings
+from django.utils import translation
 
+from event_talks import context_processors
 from event_talks.context_processors import branding
 from events.models import Event
 from users.models import CustomUser
+
+
+if TYPE_CHECKING:
+    from pytest_django import DjangoAssertNumQueries, DjangoCaptureOnCommitCallbacks, Settings
+    from pytest_mock import MockerFixture
 
 
 @pytest.mark.django_db
@@ -248,3 +256,269 @@ class TestBrandingEventResolution:
         request = RequestFactory().get("/")
         request.user = AnonymousUser()
         assert branding(request)["has_public_event"] is False
+
+
+@pytest.mark.django_db
+class TestBrandingCache:
+    """
+    ``branding`` runs on every render, including HTMX polling, so it must not query each time.
+
+    And since it caches, every change that affects its answer has to reach the next render.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _no_default_event(self, settings: Settings) -> None:
+        settings.DEFAULT_EVENT = ""
+
+    @staticmethod
+    def _anonymous_request() -> Any:
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+        return request
+
+    @staticmethod
+    def _member_request(user: CustomUser, session_slug: str = "") -> Any:
+        request = RequestFactory().get("/")
+        request.user = user
+        session = {"selected_event_slug": session_slug} if session_slug else {}
+        request.session = session  # type: ignore[assignment]
+        return request
+
+    def test_second_anonymous_render_does_not_query(
+        self,
+        django_assert_num_queries: DjangoAssertNumQueries,
+    ) -> None:
+        """The event lookup and the public-event check are both served from the cache."""
+        Event.objects.create(name="Cached", slug="cached", is_active=True)
+        first = branding(self._anonymous_request())
+
+        with django_assert_num_queries(0):
+            second = branding(self._anonymous_request())
+
+        assert second == first
+        assert second["brand_event_name"] == "Cached"
+
+    def test_second_member_render_does_not_query(
+        self,
+        django_assert_num_queries: DjangoAssertNumQueries,
+    ) -> None:
+        """A logged-in user's event, found through their memberships, is cached as well."""
+        event = Event.objects.create(name="Member Event", slug="member-event", is_active=True)
+        user = CustomUser.objects.create_user(email="member@example.com")
+        user.events.add(event)
+        branding(self._member_request(user))
+
+        with django_assert_num_queries(0):
+            ctx = branding(self._member_request(user))
+
+        assert ctx["brand_event_name"] == "Member Event"
+
+    def test_no_event_is_cached_too(
+        self,
+        django_assert_num_queries: DjangoAssertNumQueries,
+    ) -> None:
+        """An empty site is a real answer, not a miss to look up again on every render."""
+        branding(self._anonymous_request())
+
+        with django_assert_num_queries(0):
+            ctx = branding(self._anonymous_request())
+
+        assert ctx["brand_event_name"] == ""
+
+    def test_users_do_not_share_an_entry(self) -> None:
+        """Which event a member sees depends on their own memberships, so the key holds the user."""
+        first = Event.objects.create(name="First", slug="first", is_active=True)
+        second = Event.objects.create(name="Second", slug="second", is_active=True)
+        alice = CustomUser.objects.create_user(email="alice@example.com")
+        alice.events.add(first)
+        bob = CustomUser.objects.create_user(email="bob@example.com")
+        bob.events.add(second)
+
+        assert branding(self._member_request(alice))["brand_event_name"] == "First"
+        assert branding(self._member_request(bob))["brand_event_name"] == "Second"
+
+    def test_session_slugs_do_not_share_an_entry(self) -> None:
+        """Switching the selected event in the session changes the branding at once."""
+        first = Event.objects.create(name="First", slug="first", is_active=True)
+        second = Event.objects.create(name="Second", slug="second", is_active=True)
+        user = CustomUser.objects.create_user(email="both@example.com")
+        user.events.add(first, second)
+
+        assert branding(self._member_request(user, "first"))["brand_event_name"] == "First"
+        assert branding(self._member_request(user, "second"))["brand_event_name"] == "Second"
+
+    def test_anonymous_visitors_share_one_entry_whatever_the_session_says(
+        self,
+        django_assert_num_queries: DjangoAssertNumQueries,
+    ) -> None:
+        """The anonymous lookup ignores the session slug, so a different slug is still a hit."""
+        Event.objects.create(name="Shared", slug="shared", is_active=True)
+        branding(self._anonymous_request())
+        request = self._anonymous_request()
+        request.session = {"selected_event_slug": "something-else"}
+
+        with django_assert_num_queries(0):
+            ctx = branding(request)
+
+        assert ctx["brand_event_name"] == "Shared"
+
+    def test_saving_the_event_invalidates(
+        self,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """An organizer's edit in the admin shows on the next render, not after the TTL."""
+        event = Event.objects.create(name="Old Name", slug="renamed", is_active=True)
+        assert branding(self._anonymous_request())["brand_event_name"] == "Old Name"
+
+        event.name = "New Name"
+        with django_capture_on_commit_callbacks(execute=True):
+            event.save()
+
+        assert branding(self._anonymous_request())["brand_event_name"] == "New Name"
+
+    def test_cache_is_dropped_only_after_commit(
+        self,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """
+        Keep the cache until the edit commits.
+
+        A request running alongside the uncommitted save still reads the old row. Dropping the cache
+        before the commit let that request cache the old name again until the TTL ran out.
+        """
+        event = Event.objects.create(name="Old Name", slug="pending", is_active=True)
+        assert branding(self._anonymous_request())["brand_event_name"] == "Old Name"
+
+        event.name = "New Name"
+        with django_capture_on_commit_callbacks() as callbacks:
+            event.save()
+            # Still cached: this transaction has not committed yet.
+            assert branding(self._anonymous_request())["brand_event_name"] == "Old Name"
+        for callback in callbacks:
+            callback()
+
+        assert branding(self._anonymous_request())["brand_event_name"] == "New Name"
+
+    def test_saving_visibility_invalidates_the_public_flag(
+        self,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """Opening an event to the public shows the home page widgets right away."""
+        event = Event.objects.create(
+            name="Opening",
+            slug="opening",
+            is_active=True,
+            visibility=Event.Visibility.HIDDEN,
+        )
+        assert branding(self._anonymous_request())["has_public_event"] is False
+
+        event.visibility = Event.Visibility.PUBLIC
+        with django_capture_on_commit_callbacks(execute=True):
+            event.save()
+
+        assert branding(self._anonymous_request())["has_public_event"] is True
+
+    def test_deleting_the_event_invalidates(
+        self,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """A deleted event must not keep branding the site from the cache."""
+        event = Event.objects.create(name="Doomed", slug="doomed", is_active=True)
+        assert branding(self._anonymous_request())["brand_event_name"] == "Doomed"
+
+        with django_capture_on_commit_callbacks(execute=True):
+            event.delete()
+
+        assert branding(self._anonymous_request())["brand_event_name"] == ""
+
+    def test_membership_change_invalidates(
+        self,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """Granting a user access to the event their session selected switches them to it."""
+        first = Event.objects.create(name="First", slug="first", is_active=True)
+        second = Event.objects.create(name="Second", slug="second", is_active=True)
+        user = CustomUser.objects.create_user(email="joiner@example.com")
+        user.events.add(first)
+        assert branding(self._member_request(user, "second"))["brand_event_name"] == "First"
+
+        with django_capture_on_commit_callbacks(execute=True):
+            user.events.add(second)
+
+        assert branding(self._member_request(user, "second"))["brand_event_name"] == "Second"
+
+    def test_membership_change_does_not_evict_other_users(
+        self,
+        django_assert_num_queries: DjangoAssertNumQueries,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """Adding an event to one user must not flush another user's cached branding."""
+        event = Event.objects.create(name="Conf", slug="conf", is_active=True)
+        alice = CustomUser.objects.create_user(email="alice@example.com")
+        bob = CustomUser.objects.create_user(email="bob@example.com")
+        alice.events.add(event)
+        assert branding(self._member_request(alice))["brand_event_name"] == "Conf"
+
+        with django_capture_on_commit_callbacks(execute=True):
+            bob.events.add(event)
+
+        with django_assert_num_queries(0):
+            assert branding(self._member_request(alice))["brand_event_name"] == "Conf"
+
+    def test_per_user_version_keys_expire(self, mocker: MockerFixture) -> None:
+        """A per-user version key gets a timeout, so one key per user ever seen cannot pile up."""
+        spy = mocker.patch("event_talks.context_processors.cache", wraps=cache)
+        event = Event.objects.create(name="Conf", slug="conf", is_active=True)
+        user = CustomUser.objects.create_user(email="alice@example.com")
+        user.events.add(event)
+
+        branding(self._member_request(user))
+        context_processors.invalidate_user_branding_cache([user.pk])
+
+        user_key = f"branding:v1:user_version:{user.pk}"
+        timeouts = [
+            c.kwargs["timeout"]
+            for c in [*spy.get_or_set.call_args_list, *spy.set.call_args_list]
+            if c.args[0] == user_key
+        ]
+        assert len(timeouts) == 2  # noqa: PLR2004
+        assert all(t == context_processors._USER_VERSION_TTL for t in timeouts)
+
+    def test_translated_strings_are_not_cached(self) -> None:
+        """The cache holds event fields only, so a German render after an English one is German."""
+        Event.objects.create(name="", slug="nameless", is_active=True)
+        with translation.override("en"):
+            english = branding(self._anonymous_request())["brand_title"]
+        with translation.override("de"):
+            german = branding(self._anonymous_request())["brand_title"]
+            expected = translation.gettext("Talks")
+
+        assert english == "Talks"
+        assert expected != "Talks", "needs the German translation to tell the two renders apart"
+        assert german == expected
+
+    def test_unreachable_cache_falls_back_to_the_database(self, mocker: MockerFixture) -> None:
+        """A cache outage costs a few queries per render, not a 500 on every page."""
+        Event.objects.create(name="Still Here", slug="still-here", is_active=True)
+        mocker.patch(
+            "event_talks.context_processors.cache.get_or_set",
+            side_effect=ConnectionError("cache down"),
+        )
+
+        assert branding(self._anonymous_request())["brand_event_name"] == "Still Here"
+
+    def test_failed_invalidation_does_not_break_the_save(
+        self,
+        mocker: MockerFixture,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """Saving an event must succeed even when the cache cannot be told about it."""
+        mocker.patch(
+            "event_talks.context_processors.cache.set",
+            side_effect=ConnectionError("cache down"),
+        )
+
+        with django_capture_on_commit_callbacks(execute=True):
+            Event.objects.create(name="Saved Anyway", slug="saved-anyway", is_active=True)
+
+        assert Event.objects.filter(slug="saved-anyway").exists()

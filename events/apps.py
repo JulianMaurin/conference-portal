@@ -11,5 +11,7 @@ class EventsConfig(AppConfig):
     verbose_name = "Events"
 
     def ready(self) -> None:
-        """Register the project-wide system checks, which have no app of their own."""
+        """Register the project-wide system checks and the branding cache signal handlers."""
         import event_talks.checks  # noqa: F401, PLC0415
+
+        from . import signals  # noqa: F401, PLC0415
