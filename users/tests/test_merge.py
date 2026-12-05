@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -30,6 +31,10 @@ from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk
 from users.merge import _OWNED_ROWS, HANDLED_ELSEWHERE, move_owned_rows
 from users.models import CustomUser, Ticket
+
+
+if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
 
 
 pytestmark = pytest.mark.django_db
@@ -273,3 +278,29 @@ def test_groups_and_permissions_carry_over(orphan: CustomUser, target: CustomUse
 
     assert list(target.groups.all()) == [group]
     assert list(target.user_permissions.all()) == [permission]
+
+
+def test_takes_the_staffing_locks_of_both_accounts_events_in_order(
+    event: Event,
+    talk: Talk,
+    chair_role: StaffRole,
+    orphan: CustomUser,
+    target: CustomUser,
+    mocker: MockerFixture,
+) -> None:
+    """Event locks first, in id order, then the two users, as every staffing writer does."""
+    other = Event.objects.create(slug="merge-other", name="Other", year=2099)
+    other_talk = baker.make(Talk, event=other, room=baker.make(Room, event=other))
+    baker.make(Assignment, user=orphan, talk=other_talk, role=StaffRole.objects.get(event=other))
+    baker.make(Assignment, user=target, talk=talk, role=chair_role)
+    calls = mocker.Mock()
+    mocker.patch("users.merge.services.lock_staffing", calls.event)
+    mocker.patch("users.merge.services.lock_users", calls.users)
+
+    move_owned_rows(orphan, target)
+
+    assert calls.mock_calls == [
+        mocker.call.event(min(event.pk, other.pk)),
+        mocker.call.event(max(event.pk, other.pk)),
+        mocker.call.users((orphan.pk, target.pk)),
+    ]

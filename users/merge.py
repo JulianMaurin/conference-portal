@@ -11,9 +11,11 @@ from typing import TYPE_CHECKING
 import structlog
 from allauth.account.models import EmailAddress
 from django.contrib.admin.models import LogEntry
-from django.db.models import Exists, OuterRef
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.db.models.functions import Lower
 
+from staffing import services
 from staffing.models import AllocationRun, Assignment, GivenUp, SwapOffer, VolunteerProfile
 from talks.models import Speaker, Talk
 from talks.models_open_spaces import OpenSpaceSession
@@ -102,6 +104,37 @@ def move_owned_rows(orphan: CustomUser, target: CustomUser) -> None:
     Does not resolve staffing clashes: if both accounts hold assignments at the same time in
     different roles, both are kept, and the staffing grid shows the clash for an admin to fix.
     """
+    with transaction.atomic():
+        _lock_staffing_of(orphan, target)
+        _move_rows(orphan, target)
+
+
+def _lock_staffing_of(orphan: CustomUser, target: CustomUser) -> None:
+    """
+    Take the staffing locks of every event where either account has staffing rows, then the users.
+
+    Every staffing writer takes the event lock first and the user locks after it, in id order. The
+    merge does the same, so it cannot move a duty while an allocation plan or a swap for that event
+    is being written, and cannot deadlock with one.
+    """
+    users = (orphan.pk, target.pk)
+    event_ids = (
+        set(Assignment.objects.filter(user__in=users).values_list("role__event_id", flat=True))
+        | set(GivenUp.objects.filter(user__in=users).values_list("role__event_id", flat=True))
+        | set(
+            SwapOffer.objects.filter(
+                Q(offered_by__in=users) | Q(target_user__in=users) | Q(accepted_by__in=users),
+            ).values_list("assignment__role__event_id", flat=True),
+        )
+        | set(VolunteerProfile.objects.filter(user__in=users).values_list("event_id", flat=True))
+    )
+    for event_id in sorted(event_ids):
+        services.lock_staffing(event_id)
+    services.lock_users(users)
+
+
+def _move_rows(orphan: CustomUser, target: CustomUser) -> None:
+    """Do the work of ``move_owned_rows`` once the staffing locks are held."""
     for model, field, unique_keys in _OWNED_ROWS:
         # Documented Django API despite the underscore; ``objects`` is not on every model type.
         manager = model._default_manager  # noqa: SLF001
