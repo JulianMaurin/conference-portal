@@ -2,6 +2,7 @@
 
 # ruff: noqa: PLC0415, PLR2004
 
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -213,6 +214,16 @@ class TestCustomUserAdminDisplayMethods:
         user = baker.make(CustomUser)
         result = admin.date_joined_display(user)
         assert "-" in result  # date format
+
+    def test_times_are_shown_in_the_site_time_zone(self, settings: Any) -> None:
+        """Stored in UTC, shown in TIME_ZONE: 10:30 UTC in June is 12:30 in Berlin."""
+        settings.TIME_ZONE = "Europe/Berlin"
+        admin = CustomUserAdmin(CustomUser, site)
+        moment = datetime(2026, 6, 1, 10, 30, tzinfo=UTC)
+        user = baker.make(CustomUser, date_joined=moment, last_login=moment)
+
+        assert admin.date_joined_display(user) == "2026-06-01 12:30"
+        assert admin.last_login_display(user) == "2026-06-01 12:30"
 
     def test_last_login_display_never(self) -> None:
         """Display 'Never' when the user has not logged in before."""

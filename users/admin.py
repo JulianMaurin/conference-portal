@@ -10,6 +10,7 @@ from django.db.models import Exists, OuterRef, Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import URLPattern, path, reverse
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from utils.admin import LIST_AND_FORM
@@ -444,13 +445,13 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
     @admin.display(description=_("Joined"), ordering="-date_joined")
     def date_joined_display(self, obj: CustomUser) -> str:
         """Format date joined for better readability."""
-        return obj.date_joined.strftime("%Y-%m-%d %H:%M")
+        return timezone.localtime(obj.date_joined).strftime("%Y-%m-%d %H:%M")
 
     @admin.display(description=_("Last Login"), ordering="-last_login")
     def last_login_display(self, obj: CustomUser) -> StrOrPromise:
         """Format last login date for better readability."""
         if obj.last_login:
-            return obj.last_login.strftime("%Y-%m-%d %H:%M")
+            return timezone.localtime(obj.last_login).strftime("%Y-%m-%d %H:%M")
         return _("Never")
 
     def get_fieldsets(
