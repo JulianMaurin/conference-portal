@@ -173,3 +173,88 @@ config expects. Run `sudo nginx -t` before reloading to catch syntax errors.
     `http{}` context, not inside a `server{}` block. Also make sure `/etc/nginx/sites-available/default`
     has catch-all `default_server` blocks for ports 80 and 443 that return `444`. Otherwise direct-IP
     and wrong-Host scans still reach Django.
+
+## Domain aliases and typo redirects
+
+Attendees frequently mistype conference domains (for example `talk.pycon.de`, `video.pycon.de`, or
+`videos.pycon.de` instead of `talks.pycon.de`). Because the catch-all `default_server` drops unknown
+hosts with `444`, each alias needs DNS records and dedicated redirect blocks in Nginx.
+
+`deploy/nginx/talks.example.com` includes commented-out redirect blocks at the bottom of the file:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name talk.example.com video.example.com videos.example.com;
+
+    location / {
+        return 301 https://talks.example.com$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name talk.example.com video.example.com videos.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/talks.example.com-redirects/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/talks.example.com-redirects/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    location / {
+        return 301 https://talks.example.com$request_uri;
+    }
+}
+```
+
+Key details of this setup:
+
+- **One-hop HTTP redirects:** Returning `https://talks.example.com$request_uri` on port 80 sends
+    HTTP alias requests straight to the canonical HTTPS domain in one redirect instead of two.
+- **Path and query preservation:** Always use `$request_uri` (not `$uri`), because `$request_uri`
+    keeps the exact path and `?query=string` verbatim.
+- **Verify before caching:** Test with `302` or `curl -I https://talk.example.com/talks/?day=2`
+    before switching to `301`, because browsers cache `301` responses indefinitely.
+- **Keep aliases out of Django settings:** Do **not** add alias domains to `DJANGO_ALLOWED_HOSTS` or
+    `DJANGO_CSRF_TRUSTED_ORIGINS` (`docker/.env`). Nginx handles and terminates the redirect before
+    traffic reaches uvicorn. Keeping Django's allowlist strictly canonical prevents split session
+    cookies and fails closed if Nginx is ever misconfigured.
+
+### TLS certificates for alias domains
+
+Browsers complete the TLS handshake on port 443 before Nginx can return the `301` redirect, so every
+alias must be covered by a valid certificate.
+
+1. **Separate certificate (recommended):** Issue one certificate for all redirect aliases, isolated
+    from the main site's certificate:
+
+    ```bash
+    sudo certbot --nginx --cert-name talks.example.com-redirects \
+        -d talk.example.com -d video.example.com -d videos.example.com
+    ```
+
+    If an alias DNS record is later removed or broken, renewal of the primary `talks.example.com`
+    certificate still succeeds.
+
+2. **Single SAN certificate (simpler):** Add every alias to the primary certificate with
+    `sudo certbot --nginx -d talks.example.com -d talk.example.com -d video.example.com -d videos.example.com`.
+    This uses one set of certificate files, but any failing alias blocks renewal for the whole
+    certificate.
+
+### HSTS caveats
+
+Django's HSTS header (`includeSubDomains; preload` in `docker/.env`) applies only to
+`talks.example.com` and `*.talks.example.com`; it does not cover sibling domains such as
+`talk.example.com`. Because the alias redirect blocks never proxy to Django, they send no HSTS
+header by default:
+
+- Do **not** add `preload` to typo alias blocks.
+- Once TLS is verified, you may optionally add
+    `add_header Strict-Transport-Security "max-age=31536000" always;` inside the port-443 redirect
+    block.
+- If the apex domain (for example `pycon.de`) ever sets `Strict-Transport-Security` with
+    `includeSubDomains`, browsers automatically upgrade all typo subdomains to HTTPS, making a valid
+    port-443 certificate on every alias mandatory.

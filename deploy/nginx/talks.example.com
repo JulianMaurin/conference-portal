@@ -165,3 +165,46 @@ server {
         proxy_read_timeout 60s;
     }
 }
+
+# ─── Optional: domain alias and typo redirects ────────────────────────────────────────────────────
+# Uncomment these blocks to redirect mistyped domains (for example talk., video., or videos.) to
+# the canonical HTTPS domain while preserving the path and query string ($request_uri).
+#
+# Notes before enabling:
+# - Point DNS (A/AAAA or CNAME) for each alias at this server. Because the catch-all default_server
+#   drops unknown hosts with 444, aliases only work once listed here.
+# - Do NOT add alias domains to the main server_name above or to Django's DJANGO_ALLOWED_HOSTS /
+#   DJANGO_CSRF_TRUSTED_ORIGINS: Nginx terminates and redirects them before uvicorn.
+# - Issue a separate certificate for the redirect aliases so a removed or broken alias DNS record
+#   cannot block renewal of the main talks.example.com certificate:
+#     sudo certbot --nginx --cert-name talks.example.com-redirects \
+#       -d talk.example.com -d video.example.com -d videos.example.com
+# - Test with 302 (or curl -I) before switching to 301, because browsers cache 301 indefinitely.
+# - Do NOT enable HSTS preload on alias domains. Once TLS is verified, you may optionally add
+#   `add_header Strict-Transport-Security "max-age=31536000" always;` inside the port-443 block.
+#
+# server {
+#     listen 80;
+#     listen [::]:80;
+#     server_name talk.example.com video.example.com videos.example.com;
+#
+#     location / {
+#         return 301 https://talks.example.com$request_uri;
+#     }
+# }
+#
+# server {
+#     listen 443 ssl;
+#     listen [::]:443 ssl;
+#     http2 on;
+#     server_name talk.example.com video.example.com videos.example.com;
+#
+#     ssl_certificate /etc/letsencrypt/live/talks.example.com-redirects/fullchain.pem;
+#     ssl_certificate_key /etc/letsencrypt/live/talks.example.com-redirects/privkey.pem;
+#     include /etc/letsencrypt/options-ssl-nginx.conf;
+#     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+#
+#     location / {
+#         return 301 https://talks.example.com$request_uri;
+#     }
+# }
