@@ -84,3 +84,53 @@ jobs:
         run: |
           mkdir -p reports
           uv run --no-build pytest
+
+  # The same suite against PostgreSQL 18, which is what production runs. SQLite ignores
+  # max_length, makes select_for_update a no-op, and differs on constraints, time zone casts and
+  # regex behavior, so a bug of that kind passes "quality" above and only fails in production.
+  #
+  # No coverage here: "quality" owns the coverage numbers and the SonarQube upload.
+  tests-postgres:
+    runs-on: ubuntu-latest
+    # The suite takes about a minute; a hung database connection must not hold a runner for 6 hours.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        # Wait until the server accepts connections before the first test connects.
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Install dependencies
+        # prod holds the psycopg driver, and dev holds Faker for generate_fake_talks. The docs group
+        # is not needed to run the tests.
+        run: uv sync --group dev --group test --group prod --locked --no-build
+
+      - name: Tests (pytest, PostgreSQL 18)
+        env:
+          DATABASE_URL: postgres://app:app@localhost:5432/app
+        run: uv run --no-build pytest --no-cov
