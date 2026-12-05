@@ -492,7 +492,10 @@ ADD_EMAIL_RATE_WINDOW = env.int("ADD_EMAIL_RATE_WINDOW", default=3600)
 # https://docs.allauth.org/en/latest/socialaccount/configuration.html
 # --------------------------
 SOCIALACCOUNT_ADAPTER = "users.adapters_social.SocialAccountAdapter"
-SOCIALACCOUNT_STORE_TOKENS = True
+# The Discord role check reads the token of the login in progress, which allauth hands over whether
+# or not it is stored. Nothing reads a stored one, so keeping it would only leave a credential in
+# the database.
+SOCIALACCOUNT_STORE_TOKENS = False
 SOCIALACCOUNT_FORMS = {"disconnect": "users.forms.PasswordlessDisconnectForm"}
 
 SOCIALACCOUNT_PROVIDERS = {
