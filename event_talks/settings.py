@@ -1,5 +1,6 @@
 """Django settings for event_talks project."""
 
+import importlib.util
 import logging
 import re
 import warnings
@@ -114,6 +115,14 @@ _USE_DB_POOL = (
     and DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql"
 )
 if _USE_DB_POOL:
+    # Without this check the missing package surfaced as an obscure error on the first connection.
+    if importlib.util.find_spec("psycopg_pool") is None:
+        _msg = (
+            "DJANGO_DB_POOL=True needs the psycopg pool package, which this install lacks. Add the "
+            "'pool' extra to psycopg in pyproject.toml, or set DJANGO_DB_POOL=False (recommended "
+            "under Daphne)."
+        )
+        raise ImproperlyConfigured(_msg)
     DATABASES["default"].setdefault("OPTIONS", {})
     DATABASES["default"]["OPTIONS"]["pool"] = True
 else:

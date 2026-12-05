@@ -217,3 +217,29 @@ def test_extra_image_hosts_are_trimmed() -> None:
     expression = 's.SECURE_CSP["img-src"][-2:]'
     env = {"CSP_EXTRA_IMG_SRC": "a.example, b.example, ,"}
     assert _settings_in_fresh_process(env, expression) == ["a.example", "b.example"]
+
+
+def test_a_requested_pool_without_its_package_stops_with_a_clear_message() -> None:
+    """DJANGO_DB_POOL=True on an install without psycopg_pool must say what is missing."""
+    env = {
+        **os.environ,
+        "DJANGO_DB_POOL": "True",
+        "DATABASE_URL": "postgres://app:app@localhost:5432/app",
+        "DJANGO_SECRET_KEY": "x" * 64,
+    }
+    code = (
+        "import importlib.util, sys; importlib.util.find_spec = lambda name, *a: None; "
+        "import event_talks.settings"
+    )
+
+    result = subprocess.run(  # noqa: S603  # fixed interpreter and arguments
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+        cwd=settings.BASE_DIR,
+    )
+
+    assert result.returncode != 0
+    assert "DJANGO_DB_POOL=True needs the psycopg pool package" in result.stderr
