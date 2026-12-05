@@ -232,13 +232,18 @@ class TestQuestionModeration:
         event_staff: CustomUser,
         other_talk: Talk,
     ) -> None:
-        """Deleting another attendee's question needs the moderator role on that event."""
+        """
+        Deleting another attendee's question needs the moderator role on that event.
+
+        The question is held, so without that role it is not even visible: 404, as for a missing id,
+        rather than a 403 that would confirm it exists.
+        """
         question = _pending_question(other_talk)
         client.force_login(event_staff)
 
         response = client.post(reverse("question_delete", kwargs={"question_id": question.pk}))
 
-        assert response.status_code == HTTPStatus.FORBIDDEN
+        assert response.status_code == HTTPStatus.NOT_FOUND
         assert Question.objects.filter(pk=question.pk).exists()
 
     def test_can_delete_a_question_on_their_event(

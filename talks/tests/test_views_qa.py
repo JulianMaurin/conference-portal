@@ -378,6 +378,44 @@ class TestQuestionDelete:
         assert response.status_code == HTTPStatus.FORBIDDEN
         assert Question.objects.filter(pk=question.pk).exists()
 
+    @pytest.mark.parametrize("status", [Question.Status.PENDING, Question.Status.REJECTED])
+    def test_someone_elses_hidden_question_is_not_found(
+        self,
+        client: Client,
+        question: Question,
+        event: Event,
+        status: str,
+    ) -> None:
+        """A held or rejected question of another user answers 404, as a missing id does."""
+        question.status = status
+        question.save(update_fields=["status"])
+        other_user: CustomUser = baker.make(CustomUser, email="other@example.com")
+        other_user.events.add(event)
+        client.force_login(other_user)
+
+        response = client.post(reverse("question_delete", args=[question.pk]))
+
+        assert response.status_code == HTTPStatus.NOT_FOUND
+        assert Question.objects.filter(pk=question.pk).exists()
+
+    def test_owner_can_delete_own_held_question(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+    ) -> None:
+        """The author still sees, and may delete, a question that waits for a moderator."""
+        question.status = Question.Status.PENDING
+        question.save(update_fields=["status"])
+        client.force_login(user)
+
+        response = client.post(
+            reverse("question_delete", args=[question.pk]), HTTP_HX_REQUEST="true"
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert not Question.objects.filter(pk=question.pk).exists()
+
     def test_moderator_can_delete_any_question(
         self,
         client: Client,

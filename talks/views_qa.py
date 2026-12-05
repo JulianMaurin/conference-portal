@@ -600,7 +600,9 @@ def vote_question(request: HttpRequest, question_id: int) -> HttpResponse:
 @require_POST
 def delete_question(request: HttpRequest, question_id: int) -> HttpResponse:
     """Allow a user to delete their own question."""
-    question = _get_accessible_question(request.user, question_id)
+    # ``visible_only``: someone else's held question is a 404, like an id that does not exist. A 403
+    # there confirmed that a question the requester is never shown exists at that id.
+    question = _get_accessible_question(request.user, question_id, visible_only=True)
     if question.user != request.user and not is_moderator(request.user, question.talk.event):
         raise PermissionDenied
     talk = question.talk
