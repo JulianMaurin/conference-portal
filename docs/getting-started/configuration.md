@@ -123,9 +123,9 @@ A single connection URL sets up the database.
 
 ## Cache
 
-| Variable           | Default          | Purpose                                                      |
-| ------------------ | ---------------- | ------------------------------------------------------------ |
-| `DJANGO_CACHE_URL` | `locmemcache://` | Cache backend URL. Use `redis://redis:6379/0` in production. |
+| Variable           | Default          | Purpose                                                                                                                                                |
+| ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DJANGO_CACHE_URL` | `locmemcache://` | Cache backend URL. Use `redis://redis:6379/0` in production. If `WEB_CONCURRENCY` is above 1, the in-memory default raises warning `event_talks.W001`. |
 
 !!! warning "The default cache is per process"
 

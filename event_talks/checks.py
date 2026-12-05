@@ -7,10 +7,16 @@ build only runs ``collectstatic``, which skips these checks, so a build with no 
 works.
 """
 
+import os
 from typing import Any
 
 from django.conf import settings
-from django.core.checks import CheckMessage, Error, register
+from django.core.checks import (
+    CheckMessage,
+    Error,
+    Warning as CheckWarning,
+    register,
+)
 
 
 #: Values a key takes in this repository before anyone configures it.
@@ -71,3 +77,32 @@ def check_secret_key(app_configs: Any = None, **kwargs: Any) -> list[CheckMessag
             )
         )
     return messages
+
+
+def _web_concurrency() -> int:
+    """Return how many server processes uvicorn starts, as it reads ``WEB_CONCURRENCY``."""
+    try:
+        return int(os.environ.get("WEB_CONCURRENCY", "1"))
+    except ValueError:
+        return 1
+
+
+@register()
+def check_shared_cache(app_configs: Any = None, **kwargs: Any) -> list[CheckMessage]:
+    """
+    Warn when several server processes would each keep their own in-memory cache.
+
+    Rate limits, the OAuth token cache and the branding cache live in the cache. With LocMem, each
+    uvicorn worker counts on its own, so a "5 per 10 minutes" limit becomes 5 per worker.
+    """
+    del app_configs, kwargs
+    backend = settings.CACHES["default"]["BACKEND"]
+    if settings.DEBUG or not backend.endswith("LocMemCache") or _web_concurrency() <= 1:
+        return []
+    return [
+        CheckWarning(
+            "The default cache is in-memory, but WEB_CONCURRENCY starts several processes.",
+            hint="Point DJANGO_CACHE_URL at Redis so every process shares rate limits and caches.",
+            id="event_talks.W001",
+        )
+    ]

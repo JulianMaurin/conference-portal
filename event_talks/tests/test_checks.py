@@ -4,7 +4,7 @@ import pytest
 from django.core.checks import run_checks
 from django.test import override_settings
 
-from event_talks.checks import check_secret_key
+from event_talks.checks import check_secret_key, check_shared_cache
 
 
 STRONG_KEY = "k" * 20 + "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -63,3 +63,35 @@ def test_weak_fallback_key_is_fine_with_debug() -> None:
     """Development may keep any fallback key."""
     with override_settings(DEBUG=True, SECRET_KEY_FALLBACKS=["unsafe-secret-key"]):
         assert check_secret_key() == []
+
+
+LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+REDIS = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache"}}
+
+
+@pytest.mark.parametrize(
+    ("debug", "caches", "workers", "expected"),
+    [
+        (False, LOCMEM, "3", ["event_talks.W001"]),
+        (False, LOCMEM, "1", []),
+        (False, LOCMEM, None, []),
+        (False, LOCMEM, "many", []),
+        (False, REDIS, "3", []),
+        (True, LOCMEM, "3", []),
+    ],
+)
+def test_shared_cache_check(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    debug: bool,
+    caches: dict[str, dict[str, str]],
+    workers: str | None,
+    expected: list[str],
+) -> None:
+    """Only a production LocMem cache shared by several worker processes is reported."""
+    if workers is None:
+        monkeypatch.delenv("WEB_CONCURRENCY", raising=False)
+    else:
+        monkeypatch.setenv("WEB_CONCURRENCY", workers)
+    with override_settings(DEBUG=debug, CACHES=caches):
+        assert [message.id for message in check_shared_cache()] == expected
