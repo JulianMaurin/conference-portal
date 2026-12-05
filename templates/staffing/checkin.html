@@ -36,9 +36,10 @@
     {% partialdef checkin-board inline %}
       <div id="checkin-board"
            hx-get="{% url 'staffing_checkin' %}?event={{ event.pk }}&amp;minutes={{ window_minutes }}"
-           hx-trigger="every 30s"
+           hx-trigger="every 30s, poll-now"
            hx-target="#checkin-board"
-           hx-swap="outerHTML">
+           hx-swap="outerHTML"
+           data-poll-when-visible>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           <div class="card-compact">
             <div class="text-xs text-subtle">{% trans "Total spots" %}</div>

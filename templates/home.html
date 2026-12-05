@@ -33,8 +33,9 @@
       <div class="card mb-4 sm:mb-6">
         <!-- Container for HTMX to swap content into -->
         <div hx-get="{% url 'dashboard_stats' %}"
-             hx-trigger="load, every 300s"
-             hx-swap="innerHTML">
+             hx-trigger="load, every 300s, poll-now"
+             hx-swap="innerHTML"
+             data-poll-when-visible>
           <!-- Initial placeholder state -->
           <p class="text-subtle text-sm">{% trans "Loading stats..." %}</p>
         </div>
@@ -43,8 +44,9 @@
       <div class="mb-4 sm:mb-6">
         <!-- Container for HTMX to swap content into -->
         <div hx-get="{% url 'upcoming_talks' %}"
-             hx-trigger="load, every 300s"
-             hx-swap="innerHTML">
+             hx-trigger="load, every 300s, poll-now"
+             hx-swap="innerHTML"
+             data-poll-when-visible>
           <!-- Initial placeholder state -->
           <div class="card">
             <div class="flex justify-between items-center mb-4">
@@ -88,15 +90,17 @@
       {% if has_public_event %}
         <div class="card mb-4 sm:mb-6">
           <div hx-get="{% url 'dashboard_stats' %}"
-               hx-trigger="load, every 300s"
-               hx-swap="innerHTML">
+               hx-trigger="load, every 300s, poll-now"
+               hx-swap="innerHTML"
+               data-poll-when-visible>
             <p class="text-subtle text-sm">{% trans "Loading stats..." %}</p>
           </div>
         </div>
         <div class="mb-4 sm:mb-6">
           <div hx-get="{% url 'upcoming_talks' %}"
-               hx-trigger="load, every 300s"
-               hx-swap="innerHTML">
+               hx-trigger="load, every 300s, poll-now"
+               hx-swap="innerHTML"
+               data-poll-when-visible>
             <div class="card">
               <div class="flex justify-between items-center mb-4">
                 <h2 class="text-xl font-bold">{% trans "Coming Up Next" %}</h2>

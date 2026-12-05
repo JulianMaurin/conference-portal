@@ -188,3 +188,5 @@ class TestOnSiteCheckInBoard:
 
         css = (settings.BASE_DIR / "assets" / "css" / "input.css").read_text(encoding="utf-8")
         assert '.day-pill[aria-current="page"]' in css
+        assert 'hx-trigger="every 30s, poll-now"' in html
+        assert "data-poll-when-visible" in html

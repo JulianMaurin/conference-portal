@@ -625,6 +625,17 @@ class TestDashboardStats:
         content = response.content.decode()
         assert "3" in content
 
+    def test_home_dashboard_widgets_pause_polling_in_hidden_tabs(
+        self,
+        client: Client,
+        user: CustomUser,
+    ) -> None:
+        """Home page dashboard widgets opt into data-poll-when-visible for background tabs."""
+        client.force_login(user)
+        html = client.get(reverse("home")).content.decode()
+        assert html.count('hx-trigger="load, every 300s, poll-now"') == 2
+        assert html.count("data-poll-when-visible") == 2
+
     @override_settings(TIME_ZONE="Europe/Berlin")
     def test_today_uses_the_local_date(
         self, client: Client, user: CustomUser, monkeypatch: pytest.MonkeyPatch
