@@ -133,8 +133,13 @@ def youtube_embed_url(url: str) -> str:
     arrive in (organizers paste short links, and old rows already hold them), so the conversion
     happens on the way out to the template rather than on the way in.
 
-    Query parameters are carried over, so a stored ``?enablejsapi=1`` survives. A ``t`` offset from
-    a shared link becomes the ``start`` parameter the embedded player understands.
+    Query parameters are carried over. A ``t`` offset from a shared link becomes the ``start``
+    parameter the embedded player understands.
+
+    ``enablejsapi=1`` is always set. The talk page attaches ``YT.Player`` to this iframe, and the
+    player only talks to the page when the iframe was loaded with it. Without it ``onReady`` never
+    fires and "Jump to" does nothing. ``Talk.save()`` adds it to the talk's own link, but a live
+    stream's link comes from ``Streaming.video_link`` and never passes through there.
     """
     video_id = youtube_video_id(url)
     if not video_id:
@@ -149,6 +154,7 @@ def youtube_embed_url(url: str) -> str:
     start = str(original.args.get("t", "") or "").removesuffix("s")
     if start.isdigit():
         embed.args["start"] = start
+    embed.args["enablejsapi"] = "1"
 
     return cast("str", embed.url)
 

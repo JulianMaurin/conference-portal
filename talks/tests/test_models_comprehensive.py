@@ -424,7 +424,9 @@ class TestTalkComprehensive:
             video_link=f"https://youtu.be/{YOUTUBE_ID}",
         )
         talk.videos_unlocked = True
-        assert talk.get_video_link() == f"https://www.youtube.com/embed/{YOUTUBE_ID}"
+        # enablejsapi=1 too: a streaming link never passes through Talk.save(), and the talk page's
+        # YT.Player needs it to bind "Jump to".
+        assert talk.get_video_link() == f"https://www.youtube.com/embed/{YOUTUBE_ID}?enablejsapi=1"
 
     @override_settings(SHOW_UPCOMING_TALKS_LINKS=True)
     def test_get_video_link_leaves_the_vimeo_player_alone(self) -> None:

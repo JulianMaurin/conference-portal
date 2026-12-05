@@ -61,8 +61,9 @@ button can seek the player.
 
 YouTube links get `enablejsapi=1` appended automatically when the talk is saved
 (`_enrich_video_link`), which the player API needs to accept seek commands. The step is idempotent,
-so re-saving does not keep appending it. The `video_link` field is also validated on save by
-`validate_video_link`.
+so re-saving does not keep appending it. A live stream's link comes from `Streaming.video_link` and
+is never saved through a talk, so the embed URL built for the template always carries
+`enablejsapi=1` as well. The `video_link` field is also validated on save by `validate_video_link`.
 
 ### Watch pages cannot be framed
 
@@ -78,9 +79,8 @@ pages with `X-Frame-Options: SAMEORIGIN`, so dropping one into the iframe shows 
 
 Converting on read rather than on write means organizers can keep pasting whatever the share button
 gave them, and rows that already hold such a link start working without a data migration. Query
-parameters are carried over, so the `enablejsapi=1` that `_enrich_video_link` appends survives, a
-YouTube `t=90` offset becomes the `start=90` the embedded player understands, and an unlisted Vimeo
-video keeps the `h` privacy hash it cannot load without.
+parameters are carried over, a YouTube `t=90` offset becomes the `start=90` the embedded player
+understands, and an unlisted Vimeo video keeps the `h` privacy hash it cannot load without.
 
 A Vimeo live event's share link is its web page, which refuses to be framed too. Its embed form puts
 `embed` after the event ID and keeps the privacy hash after that. A hash that is not plain letters

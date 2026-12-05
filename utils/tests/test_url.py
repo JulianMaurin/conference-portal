@@ -20,6 +20,8 @@ from utils.url import (
 
 VIDEO_ID = "Z7Xlj2eG8sc"
 EMBED_URL = f"https://www.youtube.com/embed/{VIDEO_ID}"
+# What the talk page gets: the embed URL with the IFrame API switched on.
+PLAYER_URL = f"{EMBED_URL}?enablejsapi=1"
 
 VIMEO_ID = "123456789"
 VIMEO_EMBED = f"https://player.vimeo.com/video/{VIMEO_ID}"
@@ -118,25 +120,36 @@ class TestYoutubeEmbedUrl:
     )
     def test_converts_to_embed(self, url: str) -> None:
         """Every recognized form comes out as the embeddable URL."""
-        assert youtube_embed_url(url) == EMBED_URL
+        assert youtube_embed_url(url) == PLAYER_URL
 
     def test_keeps_query_parameters(self) -> None:
-        """Carry over parameters the player needs, such as enablejsapi."""
-        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?enablejsapi=1") == (
-            f"{EMBED_URL}?enablejsapi=1"
+        """Carry over parameters the player understands, without doubling enablejsapi."""
+        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?enablejsapi=1&cc_load_policy=1") == (
+            f"{EMBED_URL}?enablejsapi=1&cc_load_policy=1"
         )
+
+    def test_always_enables_the_js_api(self) -> None:
+        """
+        Switch on the IFrame API even when the stored link lacks it.
+
+        A live stream's link comes from Streaming.video_link and never gets it added at save time,
+        and without it YT.Player never reports ready, so "Jump to" did nothing.
+        """
+        assert youtube_embed_url(f"https://www.youtube.com/live/{VIDEO_ID}") == PLAYER_URL
 
     def test_translates_the_time_offset(self) -> None:
         """A shared link's ``t`` offset becomes the ``start`` the embedded player reads."""
-        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?t=90") == f"{EMBED_URL}?start=90"
+        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?t=90") == (
+            f"{EMBED_URL}?start=90&enablejsapi=1"
+        )
         assert (
             youtube_embed_url(f"https://www.youtube.com/watch?v={VIDEO_ID}&t=90s")
-            == f"{EMBED_URL}?start=90"
+            == f"{EMBED_URL}?start=90&enablejsapi=1"
         )
 
     def test_drops_sharing_noise(self) -> None:
         """Leave out parameters that mean nothing to the embedded player."""
-        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?si=share-token") == EMBED_URL
+        assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?si=share-token") == PLAYER_URL
 
     @pytest.mark.parametrize(
         "url",
@@ -213,10 +226,10 @@ class TestEmbeddableVideoUrl:
     @pytest.mark.parametrize(
         ("url", "expected"),
         [
-            (f"https://youtu.be/{VIDEO_ID}", EMBED_URL),
-            (f"https://www.youtube.com/watch?v={VIDEO_ID}", EMBED_URL),
+            (f"https://youtu.be/{VIDEO_ID}", PLAYER_URL),
+            (f"https://www.youtube.com/watch?v={VIDEO_ID}", PLAYER_URL),
             (f"https://vimeo.com/{VIMEO_ID}", VIMEO_EMBED),
-            (EMBED_URL, EMBED_URL),
+            (EMBED_URL, PLAYER_URL),
             (VIMEO_EMBED, VIMEO_EMBED),
             ("https://example.com/talk.mp4", "https://example.com/talk.mp4"),
             ("", ""),
