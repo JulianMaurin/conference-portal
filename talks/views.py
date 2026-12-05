@@ -422,7 +422,9 @@ def dashboard_stats(request: HttpRequest) -> HttpResponse:
     totals. The counts are three aggregate queries, so caching them bought little against that.
     """
     user = request.user
-    current_date = timezone.now().date()
+    # Local date: the ``start_time__date`` lookup below converts to TIME_ZONE, so a UTC date
+    # counted yesterday's talks as today's between midnight and 01:00 or 02:00 in Berlin.
+    current_date = timezone.localdate()
 
     # Determine which events the user may see. Materialize once so we iterate the
     # same in-memory list later instead of re-querying for the row data.

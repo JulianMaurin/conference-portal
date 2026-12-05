@@ -2,7 +2,7 @@
 
 # ruff: noqa: PLR2004
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -543,6 +543,28 @@ class TestDashboardStats:
         assert response.status_code == HTTPStatus.OK
         content = response.content.decode()
         assert "3" in content
+
+    @override_settings(TIME_ZONE="Europe/Berlin")
+    def test_today_uses_the_local_date(
+        self, client: Client, user: CustomUser, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Just after local midnight, "today" is the new local day, not the UTC one."""
+        event = baker.make(Event, is_active=True)
+        user.events.add(event)
+        # 23:30 UTC on 1 May is 01:30 on 2 May in Berlin (CEST, UTC+2).
+        now = datetime(2026, 5, 1, 23, 30, tzinfo=UTC)
+        # Two talks on the local day 2 May, one on 1 May: the UTC date would count 1, not 2.
+        baker.make(Talk, event=event, start_time=datetime(2026, 5, 2, 8, 0, tzinfo=UTC))
+        baker.make(Talk, event=event, start_time=datetime(2026, 5, 2, 12, 0, tzinfo=UTC))
+        baker.make(Talk, event=event, start_time=datetime(2026, 5, 1, 18, 0, tzinfo=UTC))
+        # Before the login: the session is dated by ``timezone.now`` too, and dated by the real
+        # clock it counted as expired whenever the real date was a session lifetime away.
+        monkeypatch.setattr(timezone, "now", lambda: now)
+        client.force_login(user)
+
+        response = client.get(reverse("dashboard_stats"))
+
+        assert response.context["totals"]["today"] == 2
 
     def test_dashboard_stats_excludes_other_events(self, client: Client, user: CustomUser) -> None:
         """Stats should not include talks from events the user has no access to."""
