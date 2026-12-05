@@ -167,6 +167,10 @@ def _get_current_event(
     3. First active event the user is associated with.
 
     For anonymous users the DEFAULT_EVENT setting is used, then the first active event.
+
+    Visibility is not checked, on purpose. DEFAULT_EVENT is hidden for most of its life, and the
+    login page should still show the conference it logs into. Branding is the event's name, year,
+    logo and public links, which its own website already shows; ``visibility`` guards the talks.
     """
     if user is not None:
         event = _get_event_for_user(user, session_slug, default_slug)

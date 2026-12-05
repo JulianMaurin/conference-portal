@@ -204,6 +204,24 @@ class TestBrandingEventResolution:
 
         assert ctx["brand_event_name"] == "Staffed"
 
+    @override_settings(DEFAULT_EVENT="current")
+    def test_anonymous_visitor_gets_a_hidden_default_events_branding(self) -> None:
+        """The login page shows the conference it logs into, even before its talks are public."""
+        Event.objects.create(name="Public", slug="public", year=2025, is_active=True)
+        Event.objects.create(
+            name="Current",
+            slug="current",
+            year=2026,
+            is_active=True,
+            visibility=Event.Visibility.HIDDEN,
+        )
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+
+        ctx = branding(request)
+
+        assert ctx["brand_event_name"] == "Current"
+
     @override_settings(DEFAULT_EVENT="inactive-event")
     def test_anonymous_request_skips_inactive_default_event(self) -> None:
         """An inactive event matching DEFAULT_EVENT must not surface as branding."""
