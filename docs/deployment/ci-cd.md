@@ -257,8 +257,14 @@ Write every migration so the previous release keeps working on the new schema:
 - To add a required column, add a `db_default` or add it nullable first.
 
 Before switching images, `deploy-event` runs `pg_dump` to
-`~/<target>/db-backups/<timestamp>-before-<sha>.sql` and keeps the five newest dumps. If the dump
-fails or the existing Postgres container is stopped, `deploy-event` stops before changing the image.
+`~/<target>/db-backups/<timestamp>-before-<sha>-from-<previous-sha>.sql` and keeps the five newest
+dumps. If the dump fails or the existing Postgres container is stopped, `deploy-event` stops before
+changing the image. For a manual run, set `BACKUP_KEEP` to keep a different number of dumps.
+
+A failed deploy rolls back the image but leaves the schema migrated. If you retry the same SHA, the
+retry does not take a new dump. A new dump would hold the migrated schema, and enough retries would
+prune the only dump from before the migration. The retry keeps the first dump, and that dump stays
+the restore point.
 
 If a rollback lands on an incompatible schema, restore the pre-deploy dump as `<deploy-user>`:
 

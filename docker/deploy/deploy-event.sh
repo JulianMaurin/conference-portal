@@ -36,8 +36,9 @@ STATIC_IMAGE="${REGISTRY}/event-talks-static"
 HEALTH_TIMEOUT=180
 # Targets this script may deploy. Must match the GitHub allowlist in .github/workflows/deploy.yml.
 ALLOWED_TARGETS=("talks.pycon.de" "videos.pydata-berlin.org")
-# How many pre-deploy database dumps to keep per target, in <COMPOSE_DIR>/db-backups.
-BACKUP_KEEP=5
+# How many pre-deploy database dumps to keep per target, in <COMPOSE_DIR>/db-backups. The
+# environment variable is a convenience for a manual run, like VERIFY_ATTESTATION below.
+BACKUP_KEEP="${BACKUP_KEEP:-5}"
 # Check each image's signed build provenance before deploying it. Needs the GitHub CLI and a token
 # on the server, so it stays off until that is set up; turn it on here, per server. See
 # docs/deployment/ci-cd.md. The environment variable is a convenience for a manual run.
@@ -48,6 +49,9 @@ ATTESTATION_WORKFLOW="${ATTESTATION_REPO}/.github/workflows/deploy.yml"
 
 log() { printf '>> %s\n' "$*"; }
 die() { printf 'deploy-event: %s\n' "$*" >&2; exit 1; }
+
+# 0 would make the prune below delete every dump, the new one included.
+[[ "$BACKUP_KEEP" =~ ^[1-9][0-9]*$ ]] || die "BACKUP_KEEP must be a whole number of 1 or more"
 
 # 1a. The target comes from the authorized_keys forced command, not the client, so it is trusted.
 #     Validate it anyway in case the script is invoked by hand.
@@ -149,8 +153,13 @@ log "synced $(find "${tmp}" -type f | wc -l | tr -d ' ') static files to ${STATI
 #     Same approach as docker/backup_db.sh, which is not installed on the server: write to a temp
 #     file and keep it only if pg_dump succeeds. A failed dump stops the deploy before anything
 #     changes.
+#
+#     A failed deploy rolls back to prev_tag but leaves the schema migrated, so a retry of the same
+#     tag from the same prev_tag would dump the migrated schema. Enough retries would then prune the
+#     one dump taken before the migration. The name records both tags, and a retry keeps the dump it
+#     already has instead of taking a new one.
 backup_db() {
-  local db_container="${prefix}-postgres" final partial
+  local db_container="${prefix}-postgres" final partial existing
   local running
   # A missing container is a first deploy: there is nothing to back up. A stopped one holds data,
   # and compose would start it and let the new image migrate it with no dump taken first.
@@ -163,7 +172,13 @@ backup_db() {
   # chmod as well as umask: an older deploy may have left the directory open to other accounts.
   (umask 077 && mkdir -p "$BACKUP_DIR")
   chmod 700 "$BACKUP_DIR"
-  final="${BACKUP_DIR}/$(date +%Y-%m-%d_%H-%M-%S)-before-${tag}.sql"
+  existing="$(find "$BACKUP_DIR" -maxdepth 1 -name "*-before-${tag}-from-${prev_tag:-none}.sql" \
+    -print | sort | head -n1)"
+  if [[ -n "$existing" ]]; then
+    log "keeping ${existing}: it was taken before an earlier attempt at ${tag} migrated the database"
+    return 0
+  fi
+  final="${BACKUP_DIR}/$(date +%Y-%m-%d_%H-%M-%S)-before-${tag}-from-${prev_tag:-none}.sql"
   partial="${final}.partial"
   # The dump holds attendee data, so only the deploy account may read it. Single quotes: the
   # variables are resolved inside the container.
