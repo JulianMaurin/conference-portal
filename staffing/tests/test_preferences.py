@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from staffing import preferences
@@ -437,3 +438,33 @@ class TestDutyFlags:
         profile = preferences.get_or_create_profile(moderator, past.talk.event)  # type: ignore[union-attr]
 
         assert preferences.sync_duty_flags(profile) == []
+
+
+@pytest.mark.django_db
+class TestDoubleSubmit:
+    """A double click sends two requests that both see no row; the second must not 500."""
+
+    def test_second_identical_ask_changes_nothing(
+        self,
+        profile: VolunteerProfile,
+        talk: Talk,
+        chair_role: StaffRole,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The racing second ask meets the unique constraint and is dropped quietly."""
+        preferences.add_ask(profile, Duty(talk), chair_role)
+        # The second request ran its "already asked?" check before the first one committed.
+        monkeypatch.setattr(QuerySet, "exists", lambda _self: False)
+
+        assert preferences.add_ask(profile, Duty(talk), chair_role) == []
+        assert Ask.objects.count() == 1
+
+    def test_second_new_wish_updates_the_first(self, profile: VolunteerProfile, talk: Talk) -> None:
+        """Two requests that both built a new wish for one duty leave one row, not an error."""
+        first = Wish(profile=profile, talk=talk, kind=Wish.Kind.ATTEND)
+        second = Wish(profile=profile, talk=talk, kind=Wish.Kind.ATTEND)
+
+        preferences._keep(first)
+        preferences._keep(second)
+
+        assert Wish.objects.filter(profile=profile, talk=talk).count() == 1

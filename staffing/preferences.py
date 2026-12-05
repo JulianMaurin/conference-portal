@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING
 
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -226,9 +227,22 @@ def _wish_of(profile: VolunteerProfile, duty: Duty) -> Wish:
 
 
 def _keep(wish: Wish) -> None:
-    """Save *wish*, or delete it when it no longer says anything."""
+    """
+    Save *wish*, or delete it when it no longer says anything.
+
+    A new row goes through ``update_or_create``: a double click sends two requests that both found
+    no row, and the second plain insert failed the unique constraint with a 500.
+    """
     if wish.kind or wish.level is not None:
-        wish.save()
+        if wish.pk is None:
+            Wish.objects.update_or_create(
+                profile=wish.profile,
+                talk=wish.talk,
+                shift=wish.shift,
+                defaults={"kind": wish.kind, "level": wish.level},
+            )
+        else:
+            wish.save()
     elif wish.pk:
         wish.delete()
 
@@ -397,8 +411,16 @@ def add_ask(profile: VolunteerProfile, duty: Duty, role: StaffRole) -> list[Duty
         wish.kind, lifted = "", True
     if lifted:
         _keep(wish)
-    # Last of its day: the renumbering below closes the gap.
-    Ask.objects.create(profile=profile, talk=duty.talk, shift=duty.shift, role=role, rank=999)
+    # Last of its day: the renumbering below closes the gap. In a savepoint, because a double click
+    # sends two requests that both passed the check above, and the second insert fails the unique
+    # constraint. That one changes nothing: the first request recorded the same ask.
+    try:
+        with transaction.atomic():
+            Ask.objects.create(
+                profile=profile, talk=duty.talk, shift=duty.shift, role=role, rank=999
+            )
+    except IntegrityError:
+        return []
     _renumber(profile)
     return replaced
 
