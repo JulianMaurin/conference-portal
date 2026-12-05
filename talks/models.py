@@ -862,8 +862,9 @@ class Talk(models.Model):
         return EMPTY_TRACK_NAME
 
     def clean(self) -> None:
-        """Validate room/event coherence and that the talk doesn't overlap in its room."""
+        """Validate the Pretalx code, room/event coherence, and that the talk doesn't overlap."""
         super().clean()
+        self._validate_unique_pretalx_code()
 
         # A talk's room must belong to the same event as the talk (rooms are event-scoped).
         # Guarded on event_id so it stays correct while a talk is mid-edit without an event.
@@ -883,6 +884,27 @@ class Talk(models.Model):
         ):
             raise ValidationError(
                 _("This talk overlaps with another talk in the same room."),
+            )
+
+    def _validate_unique_pretalx_code(self) -> None:
+        """
+        Refuse a Pretalx link whose code another talk in the same event already has.
+
+        The ``unique_pretalx_code_per_event`` constraint guards the database, but a form that leaves
+        out ``pretalx_code`` (the admin's, as the field is not editable) makes Django skip every
+        constraint naming it. A duplicate then reached the database as an IntegrityError, a 500.
+        """
+        self.pretalx_code = pretalx_code_from_link(self.pretalx_link)
+        if not self.pretalx_code or not self.event_id:
+            return
+        duplicate = (
+            Talk.objects.filter(event_id=self.event_id, pretalx_code__iexact=self.pretalx_code)
+            .exclude(pk=self.pk)
+            .exists()
+        )
+        if duplicate:
+            raise ValidationError(
+                {"pretalx_link": _("Another talk in this event already has this Pretalx link.")},
             )
 
     @classmethod

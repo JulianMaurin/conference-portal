@@ -8,6 +8,7 @@ the Talk model.
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from django import forms
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.test import override_settings
@@ -525,6 +526,47 @@ class TestTalkRoomConflict:
             duration=timedelta(minutes=30),
         )
         talk.clean()  # Should not raise
+
+
+@pytest.mark.django_db
+class TestPretalxCodeIsValidatedInForms:
+    """
+    A second talk with the same Pretalx code in one event is a form error, not a 500.
+
+    The admin form leaves out ``pretalx_code`` (it is not editable), and Django then skips every
+    constraint that names it, so only ``clean()`` can catch a duplicate before the database does.
+    """
+
+    _LINK = "https://pretalx.com/evt/talk/ABC123/"
+
+    @staticmethod
+    def _form(data: dict[str, str], instance: Talk) -> forms.ModelForm[Talk]:
+        form_class = forms.modelform_factory(Talk, fields=["pretalx_link"])
+        return form_class(data, instance=instance)
+
+    def test_a_duplicate_link_in_the_same_event_is_a_form_error(self) -> None:
+        """The case is ignored, like the database constraint and every lookup ignore it."""
+        event = baker.make(Event)
+        baker.make(Talk, event=event, pretalx_link=self._LINK)
+        other = baker.make(Talk, event=event)
+
+        form = self._form({"pretalx_link": self._LINK.lower()}, other)
+
+        assert not form.is_valid()
+        assert "pretalx_link" in form.errors
+
+    def test_the_same_code_in_another_event_is_allowed(self) -> None:
+        """Each conference has its own Pretalx event, and codes only clash inside one."""
+        baker.make(Talk, event=baker.make(Event), pretalx_link=self._LINK)
+        other = baker.make(Talk, event=baker.make(Event))
+
+        assert self._form({"pretalx_link": self._LINK}, other).is_valid()
+
+    def test_a_talk_keeps_its_own_link(self) -> None:
+        """Saving a talk unchanged must not count the talk itself as the duplicate."""
+        talk = baker.make(Talk, event=baker.make(Event), pretalx_link=self._LINK)
+
+        assert self._form({"pretalx_link": self._LINK}, talk).is_valid()
 
 
 @pytest.mark.django_db
