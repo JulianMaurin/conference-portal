@@ -9,6 +9,8 @@ from django.contrib.auth.decorators import login_not_required
 from django.http import HttpRequest, HttpResponse, HttpResponseNotFound
 from django.urls import path
 
+from utils.log_processors import drop_request_query_string
+
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -64,6 +66,12 @@ class TestRequestLogContext:
         assert _seen[0]["user_id"] == admin_user.pk
         assert "ip" not in _seen[0]
 
+    def test_a_request_id_sent_by_the_client_is_ignored(self, client: Client) -> None:
+        """A client could otherwise mix its lines into another request's trail, or forge lines."""
+        client.get("/log-context/", HTTP_X_REQUEST_ID="forged\nid")
+
+        assert _seen[0]["request_id"] != "forged\nid"
+
     def test_the_context_is_cleared_after_the_request(self, client: Client) -> None:
         """A later log line outside any request must not carry the last request's id."""
         client.get("/log-context/")
@@ -78,3 +86,24 @@ class TestRequestLogContext:
             client.get("/gone/")
 
         assert not [r for r in caplog.records if r.name.startswith("django_structlog")]
+
+
+def test_the_query_string_is_cut_from_a_logged_request() -> None:
+    """An OAuth callback's code and state must not reach the log files."""
+    logged = {"event": "request_failed", "request": "GET /accounts/cb/?code=secret&state=x"}
+
+    event = drop_request_query_string(None, "error", logged)
+
+    assert event["request"] == "GET /accounts/cb/"
+
+
+def test_a_request_without_a_query_string_is_left_alone() -> None:
+    """Only the query string goes; the method and the path stay."""
+    event = drop_request_query_string(None, "info", {"request": "GET /talks/"})
+
+    assert event["request"] == "GET /talks/"
+
+
+def test_the_settings_run_the_query_string_processor() -> None:
+    """The processor only helps if the structlog chain in settings actually runs it."""
+    assert drop_request_query_string in structlog.get_config()["processors"]

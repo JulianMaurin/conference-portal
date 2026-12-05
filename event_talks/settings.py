@@ -19,6 +19,7 @@ from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 from event_talks.sentry_options import data_collection as sentry_data_collection
+from utils.log_processors import drop_request_query_string
 
 
 # Monkeypatch Django classes to support generic type parameters at runtime
@@ -864,6 +865,8 @@ processors.extend(
     [
         # Add context variables from the current context
         structlog.contextvars.merge_contextvars,
+        # Keep OAuth codes and other query-string secrets out of the request lines
+        drop_request_query_string,
         # Filter logs according to their level
         structlog.stdlib.filter_by_level,
         # Add a timestamp in ISO 8601 format
