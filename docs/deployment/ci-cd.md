@@ -4,9 +4,9 @@ icon: lucide/git-branch
 
 # CI/CD pipeline
 
-This codebase serves several event sites (talks.pycon.de, videos.pydata-berlin.org, ...). GitHub
-Actions builds one shared image and deploys it to whichever site a git tag names. This replaces the
-previous manual build-and-deploy flow run from a laptop.
+This repository serves several conference sites, such as `talks.pycon.de` and
+`videos.pydata-berlin.org`. GitHub Actions builds one shared container image and deploys it to the
+site named in a git tag.
 
 ## Pipeline overview
 
@@ -22,120 +22,109 @@ flowchart TD
     approve --> ssh["ssh &lt;forced-command key&gt;<br/>deploy-event &lt;target&gt; &lt;git-sha&gt;"]
 ```
 
-Deploy a site by pushing a tag named `<target>/<version>`:
+To deploy a site, push a git tag named `<target>/<version>`:
 
 ```bash
 git tag talks.pycon.de/2026.06.03
 git push origin talks.pycon.de/2026.06.03
 ```
 
-`<target>` selects the site (and its GitHub environment); `<version>` is free-form and only needs to
-be unique (a date, a build number, a semver). The image is identified by the git sha, not the
-version. You can also run the workflow manually from the Actions tab and pick a target; a manual run
-uses `manual-<sha>` as the version.
+`<target>` selects the site and its GitHub Environment. `<version>` is any unique label such as a
+date or build number. The deployed image uses the git commit SHA (Secure Hash Algorithm) rather than
+the version label. You can also trigger the workflow from the Actions tab and choose a target.
 
-## One image, many sites
+## One image for many sites
 
-The image is **event-agnostic**: nothing about the site is baked in. `APP_DOMAIN` is not a build
-arg, and `DEFAULT_EVENT`, `ALLOWED_HOSTS`, `CONTAINER_PREFIX`, branding and media/log paths are all
-read at runtime from each server's `.env`. So CI builds a single shared image per commit:
+The container image holds no site-specific configuration. Each server supplies `DEFAULT_EVENT`,
+`ALLOWED_HOSTS`, `CONTAINER_PREFIX`, branding, and volume paths in its own `.env` file.
 
-- `ghcr.io/pioneershub/event-talks` - the runtime app (uvicorn).
-- `ghcr.io/pioneershub/event-talks-static` - the collected, content-hashed static assets (a
-    `scratch` image; just files).
+Each build publishes two container images to GHCR (GitHub Container Registry) using the same
+12-character git SHA tag:
 
-Both are tagged with the same git sha (the first 12 characters), which guarantees the
-`staticfiles.json` manifest baked into the app image matches the assets Nginx serves. The server
-extracts the assets from the static image during deploy, so they can never drift out of sync. Each
-site pins its own `IMAGE_TAG=<sha>` in its own `.env`, so talks and videos can run different commits
-at the same time.
+- `ghcr.io/pioneershub/event-talks`: the runtime Django app running under uvicorn.
+- `ghcr.io/pioneershub/event-talks-static`: a `scratch` image holding only the collected static
+    files.
 
-The build job pushes both targets in one `docker buildx bake` run, using the GitHub Actions layer
-cache (`type=gha`) for speed. Image **push** needs no extra credentials: the workflow uses the
-built-in `GITHUB_TOKEN` with `packages: write`.
+Because both images share one build and one tag, the `staticfiles.json` manifest inside the app
+image always matches the files that Nginx serves. Each site pins its own `IMAGE_TAG=<sha>` in
+`.env`, so different sites can run different commits at the same time.
 
-## Why this shape (security)
+The build job pushes both images in one `docker buildx bake` call using GitHub Actions layer caching
+and the built-in `GITHUB_TOKEN` (`packages: write`).
 
-- **Pull-based.** CI publishes images; the server pulls them. A compromised workflow cannot get a
-    shell on the box.
-- **Only main deploys.** A tag can point at any commit, on any branch, and pushing one is enough to
-    start a deploy, so the `setup` job refuses any commit that is not already an ancestor of `main`.
-    Green checks are not the same as reviewed. This backstop lives in the workflow, so it applies
-    even if an environment's protection rules are missing or misconfigured.
-- **Target pinned per key.** Each site's CI key in `authorized_keys` is pinned to
-    `command="/usr/local/bin/deploy-event <target>"`. The target is fixed on the server, not chosen
-    by the client, so a leaked key can only ever deploy its own site. CI controls only the git sha
-    (which `deploy-event` validates as hex before acting): no shell, no port forwarding, no rsync.
-- **One environment per target.** Each site is its own GitHub environment with its own SSH secrets
-    and its own required reviewer, so approvals and credentials are isolated per site.
-- **No app secrets in GitHub.** Each server's `.env` (real credentials) stays on the server.
-- **Signed build provenance.** Each build publishes a signed statement that this repository, at this
-    commit, produced those exact image digests. A registry tag is only a name and anything holding
-    `packages: write` can move it, so the attestation is what actually ties the running image back
-    to reviewed code. See [Verifying provenance on the server](#verifying-provenance-on-the-server).
-- **Scanned and inventoried.** Every published image is scanned for known, fixable HIGH/CRITICAL
-    vulnerabilities (results in the Security tab, category `trivy`) and its SBOM is kept with the
-    workflow run. The scan runs beside the deploy rather than in front of it, on purpose: a CVE
-    published this morning must not be able to block a hotfix during the conference. It turns the
-    run red, which is a bug report against the base image, not a reason to wait.
-- **Immutable tags + rollback.** Deploys pin the git sha; a failed health check rolls back to the
-    previous tag automatically. Only the image goes back: the database keeps the new migrations, and
-    a dump taken just before the deploy is the way back (see
-    [Rollback and migrations](#rollback-and-migrations)).
+## Security design
+
+- Pull-based deploy: CI publishes images and the server pulls them. A compromised workflow gets no
+    interactive shell on the host.
+- Main branch only: the `setup` job rejects any commit that is not an ancestor of `main`.
+- Target pinned per SSH key: each site key in `authorized_keys` forces
+    `command="/usr/local/bin/deploy-event <target>"`. The server controls the target name and allows
+    only a hex git SHA from CI, with no shell, port forwarding, or rsync.
+- Isolated environments: each site has its own GitHub Environment, SSH secrets, and required
+    reviewer.
+- Server-side secrets: production `.env` files stay on each server and never enter GitHub.
+- Signed provenance: each build publishes a signed attestation (proof of build origin) tying the
+    image digests to this repository and commit.
+- Vulnerability scan and SBOM (Software Bill of Materials): Trivy scans each image and uploads
+    results to the Security tab alongside the deploy so a newly disclosed base-image vulnerability
+    never blocks an urgent conference hotfix.
+- Automatic rollback: if the new container fails its health check, `deploy-event` reverts `.env` to
+    the previous SHA and confirms the old container returns healthy.
 
 ______________________________________________________________________
 
 ## One-time setup
 
-Do steps 1-6 once per target (`talks.pycon.de`, `videos.pydata-berlin.org`, ...). Substitute the
-site's domain for `<target>`, that server's unprivileged deploy account (the one in `SSH_USER`,
-which differs per target) for `<deploy-user>`, and its management address for `<server>`.
+Complete steps 1 through 6 once per target site. Replace `<target>` with the site domain,
+`<deploy-user>` with the unprivileged deploy account on that host, and `<server>` with the
+management address of that host.
 
 ### 1. Generate a per-target CI deploy key
 
-On your laptop (no passphrase; CI cannot type one):
+Run this command on your laptop without a passphrase:
 
 ```bash
 ssh-keygen -t ed25519 -f ci-<target> -C "ci-deploy@<target>" -N ""
 ```
 
-### 2. Install the public key, pinned to the target
+### 2. Install the public key pinned to the target
 
-Append to `~<deploy-user>/.ssh/authorized_keys` on the target's server, on a single line. The target
-is baked into the forced command:
+Append this single line to `~<deploy-user>/.ssh/authorized_keys` on `<server>`:
 
 ```text
 command="/usr/local/bin/deploy-event <target>",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty <contents of ci-<target>.pub>
 ```
 
-The `command=` forces every connection using this key to run `deploy-event <target>`, ignoring
-whatever the client asks for. The git sha still arrives in `$SSH_ORIGINAL_COMMAND`.
+The `command=` option forces every connection with this key to run `deploy-event <target>`. The
+commit SHA arrives in `$SSH_ORIGINAL_COMMAND`.
 
-### 3. Install the deploy script (once per server)
+### 3. Install the deploy script once per server
 
-Copy
-[`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh)
-to the server. Review its config block (`REGISTRY`, `ALLOWED_TARGETS`); it derives
-`COMPOSE_DIR=~/<target>` and `STATIC_DIR=/var/cache/<target>/staticfiles` from the target name.
+Inspect `REGISTRY` and `ALLOWED_TARGETS` in
+[`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
+The script derives `COMPOSE_DIR=~/<target>` and `STATIC_DIR=/var/cache/<target>/staticfiles` from
+the target name.
+
+Copy and install the script on `<server>`:
 
 ```bash
 scp docker/deploy/deploy-event.sh <server>:/tmp/deploy-event
 ssh <server> 'sudo install -o root -g root -m 0755 /tmp/deploy-event /usr/local/bin/deploy-event && rm /tmp/deploy-event'
 ```
 
-### 4. Let the server pull from GHCR
+### 4. Grant GHCR pull access on the server
 
-GHCR packages are private by default. Pick one:
+GHCR packages default to private. Choose one approach:
 
-- **Private (recommended):** create a fine-grained PAT with **only** `read:packages`, then on the
-    server: `echo "<TOKEN>" | docker login ghcr.io -u <github-username> --password-stdin`.
-- **Public:** set each package's visibility to public (Packages -> event-talks -> Package settings).
-    No server login needed.
+- Private (recommended): create a fine-grained GitHub PAT (Personal Access Token) with only
+    `read:packages`. On `<server>`, run
+    `echo "<TOKEN>" | docker login ghcr.io -u <github-username> --password-stdin`.
+- Public: set both packages to public in GitHub package settings so no server login is required.
 
 ### 5. Ownership so the deploy needs no sudo
 
-The deploy runs as `<deploy-user>`, which must own the target's compose dir and static cache and be
-in the `docker` group:
+Make sure that `<deploy-user>` owns the compose directory and static cache directory and belongs to
+the `docker` group:
 
 ```bash
 ssh <server> '
@@ -145,67 +134,50 @@ ssh <server> '
 '
 ```
 
-The deploy account writes the assets; nginx (`www-data`) reads them via the group/other bits.
-`ensure_permissions.sh` sets the same owner and modes when run with `DEPLOY_USER=<deploy-user>`, so
-it is safe to run it again later. Do not hand the directory to `www-data`: the next deploy then
-fails, because `deploy-event` cannot write to it.
+`<deploy-user>` writes static files and Nginx (`www-data`) reads them through group permissions.
+`ensure_permissions.sh` applies the same ownership when you pass `DEPLOY_USER=<deploy-user>`. Do not
+give directory ownership to `www-data`. That breaks the next deploy because `deploy-event` cannot
+write new assets.
 
-### 6. GitHub environment + secrets
+### 6. Configure the GitHub Environment and secrets
 
-- **Settings -> Environments -> New environment**, named **exactly** after the target (e.g.
-    `talks.pycon.de`), then add yourself as a **Required reviewer** (the approval gate).
+1. Open repository Settings, then Environments, then New environment.
+2. Name the environment to match `<target>` exactly (for example `talks.pycon.de`).
+3. Add yourself as a required reviewer.
+4. Add these four environment secrets:
 
-- Add these **environment** secrets (scoped to that environment, not repo-wide):
+| Secret            | Value                                              |
+| ----------------- | -------------------------------------------------- |
+| `SSH_DEPLOY_KEY`  | Full contents of the private `ci-<target>` file    |
+| `SSH_HOST`        | Management address of `<server>`                   |
+| `SSH_USER`        | Unprivileged deploy account on `<server>`          |
+| `SSH_KNOWN_HOSTS` | Output of `ssh-keyscan -p 22 <management-address>` |
 
-    | Secret            | Value                                              |
-    | ----------------- | -------------------------------------------------- |
-    | `SSH_DEPLOY_KEY`  | full contents of the private `ci-<target>` file    |
-    | `SSH_HOST`        | the server's management address                    |
-    | `SSH_USER`        | the deploy account on that server                  |
-    | `SSH_KNOWN_HOSTS` | output of `ssh-keyscan -p 22 <management-address>` |
+Keep all four values as secrets because the management host and deploy account name are not public.
+The deploy workflow checks for all four secrets before connecting and stops right away if any secret
+is missing.
 
-All four are secrets, including the two that only say who and where. The management address is not
-the site's public host and is not in DNS, and the deploy account differs per target, so neither is
-public information. Masking them costs some log clarity, which is the right way round here.
+### 7. Protect the main branch
 
-The deploy job checks all four before it does anything, so a half-configured environment fails
-immediately, naming what is missing, without touching the server.
-
-Image _push_ needs no PAT: the workflow uses the built-in `GITHUB_TOKEN` with `packages: write`.
-
-### 7. Branch protection (optional but recommended)
-
-Protect `main` and require the `ci` checks to pass before merging, so only green code can be tagged
-for deploy. The `ci` workflow (on pull requests) and the `deploy` workflow both reuse the same
-`checks.yml` quality gate, so the same lint, format, type, and test checks run in both places.
-
-The `setup` job already refuses any commit `main` does not contain, so branch protection is what
-decides how a commit gets onto `main`, not whether an unreviewed one can deploy.
+Enable branch protection on `main` and require the `ci` workflow (`checks.yml`) to pass before
+merge. Because the deploy workflow accepts only commits on `main`, branch protection prevents
+unreviewed code from reaching production.
 
 ______________________________________________________________________
 
 ## Verifying provenance on the server
 
-Every build publishes a
-[signed attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds):
-this repository, at this commit, produced these image digests. It is stored both in GitHub's
-attestation API and next to the image in GHCR.
+Each build writes a signed
+[build provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
+to GitHub and GHCR. Server-side verification is off by default.
 
-`deploy-event` can check it before it deploys anything, which closes the last gap in the chain: a
-tag names bytes it does not control, and anything holding `packages: write` on the repository could
-move it. **This is off by default**, because it needs two things on each server:
+To enable provenance checks on `<server>`:
 
-```bash
-# 1. the GitHub CLI
-sudo apt install gh
+1. Install the GitHub CLI with `sudo apt install gh`.
+2. Export `GH_TOKEN` for `<deploy-user>` using the `read:packages` token from step 4.
+3. Set `VERIFY_ATTESTATION="true"` in `/usr/local/bin/deploy-event`.
 
-# 2. a token for it. The read:packages PAT from step 4 is enough; gh reads GH_TOKEN, and
-#    ~/.docker/config.json already covers the registry side.
-```
-
-Then set `VERIFY_ATTESTATION="true"` in the config block of `/usr/local/bin/deploy-event`. A deploy
-whose images have no valid provenance from `.github/workflows/deploy.yml` then fails before it
-touches the site. To try it by hand first:
+To test verification manually on `<server>`:
 
 ```bash
 gh attestation verify oci://ghcr.io/pioneershub/event-talks:<sha> \
@@ -214,8 +186,7 @@ gh attestation verify oci://ghcr.io/pioneershub/event-talks:<sha> \
   --bundle-from-oci
 ```
 
-Worth pairing with **immutable tags** on the GHCR packages (Package settings -> Manage tag
-immutability), which stops a published sha tag from being overwritten in the first place.
+Enable immutable tags on the GHCR packages so published SHA tags cannot be overwritten.
 
 ______________________________________________________________________
 
@@ -223,95 +194,73 @@ ______________________________________________________________________
 
 !!! warning "Create the protected environment first"
 
-    Create the protected GitHub Environment (step 6) **before** adding the target to the allowlist. If a
-    tag names an allowlisted target whose Environment does not yet exist, GitHub auto-creates it
-    **without any protection rules**, so the approval gate would not apply. (In practice the deploy then
-    fails anyway, because the environment also has no `SSH_*` secrets, so it fails closed, but do not
-    rely on that: set up the environment first.)
+    Create the protected GitHub Environment (step 6) before adding the domain to the allowlist. If a tag
+    names an allowlisted target with no existing environment, GitHub creates an unprotected environment
+    with no reviewer gate.
 
-1. Run the one-time setup steps 1-6 above for the new domain, ending with the protected Environment
-    (required reviewer + `SSH_*` secrets).
+1. Run one-time setup steps 1 through 6 for the new domain.
 2. Add the domain to `ALLOWED_TARGETS` in
     [`docker/deploy/deploy-event.sh`](https://github.com/PioneersHub/conference-portal/blob/main/docker/deploy/deploy-event.sh).
-3. Add the domain to
-    [`.github/workflows/deploy.yml`](https://github.com/PioneersHub/conference-portal/blob/main/.github/workflows/deploy.yml)
-    in three places: the `<domain>/*` tag pattern under `on.push.tags`, the `ALLOWED` env in the
-    `setup` job, and the `workflow_dispatch` target choices.
+3. Add the domain in three places inside
+    [`.github/workflows/deploy.yml`](https://github.com/PioneersHub/conference-portal/blob/main/.github/workflows/deploy.yml):
+    under `on.push.tags`, in the `ALLOWED` list of `setup`, and in the `workflow_dispatch`
+    inputs.
 
-## One host or several
+## Host layout
 
-Each target is its own compose project (own `.env`, volumes, `CONTAINER_PREFIX`), and the deploy is
-keyed to the target's own server via that environment's `SSH_HOST`, so the simplest layout is **one
-site per host**. To co-locate two sites on one host you must also give each its own published host
-port: `compose.yaml` binds `127.0.0.1:${DJANGO_HOST_PORT}` (default 8000), so set `DJANGO_HOST_PORT`
-in the second site's `.env` to a free port, and point its Nginx upstream at it. The deploy
-health-check itself is port-agnostic (it reads the container's health status), so only the published
-host port needs changing per target.
+Running one site per host is the simplest layout because each site keeps its own `.env`, volumes,
+and `CONTAINER_PREFIX`. If you place two sites on one host, set a distinct `DJANGO_HOST_PORT`
+(default `8000`) in the second site's `.env` and point its Nginx upstream to that port.
 
-## Day-to-day
+## Day-to-day deploys
 
-- Open a PR, and the `ci` workflow runs the quality gate (the shared `checks.yml`).
-- Deploy a site by pushing a `<target>/<version>` tag (or run **deploy -> Run workflow** and pick
-    the target). The build runs, then the deploy waits in the target's environment for your
-    approval.
-- Watch the deploy step's log for the health-check result.
+1. Open a pull request and wait for `ci.yml` (`checks.yml`) to pass before merging to `main`.
+2. Push a `<target>/<version>` tag or trigger the `deploy` workflow manually.
+3. Approve the pending deployment in the target GitHub Environment.
+4. Read the deploy log to make sure that the health check passed.
 
-Deploys to different targets can run in parallel, but only one deploy per target runs at a time (the
-workflow sets a concurrency group per target and does not cancel an in-progress deploy).
+Deploys to different targets run in parallel. Only one deploy per target runs at a time.
 
 ## Rollback
 
-A failed health check rolls back automatically: `deploy-event` re-points the target's `.env` at the
-previous git sha and re-verifies that it is healthy, so it never reports success while the site is
-down. The database migrations of the failed deploy stay applied; see
-[Rollback and migrations](#rollback-and-migrations).
+If a new container fails its health check, `deploy-event` reverts `.env` to the previous SHA and
+waits for the previous container to pass its health check.
 
-The static assets follow the same rule. A deploy **adds** its assets to the nginx cache dir instead
-of replacing them, so the rolled-back image still finds every file its own `staticfiles.json` names
-(the names are content-hashed, so two builds coexist without colliding). Superseded files are
-deleted only after the new build reports healthy, which means a rollback leaves both sets on disk
-until the next successful deploy prunes them.
+Static files stay safe during rollback because `deploy-event` copies new content-hashed files into
+the Nginx cache before starting the new container and deletes superseded files only after the new
+container turns healthy.
 
-To roll back a healthy-but-bad deploy, push a new tag on the previous (good) commit, e.g.:
+If a healthy deploy introduces a bug, push a new tag pointing at the last known good commit:
 
 ```bash
 git tag talks.pycon.de/2026.06.03-rollback <good-sha>
 git push origin talks.pycon.de/2026.06.03-rollback
 ```
 
-If you still have direct SSH access, the forced-command path also works:
+If you have direct SSH access with the deploy key, you can trigger the forced command directly:
 
 ```bash
 ssh -i ci-<target> <user>@<host> "<good-sha>"
 ```
 
-See [Operations](operations.md) for the day-two view of rollback and health checks.
+See [Operations](operations.md) for daily operational tasks.
 
 ### Rollback and migrations
 
-A rollback puts back the **image**, not the **database**. The new container applies its migrations
-in its entrypoint, before uvicorn starts and before the health check can fail. When `deploy-event`
-then rolls back, the previous image starts on the new schema. Nothing undoes the migrations, and
-this is on purpose: an automatic reverse migration can drop columns and the data in them, and many
-migrations (data migrations, `RunSQL`) cannot be reversed at all. The same applies when you roll
-back a healthy-but-bad deploy by tagging an older commit.
+A rollback restores the previous container image, not the previous database schema. The new
+container applies database migrations before uvicorn starts. `deploy-event` never runs reverse
+migrations automatically because reversing a migration can delete data or fail on custom SQL.
 
-Usually this does no harm, because most migrations only add things: the old code ignores a new table
-or a new nullable column. The old code breaks when a migration removes or renames a column or table
-that it still uses, or adds a `NOT NULL` column without a database default, so the old code's
-inserts fail.
+Write every migration so the previous release keeps working on the new schema:
 
-**Write migrations so that the previous release still works on the new schema.** Split a destructive
-change over two deploys: first deploy the code that stops using the column, then deploy the
-migration that removes it. To add a required column, give it a `db_default`, or add it as nullable
-first. Then a rollback is always safe.
+- To drop or rename a column, remove code references in release 1 and drop the column in release 2.
+- To add a required column, add a `db_default` or add it nullable first.
 
-**If a rollback does land on a schema the old code cannot use**, restore the dump taken just before
-the deploy. Before it switches the image, `deploy-event` dumps the database with `pg_dump` to
-`~/<target>/db-backups/<timestamp>-before-<sha>.sql` on the server, and keeps the newest five. A
-failed dump stops the deploy before it changes anything. The first deploy to a server has no
-database container yet, so there is no dump. If the container exists but is stopped, the deploy
-stops: start the database first, so that the deploy can dump it. To restore, as the deploy account:
+Before switching images, `deploy-event` runs `pg_dump` to
+`~/<target>/db-backups/<timestamp>-before-<sha>.sql` and keeps the five newest dumps. If the dump
+fails or the existing Postgres container is stopped, `deploy-event` stops before changing the image.
+
+If a rollback lands on an incompatible schema, restore the pre-deploy dump as `<deploy-user>`:
 
 ```bash
 cd ~/<target>
@@ -323,7 +272,6 @@ docker exec -i <prefix>-postgres sh -c \
 docker compose up -d django
 ```
 
-`<prefix>` is `CONTAINER_PREFIX` from the target's `.env`, and `<file>` is the dump named after the
-sha that failed. The restore loses everything written after the dump, such as new questions,
-ratings, and logins, so prefer a backward-compatible migration and keep the restore for when nothing
-else works.
+Replace `<prefix>` with `CONTAINER_PREFIX` from `.env` and `<file>` with the dump filename for the
+failed SHA. Do not restore unless required. Restoring deletes every question, rating, and login
+written after the dump.
