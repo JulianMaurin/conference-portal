@@ -24,7 +24,8 @@ from django.utils.translation import gettext_lazy
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from events.models import Event
-from users.models import EventAccessGrant, grant_event_access
+from users.models import EventAccessGrant, access_source_for
+from users.pending_access import PendingAccess
 from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
 from utils.email_utils import email_for_log
 
@@ -163,9 +164,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     1. Superusers and whitelisted emails are always authorized.
     2. If the user already exists and is associated with the selected event, let them in.
     3. If the user exists but is NOT associated with the selected event, call the event's validation
-       API. If valid, associate the user with the event.
+       API. If valid, the user is associated with the event once they confirm their login code.
     4. If the user does not exist, call the event's validation API. If valid, the user will be
-       created and associated with the event.
+       created, and associated with the event once they confirm their login code.
 
     The selected event is passed via the login form's ``event`` field and stored on the adapter as
     ``self._selected_event``.
@@ -174,19 +175,27 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     _selected_event: Event | None = None
     # What the last successful validation API call said about the ticket; empty before one.
     _ticket: TicketDetails = TicketDetails()
+    # How the last authorized email earned access to the selected event; "" when it needs none.
+    _grant_source: str = ""
 
     def set_selected_event(self, event: Event | None) -> None:
         """Store the event selected on the login page for use in authorization checks."""
         self._selected_event = event
 
-    def apply_ticket_details(self, user: CustomUser, event: Event | None) -> None:
+    def pending_access(self) -> PendingAccess:
         """
-        Copy what the validated ticket says onto *user*: name, ticket id, and staff rights.
+        Return what the email that ``is_email_authorized`` just accepted earns.
 
-        The login view calls this for a brand-new user once it has access to *event*; for an
-        existing one, ``_authorize_by_ticket`` does it right after linking them to the event.
+        Nothing is written by the check itself: the email is only typed, not yet proven, so the
+        caller keeps this and applies it once the person confirms the code sent to that address.
+        An email accepted without an API answer (whitelist, superuser, an existing member) still
+        gets access to the selected event, through the source its visibility implies.
         """
-        self._ticket.apply(user, event)
+        event = self._selected_event
+        if event is None:
+            return PendingAccess(ticket=self._ticket)
+        source = self._grant_source or access_source_for(event)
+        return PendingAccess(event_id=event.pk, source=source, ticket=self._ticket)
 
     def is_email_authorized(self, email: str) -> bool:
         """
@@ -197,8 +206,11 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         2. Deactivated account → always denied.
         3. Public event → allowed with no ticket check (open registration).
         4. Existing active user already linked to the event → allowed.
-        5. Existing user NOT yet linked → call event validation API → link on success.
+        5. Existing user NOT yet linked → call event validation API.
         6. New user → call event validation API (user will be created afterwards).
+
+        Writes nothing: what an accepted email earns comes from ``pending_access`` afterwards, and
+        the caller applies it once the email is proven.
 
         Args:
             email: The email address to validate
@@ -208,6 +220,8 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         """
         email = email.lower().strip()
         email_hash = email_for_log(email)
+        self._ticket = TicketDetails()
+        self._grant_source = ""
 
         # The whitelist needs no database, so it is answered before anything can fail.
         if _is_whitelisted(email, email_hash):
@@ -247,8 +261,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
                 email=email_hash,
                 event_slug=event.slug,
             )
-            if user:
-                grant_event_access(user, event, EventAccessGrant.Source.OPEN_REGISTRATION)
+            self._grant_source = EventAccessGrant.Source.OPEN_REGISTRATION
             return True
 
         return self._authorize_by_ticket(email, email_hash, user, event)
@@ -261,10 +274,11 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         event: Event | None,
     ) -> bool:
         """
-        Authorize against the event's ticket-validation API, linking the user on success.
+        Authorize against the event's ticket-validation API.
 
         The path taken by every event that is not public: an existing link is proof enough,
-        otherwise the external API decides and a successful answer mints the membership.
+        otherwise the external API decides, and a successful answer earns the membership that the
+        caller grants once the email is proven.
         """
         if user and user.is_active and event and user.events.filter(pk=event.pk).exists():
             logger.info(
@@ -277,19 +291,8 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         if not self._validate_email_for_event(email, email_hash, event):
             return False
 
-        # Validation passed: associate the existing user with the event
-        # (new users are handled later when the user is created in the view).
-        if user and event:
-            grant_event_access(user, event, EventAccessGrant.Source.TICKET)
-            logger.info(
-                "Associated existing user with event",
-                email=email_hash,
-                event_slug=event.slug,
-            )
-        # After the link above, because staff rights for an event need access to it.
-        if user:
-            self.apply_ticket_details(user, event)
-
+        # The ticket earns access, granted by the caller once the email is proven.
+        self._grant_source = EventAccessGrant.Source.TICKET
         return True
 
     # ------------------------------------------------------------------

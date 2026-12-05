@@ -16,6 +16,17 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
 
+@pytest.fixture(autouse=True)
+def remembered(mocker: MockerFixture) -> Any:
+    """
+    Stand in for the session store of what a login earns.
+
+    These tests drive ``form_valid`` with a mock adapter and a bare request, which carry neither a
+    real ``PendingAccess`` nor a session. Tests that care about what is remembered read this mock.
+    """
+    return mocker.patch("users.views.remember_login_access")
+
+
 @pytest.fixture
 def request_factory() -> RequestFactory:
     """Return a RequestFactory instance."""
@@ -111,7 +122,7 @@ class TestFormValidEventSelection:
         view.form_valid(form)
         mock_adapter.set_selected_event.assert_called_once_with(None)
 
-    def test_new_user_linked_to_event(
+    def test_new_user_not_linked_before_code(
         self,
         request_factory: RequestFactory,
         view: CustomRequestLoginCodeView,
@@ -119,8 +130,9 @@ class TestFormValidEventSelection:
         mocker: MockerFixture,
         allauth_settings: None,
         user_model: type[Any],
+        remembered: Any,
     ) -> None:
-        """New user created during login is associated with the selected event."""
+        """A new user gets no event access at submit; it is remembered for the completed login."""
         form = mocker.MagicMock()
         form.is_valid.return_value = True
         form.cleaned_data = {"email": "newuser@example.com"}
@@ -141,12 +153,16 @@ class TestFormValidEventSelection:
 
         result = view.form_valid(form)
 
-        # User should have been created and linked to the event
+        # Created, but neither linked nor verified: the email is only typed so far.
         user = user_model.objects.get(email="newuser@example.com")
-        assert user.events.filter(pk=event.pk).exists()
+        assert not user.events.exists()
+        assert not user.emailaddress_set.filter(verified=True).exists()
+        remembered.assert_called_once_with(
+            request, "newuser@example.com", mock_adapter.pending_access.return_value
+        )
         assert isinstance(result, HttpResponseRedirect)
 
-    def test_existing_user_linked_to_event(
+    def test_existing_user_not_linked_before_code(
         self,
         request_factory: RequestFactory,
         view: CustomRequestLoginCodeView,
@@ -154,8 +170,9 @@ class TestFormValidEventSelection:
         mocker: MockerFixture,
         allauth_settings: None,
         user_model: type[Any],
+        remembered: Any,
     ) -> None:
-        """Existing user logging in is associated with the selected event."""
+        """An existing user gets no event access at submit, only once the login completes."""
         # Pre-create the user without the event
         user_model.objects.create_user(email="existing@example.com", is_active=True)
 
@@ -181,9 +198,9 @@ class TestFormValidEventSelection:
 
         view.form_valid(form)
 
-        # Existing user should now be linked to the event
         user = user_model.objects.get(email="existing@example.com")
-        assert user.events.filter(pk=event.pk).exists()
+        assert not user.events.exists()
+        remembered.assert_called_once()
 
     def test_session_stores_selected_event_slug(
         self,

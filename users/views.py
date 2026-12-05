@@ -27,7 +27,7 @@ from django.views.i18n import set_language as django_set_language
 from events.models import Event
 from events.session import set_selected_event_slug
 from users.adapters_social import DISCORD_PROVIDER
-from users.models import access_source_for, grant_event_access
+from users.pending_access import remember_login_access
 from users.validators import validate_display_name
 from utils.email_utils import email_for_log, obfuscate_email
 
@@ -67,25 +67,17 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
 
         return event
 
-    def _create_new_user(
-        self,
-        email: str,
-        event: Event | None,
-        email_hash: str,
-        adapter: AccountAdapter,
-    ) -> HttpResponse:
-        """Create a new user, link to event, and initiate login-code flow."""
-        UserModel = get_user_model()  # noqa: N806  # NOSONAR(S117)
+    def _create_new_user(self, email: str, email_hash: str) -> HttpResponse:
+        """
+        Create a new user and initiate the login-code flow.
+
+        The account starts with an unverified email and no event access: anyone can type any
+        address here. allauth marks the email verified when the code is confirmed, and the event
+        access waits in the session for that moment too (see ``users.pending_access``).
+        """
+        UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
         logger.info("Creating new user account", email=email_hash)
-        user = UserModel.objects.create_user(email=email, is_active=True)  # type: ignore[attr-defined]
-        if event:
-            # The adapter has already authorized this email. Which path it took is decided by
-            # the event's visibility, so ``access_source_for`` reads it back rather than
-            # threading the decision through the form.
-            grant_event_access(user, event, access_source_for(event))
-        # After the link above: staff rights for an event need access to it. Also seeds the
-        # display name from the ticket, so the new account is not shown by masked email.
-        adapter.apply_ticket_details(user, event)
+        user = UserModel.objects.create_user(email=email, is_active=True, email_verified=False)
         logger.info("Successfully created user account", email=email_hash)
         flows.login_by_code.LoginCodeVerificationProcess.initiate(
             request=self.request,
@@ -116,6 +108,8 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
             form.add_error("email", _("This email is not authorized for access."))
             return self.form_invalid(form)  # type: ignore[return-value]
 
+        pending = adapter.pending_access()
+
         # If the email is authorized, create user if needed. ``for_login_email`` also finds an
         # account by an older verified address, which is the account allauth sends the code to.
         UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
@@ -126,7 +120,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
                 # (ATOMIC_REQUESTS): on PostgreSQL the next query would raise and turn the form
                 # error below into a 500.
                 with transaction.atomic():
-                    return self._create_new_user(email, event, email_hash, adapter)
+                    response = self._create_new_user(email, email_hash)
             except (IntegrityError, ValidationError) as exc:
                 logger.warning("Failed to create user", email=email_hash, error=str(exc))
                 form.add_error(
@@ -145,10 +139,12 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
                 logger.exception("Unexpected error creating user", email=email_hash)
                 form.add_error("email", _("Error creating user. Please try again later."))
                 return self.form_invalid(form)  # type: ignore[return-value]
+            # Granted when the login completes, not now: only stash once the code was initiated.
+            remember_login_access(self.request, email, pending)
+            return response
 
-        # Associate existing user with the selected event
-        if event:
-            grant_event_access(existing_user, event, access_source_for(event))
+        # Granted when the login completes, not now: so far the email is only typed, not proven.
+        remember_login_access(self.request, email, pending)
 
         # Proceed with standard login code process
         logger.info("Form is valid", email=email_hash)

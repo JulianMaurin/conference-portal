@@ -22,6 +22,7 @@ from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
 from users.models import EventAccessGrant, grant_event_access
+from users.pending_access import clear_login_access
 
 
 # Provider key used by django-allauth's Discord integration. Centralized here so the
@@ -110,6 +111,10 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
            with the same address (requires a verified Discord email).
            If no existing account is found, allauth proceeds to ``save_user`` (new signup).
         """
+        # A social login never completes a pending email-code challenge, so clear any stashed
+        # login-code access before proceeding.
+        clear_login_access(request)
+
         if sociallogin.account.provider != DISCORD_PROVIDER:
             return
 

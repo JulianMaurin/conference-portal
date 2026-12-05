@@ -7,9 +7,11 @@ masked email, has no ``Ticket`` record, and needs an administrator to make its o
 """
 
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from django.core import mail
 from django.urls import reverse
 
 from events.models import Event
@@ -72,20 +74,41 @@ def _answer(router: respx.Router, **payload: Any) -> None:
     router.post(API_URL).respond(200, json={"valid": True, **payload})
 
 
-def _authorize_existing(event: Event) -> CustomUser:
-    """Create the account, run it through the adapter for *event*, and return it reloaded."""
-    user = CustomUser.objects.create_user(email=EMAIL)
+def _authorize_existing(event: Event, user: CustomUser | None = None) -> CustomUser:
+    """
+    Run the account through the adapter for *event*, and return it reloaded.
+
+    Creates the account unless one is given. The check itself writes nothing, so this then applies
+    what it earned, as a completed login does.
+    """
+    user = user or CustomUser.objects.create_user(email=EMAIL)
     adapter = AccountAdapter()
     adapter.set_selected_event(event)
     assert adapter.is_email_authorized(EMAIL) is True
+    adapter.pending_access().apply(user)
     user.refresh_from_db()
     return user
 
 
 def _log_in_new(client: Any, event: Event) -> CustomUser:
-    """Request a login code through the login form, which creates the account, and return it."""
+    """
+    Log in through the real forms, which creates the account, and return it.
+
+    Requesting the code must leave the account bare: anyone can type any address. The details land
+    only once the code from the email is entered.
+    """
     client.post(reverse("account_request_login_code"), {"email": EMAIL, "event": event.slug})
-    return CustomUser.objects.get(email=EMAIL)
+    user = CustomUser.objects.get(email=EMAIL)
+    assert not user.events.exists()
+    assert user.display_name == ""
+    assert not user.emailaddress_set.filter(verified=True).exists()
+
+    code = re.search(r"login code is: (\S+)", str(mail.outbox[-1].body))
+    assert code, mail.outbox[-1].body
+    client.post(reverse("account_confirm_login_code"), {"code": code.group(1)})
+    user.refresh_from_db()
+    assert user.emailaddress_set.filter(email=EMAIL, verified=True).exists()
+    return user
 
 
 class TestFromValidation:
@@ -169,13 +192,11 @@ class TestExistingUser:
     def test_chosen_display_name_is_kept(self, ticket_api: respx.Router, event: Event) -> None:
         """A name the user picked on the profile page is never overwritten."""
         _answer(ticket_api, name="Julio Batista Silva")
-        CustomUser.objects.create_user(email=EMAIL)
+        user = CustomUser.objects.create_user(email=EMAIL)
         CustomUser.objects.filter(email=EMAIL).update(display_name="jbs")
-        adapter = AccountAdapter()
-        adapter.set_selected_event(event)
+        user.refresh_from_db()
 
-        assert adapter.is_email_authorized(EMAIL) is True
-        assert CustomUser.objects.get(email=EMAIL).display_name == "jbs"
+        assert _authorize_existing(event, user).display_name == "jbs"
 
     def test_plain_attendee_gets_no_staff_rights(
         self,
@@ -234,9 +255,7 @@ class TestExistingUser:
         user = CustomUser.objects.create_user(email=EMAIL)
         Ticket.objects.create(user=user, event=event, ticket_id="P37N9-1")
 
-        adapter = AccountAdapter()
-        adapter.set_selected_event(event)
-        assert adapter.is_email_authorized(EMAIL) is True
+        _authorize_existing(event, user)
 
         assert Ticket.objects.filter(event=event).count() == 1
 
@@ -249,12 +268,8 @@ class TestExistingUser:
         _answer(ticket_api, is_organizer=False, is_volunteer=False)
         user = CustomUser.objects.create_user(email=EMAIL)
         user.staff_events.add(event)
-        adapter = AccountAdapter()
-        adapter.set_selected_event(event)
 
-        assert adapter.is_email_authorized(EMAIL) is True
-
-        assert CustomUser.objects.get(email=EMAIL).staff_event_ids == {event.pk}
+        assert _authorize_existing(event, user).staff_event_ids == {event.pk}
 
 
 @pytest.mark.django_db
@@ -297,7 +312,7 @@ def test_apply_without_validation_is_a_no_op() -> None:
     """With no validated ticket there is nothing to apply, and nothing is saved."""
     user = CustomUser(email=EMAIL)
     # Would fail on any save or relation access: this test has no database.
-    AccountAdapter().apply_ticket_details(user, None)
+    AccountAdapter().pending_access().ticket.apply(user, None)
     assert user.display_name == ""
 
 

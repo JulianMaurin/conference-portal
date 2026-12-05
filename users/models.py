@@ -82,14 +82,18 @@ class CustomUserManager(BaseUserManager["CustomUser"]):
         self,
         email: str,
         password: str | None = None,
+        *,
+        email_verified: bool = True,
         **extra_fields: Unpack[CreateUserExtraFields],
     ) -> CustomUser:
         """
-        Create and save a new user with a verified email address.
+        Create and save a new user, with a verified email address unless told otherwise.
 
         Args:
             email: The email address for the new user
             password: Optional password for the new user
+            email_verified: False when the address is not proven yet, as in the login flow, where
+                allauth marks it verified once the login code is confirmed
             **extra_fields: Additional fields to be saved on the user model
 
         Returns:
@@ -122,7 +126,7 @@ class CustomUserManager(BaseUserManager["CustomUser"]):
                 user=user,
                 email=email,
                 primary=True,
-                verified=True,
+                verified=email_verified,
             )
             return user
 

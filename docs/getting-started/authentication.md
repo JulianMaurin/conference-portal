@@ -41,10 +41,11 @@ sequenceDiagram
         App->>API: Validate email for event
         API-->>App: valid / not valid
     end
-    App->>App: Create user if new, link to event
+    App->>App: Create user if new, keep event access in session
     App->>Mail: Send one-time login code
     User->>Mail: Read the code
     User->>App: Submit code
+    App->>App: Verify email, link to event
     App-->>User: Logged in
 ```
 
@@ -62,8 +63,15 @@ apply this order:
 2. **Already linked to the selected event.** An active user already associated with the chosen event
     is allowed straight away.
 3. **Validation API.** Otherwise the email is checked against the event's `validation_api_url` (or
-    the `EMAIL_VALIDATION_API_URL_FALLBACK`). On success, an existing user is linked to the event;
-    a brand-new user is created and linked.
+    the `EMAIL_VALIDATION_API_URL_FALLBACK`). On success, a brand-new user is created so that the
+    login code can be sent.
+
+Submitting the form changes no account. The email is only typed at that point, so the event link,
+the ticket row, the display name, and staff rights from the ticket are kept in the session. They are
+applied when the person enters the login code, and only to an account that owns that email. They
+expire with the code, after `ACCOUNT_LOGIN_BY_CODE_TIMEOUT`. Open registration is checked again at
+that moment, so it grants nothing if the event is no longer public. A new account also starts with
+an unverified email, which allauth marks verified when the code is entered.
 
 Deactivated accounts are denied up front, before any validation API call or event re-linking, so a
 banned user cannot slip back in. If no validation API is configured, non-privileged emails are

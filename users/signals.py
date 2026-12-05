@@ -2,7 +2,8 @@
 Authentication-related signal handlers that log to the dedicated 'auth' logger.
 
 This module listens to Django's auth signals and emits structured JSON logs to a dedicated log file
-configured via the "auth" logger.
+configured via the "auth" logger. It also applies the event access a login earned, once it
+completes.
 """
 
 from typing import Any
@@ -16,6 +17,7 @@ from django.contrib.auth.signals import (
 )
 from django.dispatch import receiver
 
+from users.pending_access import apply_pending_login_access
 from utils.email_utils import email_for_log
 
 
@@ -62,6 +64,18 @@ def on_user_logged_in(
         user_email=_hash_or_plain(getattr(user, "email", None)),
         ip=_client_ip(request),
     )
+
+
+@receiver(user_logged_in)
+def on_user_logged_in_grant_access(
+    sender: type[Any],
+    request: Any,
+    user: Any,
+    **_kwargs: Any,
+) -> None:
+    """Apply the event access the login form earned, now that the login code proved the email."""
+    del sender, _kwargs
+    apply_pending_login_access(request, user)
 
 
 @receiver(user_logged_out)

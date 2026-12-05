@@ -115,7 +115,7 @@ class TestEventAwareAuthorization:
         settings: Settings,
         httpx2_mock: respx.Router,
     ) -> None:
-        """User NOT linked, event API validates -> authorized AND linked to event."""
+        """User NOT linked, event API validates -> authorized, linked once the email is proven."""
         settings.AUTHORIZED_EMAILS_WHITELIST = []
         settings.EMAIL_VALIDATION_API_URL_FALLBACK = ""
         user = user_model.objects.create_user(email="newticket@example.com")
@@ -124,8 +124,11 @@ class TestEventAwareAuthorization:
 
         adapter.set_selected_event(event_with_api)
         assert adapter.is_email_authorized("newticket@example.com") is True
-        # User should now be associated with the event
-        assert user.events.filter(pk=event_with_api.pk).exists()
+        # Typing an address must not change its account: the link waits for the login code.
+        assert not user.events.filter(pk=event_with_api.pk).exists()
+        adapter.pending_access().apply(user)
+        grant = EventAccessGrant.objects.get(user=user, event=event_with_api)
+        assert grant.source == EventAccessGrant.Source.TICKET
 
     def test_existing_user_not_linked_api_invalid_denied(
         self,
@@ -276,12 +279,14 @@ class TestPublicEventOpenRegistration:
         user_model: type[Any],
         public_event: Event,
     ) -> None:
-        """An existing account gains access to the public event on login."""
+        """An existing account gains access to the public event once the login completes."""
         user = user_model.objects.create_user(email="returning@example.com")
         assert user.events.filter(pk=public_event.pk).exists() is False
 
         adapter.set_selected_event(public_event)
         assert adapter.is_email_authorized("returning@example.com") is True
+        assert user.events.filter(pk=public_event.pk).exists() is False
+        adapter.pending_access().apply(user)
         assert user.events.filter(pk=public_event.pk).exists() is True
 
     def test_deactivated_account_is_still_denied(
@@ -378,6 +383,7 @@ class TestAccessProvenanceIsRecorded:
         adapter.set_selected_event(event)
 
         assert adapter.is_email_authorized("anyone@example.com") is True
+        adapter.pending_access().apply(user)
 
         grant = EventAccessGrant.objects.get(user=user, event=event)
         assert grant.source == EventAccessGrant.Source.OPEN_REGISTRATION

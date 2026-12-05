@@ -21,6 +21,17 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
 
+@pytest.fixture(autouse=True)
+def remembered(mocker: MockerFixture) -> Any:
+    """
+    Stand in for the session store of what a login earns.
+
+    These tests drive ``form_valid`` with a mock adapter and a bare request, which carry neither a
+    real ``PendingAccess`` nor a session. Tests that care about what is remembered read this mock.
+    """
+    return mocker.patch("users.views.remember_login_access")
+
+
 @pytest.fixture
 def request_factory() -> RequestFactory:
     """Return a RequestFactory instance for creating test requests."""
