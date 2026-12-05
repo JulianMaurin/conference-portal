@@ -25,6 +25,19 @@ def hash_email(email: str) -> str:
     return salted_hmac(_HASH_SALT, normalized, secret=key, algorithm="sha256").hexdigest()
 
 
+def email_for_log(email: str) -> str:
+    """
+    Return *email* as it may appear in a log line: hashed, unless ``LOG_EMAIL_HASH`` is off.
+
+    The one place that reads the setting, so every log line follows it. Before, the login view
+    honored ``LOG_EMAIL_HASH=False`` while the adapter and the add-email flow always hashed, so one
+    login could not be followed through the log.
+    """
+    if getattr(settings, "LOG_EMAIL_HASH", True):
+        return hash_email(email)
+    return email
+
+
 def _mask_token(s: str) -> str:
     """
     Mask middle of a token: a -> *, ab -> a*, abc+ -> a***c.

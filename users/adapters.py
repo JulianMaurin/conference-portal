@@ -26,7 +26,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 from events.models import Event
 from users.models import EventAccessGrant, grant_event_access
 from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
-from utils.email_utils import hash_email
+from utils.email_utils import email_for_log
 
 
 if TYPE_CHECKING:
@@ -207,7 +207,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             bool: True if the email is authorized, False otherwise (including on API errors)
         """
         email = email.lower().strip()
-        email_hash = hash_email(email)
+        email_hash = email_for_log(email)
 
         # The whitelist needs no database, so it is answered before anything can fail.
         if _is_whitelisted(email, email_hash):
@@ -428,7 +428,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         validation API, or any email at all once some event is public.
         """
         email = email.lower().strip()
-        email_hash = hash_email(email)
+        email_hash = email_for_log(email)
 
         if self._is_privileged(email, email_hash):
             return True

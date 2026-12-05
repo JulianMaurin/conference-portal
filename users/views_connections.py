@@ -36,7 +36,7 @@ from django.views.decorators.http import require_http_methods
 from events.models import Event
 from users.adapters_social import DISCORD_PROVIDER
 from users.models import EventAccessGrant, grant_event_access
-from utils.email_utils import hash_email, obfuscate_email
+from utils.email_utils import email_for_log, obfuscate_email
 from utils.ratelimit import RateLimit, claim, seconds_until_reset
 
 
@@ -239,7 +239,7 @@ def _start_email_verification(
         "event_slug": event_slug,
     }
     _send_add_email_code(email, code, event.name if event else "")
-    logger.info("Add-email verification code sent", email=hash_email(email))
+    logger.info("Add-email verification code sent", email=email_for_log(email))
     return ""
 
 
@@ -270,7 +270,7 @@ def _rate_limit_reason(user: CustomUser, email: str) -> str:
     logger.warning(
         "Add-email code request rate limited",
         user_pk=user.pk,
-        email=hash_email(email),
+        email=email_for_log(email),
     )
     return ngettext(
         "You have requested several verification codes recently. Please wait about "
@@ -426,4 +426,4 @@ def _finalize_add_email(
             # This flow exists to connect a ticket email, so the ticket path is the source.
             grant_event_access(user, event, EventAccessGrant.Source.TICKET)
 
-    logger.info("Email address verified and added", user_pk=user.pk, email=hash_email(email))
+    logger.info("Email address verified and added", user_pk=user.pk, email=email_for_log(email))

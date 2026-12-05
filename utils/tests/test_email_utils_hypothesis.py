@@ -8,7 +8,7 @@ from hypothesis import (
     strategies as st,
 )
 
-from utils.email_utils import _mask_token, hash_email, obfuscate_email
+from utils.email_utils import _mask_token, email_for_log, hash_email, obfuscate_email
 
 
 if TYPE_CHECKING:
@@ -159,3 +159,17 @@ class TestHashEmailIsKeyed:
     def test_same_person_same_hash(self) -> None:
         """Case and surrounding spaces do not make the same address look like another person."""
         assert hash_email(" Ada@Example.com ") == hash_email("ada@example.com")
+
+
+class TestEmailForLog:
+    """email_for_log follows LOG_EMAIL_HASH, the one switch for email addresses in logs."""
+
+    def test_hashed_by_default(self, settings: Settings) -> None:
+        """With the setting on, the log gets the keyed hash."""
+        settings.LOG_EMAIL_HASH = True
+        assert email_for_log("ada@example.com") == hash_email("ada@example.com")
+
+    def test_plain_when_switched_off(self, settings: Settings) -> None:
+        """With the setting off, every caller logs the address itself."""
+        settings.LOG_EMAIL_HASH = False
+        assert email_for_log("ada@example.com") == "ada@example.com"

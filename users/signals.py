@@ -16,7 +16,7 @@ from django.contrib.auth.signals import (
 )
 from django.dispatch import receiver
 
-from utils.email_utils import hash_email
+from utils.email_utils import email_for_log
 
 
 logger = structlog.get_logger("auth")
@@ -26,9 +26,7 @@ def _hash_or_plain(value: str | None) -> str | None:
     """Hash sensitive values if LOG_EMAIL_HASH is enabled, otherwise return as-is."""
     if not value:
         return value
-    if getattr(settings, "LOG_EMAIL_HASH", True):
-        return hash_email(value)
-    return value
+    return email_for_log(value)
 
 
 def _client_ip(request: Any | None) -> str | None:

@@ -29,7 +29,7 @@ from events.session import set_selected_event_slug
 from users.adapters_social import DISCORD_PROVIDER
 from users.models import access_source_for, grant_event_access
 from users.validators import validate_display_name
-from utils.email_utils import hash_email, obfuscate_email
+from utils.email_utils import email_for_log, obfuscate_email
 
 from .forms import DeleteAccountForm, ProfileForm
 
@@ -103,9 +103,7 @@ class CustomRequestLoginCodeView(RequestLoginCodeView):  # type: ignore[misc]
         """
         email = form.cleaned_data["email"].lower()
 
-        email_hash = email
-        if getattr(settings, "LOG_EMAIL_HASH", True):
-            email_hash = hash_email(email)
+        email_hash = email_for_log(email)
 
         adapter = cast("AccountAdapter", get_adapter(self.request))
 
@@ -246,7 +244,7 @@ def delete_account_view(request: HttpRequest) -> HttpResponse:
         form = DeleteAccountForm(request.POST)
         if form.is_valid():
             user_pk = user.pk
-            email_hash = hash_email(user.email)
+            email_hash = email_for_log(user.email)
             # Log out first so the session is cleared before the user row vanishes.
             logout(request)
             # Delete cascades to EmailAddress, SocialAccount, Ticket, etc.
