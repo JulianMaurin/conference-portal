@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "conference_portal",
+  "project_id": "899f7d5b-5427-4ce8-9a3a-e7f8e133e312"
+}
