@@ -4,6 +4,7 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -14,6 +15,7 @@ from model_bakery import baker
 from events.models import Event
 from talks.models import (
     EMPTY_TRACK_NAME,
+    FAR_FUTURE,
     LIGHTNING_TRACK_NAME,
     Room,
     Speaker,
@@ -812,6 +814,36 @@ class TestPretalxCode:
         ],
     )
     def test_code_parsed_from_link(self, link: str, expected: str) -> None:
-        """Parse the trailing path segment, if any, stripping trailing slashes."""
+        """Parse the code at the end of a talk link, if any, stripping trailing slashes."""
         talk = baker.make(Talk, pretalx_link=link)
         assert talk.pretalx_code == expected
+
+
+# ---------------------------------------------------------------------------
+# The unscheduled sentinel
+# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestScheduled:
+    """``Talk.is_scheduled`` and ``TalkQuerySet.scheduled`` agree about the ``FAR_FUTURE`` slot."""
+
+    def test_the_sentinel_in_a_zone_west_of_utc_is_not_a_slot(self) -> None:
+        """In New York the sentinel falls on 31 December 2049, and it is still no real slot."""
+        talk = baker.prepare(Talk, start_time=FAR_FUTURE.astimezone(ZoneInfo("America/New_York")))
+        assert talk.start_time.year == FAR_FUTURE.year - 1
+        assert not talk.is_scheduled
+
+    @pytest.mark.parametrize(
+        "start",
+        [datetime(2049, 6, 1, tzinfo=UTC), datetime(2050, 6, 1, tzinfo=UTC)],
+        ids=["before", "same-year"],
+    )
+    def test_a_real_slot_is_scheduled(self, start: datetime) -> None:
+        """Any other start is a real slot, a later one in the sentinel's year included."""
+        talk = baker.prepare(Talk, start_time=start)
+        assert talk.is_scheduled
+
+    def test_the_queryset_drops_only_the_sentinel(self) -> None:
+        """``scheduled()`` keeps a real slot and leaves out the sentinel."""
+        real = baker.make(Talk, start_time=datetime(2050, 6, 1, tzinfo=UTC))
+        baker.make(Talk, start_time=FAR_FUTURE)
+        assert list(Talk.objects.scheduled()) == [real]

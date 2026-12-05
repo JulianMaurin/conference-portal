@@ -540,9 +540,9 @@ class TalkQuerySet(models.QuerySet["Talk"]):  # type: ignore[call-arg]
         Exclude talks that have no real slot yet (left at the ``FAR_FUTURE`` sentinel start time).
 
         Keeps the sentinel knowledge next to ``FAR_FUTURE`` instead of repeating the
-        ``exclude(start_time__year=FAR_FUTURE.year)`` lookup across the schedule/chair views.
+        ``exclude(start_time=FAR_FUTURE)`` lookup across the schedule/chair views.
         """
-        return self.exclude(start_time__year=FAR_FUTURE.year)
+        return self.exclude(start_time=FAR_FUTURE)
 
     def accessible_to(self, user: AbstractBaseUser | AnonymousUser | None) -> Self:
         """
@@ -1228,8 +1228,15 @@ class Talk(models.Model):
 
     @property
     def is_scheduled(self) -> bool:
-        """Return False when the talk still carries the ``FAR_FUTURE`` unscheduled sentinel."""
-        return self.start_time.year != FAR_FUTURE.year
+        """
+        Return False when the talk still carries the ``FAR_FUTURE`` unscheduled sentinel.
+
+        Compares the instant, as ``TalkQuerySet.scheduled`` does: every writer (the field default,
+        the Pretalx import) stores exactly ``FAR_FUTURE``. The year of an aware datetime depends on
+        its time zone, so the old year check misread the sentinel converted to a zone west of UTC
+        (31 December 2049 there) as a real slot.
+        """
+        return self.start_time != FAR_FUTURE
 
     def is_upcoming(self) -> bool:
         """
