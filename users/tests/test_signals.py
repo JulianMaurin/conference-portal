@@ -51,11 +51,33 @@ class TestClientIp:
         """Return None when the request is None."""
         assert _client_ip(None) is None
 
-    def test_xff_header(self) -> None:
-        """Extract the first IP from the X-Forwarded-For header."""
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=1)
+    def test_xff_takes_the_entry_the_proxy_added(self) -> None:
+        """Behind one proxy, the last entry is the client; earlier ones are client-supplied."""
         request = MagicMock()
-        request.META = {"HTTP_X_FORWARDED_FOR": "1.2.3.4, 5.6.7.8"}
+        request.META = {"HTTP_X_FORWARDED_FOR": "6.6.6.6, 5.6.7.8", "REMOTE_ADDR": "10.0.0.1"}
+        assert _client_ip(request) == "5.6.7.8"
+
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=2)
+    def test_xff_counts_trusted_proxies_from_the_right(self) -> None:
+        """Behind two proxies, the client is the second entry from the right."""
+        request = MagicMock()
+        request.META = {"HTTP_X_FORWARDED_FOR": "6.6.6.6, 1.2.3.4, 10.0.0.2"}
         assert _client_ip(request) == "1.2.3.4"
+
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=0)
+    def test_xff_ignored_without_trusted_proxies(self) -> None:
+        """With no trusted proxy, the header is entirely client-supplied, so use the socket."""
+        request = MagicMock()
+        request.META = {"HTTP_X_FORWARDED_FOR": "6.6.6.6", "REMOTE_ADDR": "10.0.0.1"}
+        assert _client_ip(request) == "10.0.0.1"
+
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=2)
+    def test_xff_shorter_than_proxy_count_falls_back(self) -> None:
+        """A header shorter than the proxy chain cannot be trusted, so use the socket."""
+        request = MagicMock()
+        request.META = {"HTTP_X_FORWARDED_FOR": "1.2.3.4", "REMOTE_ADDR": "10.0.0.1"}
+        assert _client_ip(request) == "10.0.0.1"
 
     def test_remote_addr(self) -> None:
         """Fall back to REMOTE_ADDR when no X-Forwarded-For header is present."""

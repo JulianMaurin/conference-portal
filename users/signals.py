@@ -32,12 +32,20 @@ def _hash_or_plain(value: str | None) -> str | None:
 
 
 def _client_ip(request: Any | None) -> str | None:
+    """
+    Return the client IP the trusted proxies saw, the same one allauth rate-limits on.
+
+    nginx appends to any ``X-Forwarded-For`` the client sent, so the first entry is whatever the
+    client chose to write there. Only the entry ``ALLAUTH_TRUSTED_PROXY_COUNT`` places from the
+    right was added by a proxy we run. With no trusted proxies, or a header shorter than that, the
+    socket address is the only trustworthy value.
+    """
     if request is None:
         return None
-    xff: str | None = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        # take first IP in list
-        return xff.split(",")[0].strip()
+    trusted_proxies: int = getattr(settings, "ALLAUTH_TRUSTED_PROXY_COUNT", 0)
+    forwarded = [ip.strip() for ip in str(request.META.get("HTTP_X_FORWARDED_FOR", "")).split(",")]
+    if trusted_proxies > 0 and len(forwarded) >= trusted_proxies and forwarded[-trusted_proxies]:
+        return forwarded[-trusted_proxies]
     return str(addr) if (addr := request.META.get("REMOTE_ADDR")) else None
 
 
