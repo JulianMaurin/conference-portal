@@ -774,7 +774,17 @@ class Talk(models.Model):
 
     def default_track(self) -> str:
         """Return the default track name for this talk's presentation type."""
-        if self.presentation_type == self.PresentationType.LIGHTNING:
+        return self.default_track_for(self.presentation_type)
+
+    @classmethod
+    def default_track_for(cls, presentation_type: str) -> str:
+        """
+        Return the track ``save()`` fills in for a talk of *presentation_type* that has none.
+
+        The importer needs this before it has a saved talk: comparing an empty Pretalx track with
+        the stored default would otherwise report a change on every run.
+        """
+        if presentation_type == cls.PresentationType.LIGHTNING:
             return LIGHTNING_TRACK_NAME
         return EMPTY_TRACK_NAME
 

@@ -134,6 +134,7 @@ def _diff_talk_fields(
     when ``ctx.event_obj`` is set. Comparison uses ``!=`` (Django Model equality is PK-based, so two
     ``Room``/``Event`` instances pointing at the same row compare equal).
     """
+    presentation_type = map_presentation_type(data.submission_type, data.code, ctx)
     candidates: dict[str, Any] = {
         "title": data.title,
         "abstract": data.abstract,
@@ -142,8 +143,9 @@ def _diff_talk_fields(
         "room": get_or_create_room(data.room, ctx, pretalx_id=data.pretalx_room_id)
         if data.room
         else None,
-        "track": data.track,
-        "presentation_type": map_presentation_type(data.submission_type, data.code, ctx),
+        # ``save()`` replaces an empty track with a default, so compare against that default.
+        "track": data.track or Talk.default_track_for(presentation_type),
+        "presentation_type": presentation_type,
     }
     if data.duration:
         candidates["duration"] = data.duration

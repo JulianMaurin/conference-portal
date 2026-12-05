@@ -560,6 +560,31 @@ class TestCreateAndUpdateTalk:
         # ``updated_at`` only bumps when ``save()`` is actually called.
         assert talk.updated_at == pre_updated_at
 
+    @pytest.mark.parametrize(
+        ("submission_type", "stored_track"),
+        [("Talk", "No track"), ("Lightning Talks", "Lightning Talks")],
+    )
+    def test_update_talk_without_track_is_a_no_op(
+        self, submission_type: str, stored_track: str
+    ) -> None:
+        """
+        A submission with no track stays in sync after the first import.
+
+        ``save()`` stores a default track, so comparing that default with the empty Pretalx track
+        reported a change, rewrote the talk and rebuilt its card on every run.
+        """
+        event = Event.objects.create(slug="no-track", name="No Track", year=2099)
+        pretalx_url = "https://pretalx.com/no-track"
+        data = SubmissionData(
+            _mock_submission(code="NO-TRACK", track=None, submission_type=submission_type),
+            pretalx_url,
+        )
+        ctx = _ctx(event_obj=event, pretalx_event_url=pretalx_url)
+        talk = create_talk(data, ctx)
+        assert talk.track == stored_track
+
+        assert update_talk(talk, data, [], ctx) is False
+
     def test_update_talk_returns_true_when_speakers_change(self) -> None:
         """A speaker swap counts as a change even if every Talk field already matches."""
         event = Event.objects.create(slug="spk", name="Spk", year=2099)
