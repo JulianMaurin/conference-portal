@@ -17,7 +17,7 @@
   {# H043 check, so nothing would report it if one ever moved inside one. #}
   <button type="button"
           {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}" hx-target="#save-btn-{{ talk.pk }}" hx-swap="outerHTML" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
-          class="btn-secondary inline-flex items-center px-3 py-1 rounded gap-1 {% if is_saved %}text-yellow-500{% endif %}"
+          class="btn-secondary inline-flex items-center min-h-11 px-3 py-2 rounded gap-1 {% if is_saved %}text-yellow-500{% endif %}"
           title="{% if is_saved %}{{ remove_title }}{% else %}{{ save_title }}{% endif %}"
           data-title-saved="{{ remove_title }}"
           data-title-unsaved="{{ save_title }}">

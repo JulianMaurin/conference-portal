@@ -19,7 +19,7 @@
           hx-target="#staffing-grid-table"
           hx-swap="outerHTML"
           hx-trigger="change"
-          class="grow min-w-0 rounded border border-gray-300 py-0.5 pl-1 pr-6 text-xs">
+          class="grow min-w-0 rounded border border-gray-300 min-h-11 sm:min-h-0 py-2 sm:py-0.5 pl-2 sm:pl-1 pr-6 text-base sm:text-xs">
     {% if assigned_user_id %}
       <option value="">{% trans "-- Clear this spot --" %}</option>
     {% else %}
@@ -48,5 +48,5 @@
           hx-select="#staffing-grid-table"
           hx-target="#staffing-grid-table"
           hx-swap="outerHTML"
-          class="text-xs text-subtle hover:text-brand-blue underline">{% trans "Cancel" %}</button>
+          class="inline-flex items-center min-h-11 sm:min-h-0 px-2 text-sm sm:text-xs text-subtle hover:text-brand-blue underline">{% trans "Cancel" %}</button>
 </span>

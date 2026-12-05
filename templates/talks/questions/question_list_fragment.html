@@ -23,7 +23,7 @@
         <label for="filter" class="text-sm text-muted">{% translate "Filter:" %}</label>
         <select id="filter"
                 name="status_filter"
-                class="form-select text-sm min-w-[10rem]"
+                class="form-select text-base sm:text-sm min-w-[10rem]"
                 hx-get="{% url 'talk_questions' talk.id %}"
                 hx-trigger="change"
                 hx-target="#question-list"
@@ -50,7 +50,7 @@
                 hx-push-url="true"
                 hx-target="#question-list"
                 hx-swap="outerHTML"
-                title="{% translate "Refresh" %}">
+                title="{% translate 'Refresh' %}">
           {% svg 'arrow-path' "h-4 w-4" %}
           <span>{% translate "Refresh" %}</span>
         </button>
@@ -130,7 +130,7 @@
                             maxlength="2000"
                             required
                             placeholder="{{ answer_placeholder }}"
-                            class="w-full px-3 py-2 text-sm border rounded-md focus:outline-none focus-ring-primary"></textarea>
+                            class="w-full px-3 py-2 text-base sm:text-sm border rounded-md focus:outline-none focus-ring-primary"></textarea>
                   <button type="submit" class="btn-primary px-3 py-1.5 rounded-md text-sm">
                     {% translate "Publish official answer" %}
                   </button>
@@ -145,13 +145,13 @@
                 {# Questions can be either rejected or marked as answered #}
                 {% if question.status == "approved" %}
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge badge-red hover:bg-red-200 px-2 py-1"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_reject' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge badge-blue hover:bg-blue-200 px-2 py-1"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-blue hover:bg-blue-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_mark_answered' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
                           hx-target="#question-list"
@@ -162,7 +162,7 @@
                 {# Answered: can be rejected #}
                 {% if question.status == "answered" %}
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge badge-red hover:bg-red-200 px-2 py-1"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_reject' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
                           hx-target="#question-list"
@@ -174,7 +174,7 @@
                 {% endcomment %}
                 {% if question.status == "rejected" or question.status == "pending" %}
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge badge-green hover:bg-green-200 px-2 py-1"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-green hover:bg-green-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_approve' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
                           hx-target="#question-list"
@@ -182,7 +182,7 @@
                 {% endif %}
                 {% if question.status == "pending" %}
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge badge-red hover:bg-red-200 px-2 py-1"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_reject' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
                           hx-target="#question-list"
@@ -195,22 +195,24 @@
               {% endcomment %}
               {% if question.user_id == request.user.id and talk.event.qa_accepts_questions %}
                 {% if question.status == "pending" or question.status == "approved" %}
+                  {% translate "Delete this question?" as delete_question_confirm %}
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge badge-blue hover:bg-blue-200 px-2 py-1"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-blue hover:bg-blue-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-get="{% url 'question_edit' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
                           hx-target="#question-{{ question.id }}"
                           hx-swap="outerHTML"
-                          title="{% translate "Edit" %}">
+                          title="{% translate 'Edit' %}">
                     {% svg 'pencil-square' "h-4 w-4" %} {% translate "Edit" %}
                   </button>
                   <button type="button"
-                          class="text-sm inline-flex items-center gap-1 badge px-2 py-1 badge-red hover:bg-red-200"
+                          class="text-sm inline-flex items-center gap-1 min-h-11 sm:min-h-8 badge badge-red hover:bg-red-200 px-3 py-2 sm:px-2.5 sm:py-1"
                           hx-post="{% url 'question_delete' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-confirm="{{ delete_question_confirm }}"
                           hx-target="#question-list"
                           hx-swap="outerHTML"
-                          title="{% translate "Delete" %}">{% svg 'trash' "h-4 w-4" %} {% translate "Delete" %}</button>
+                          title="{% translate 'Delete' %}">{% svg 'trash' "h-4 w-4" %} {% translate "Delete" %}</button>
                 {% endif %}
               {% endif %}
             </div>

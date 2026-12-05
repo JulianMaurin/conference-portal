@@ -132,6 +132,20 @@ class TestQuestionListView:
         assert "htmx-indicator" in span_tag
         assert "display:none" not in span_tag.replace(" ", "").lower()
 
+    def test_vote_button_has_accessible_label_and_delete_requires_confirmation(
+        self,
+        client: Client,
+        user: CustomUser,
+        talk: Talk,
+        question: Question,
+    ) -> None:
+        """Vote button carries an aria-label and 44px size; author Delete carries hx-confirm."""
+        client.force_login(user)
+        html = client.get(reverse("talk_questions", args=[talk.pk])).content.decode()
+        assert 'aria-label="Upvote question"' in html
+        assert "w-11 h-11" in html
+        assert 'hx-confirm="Delete this question?"' in html
+
     def test_htmx_history_restore_returns_the_full_page(
         self,
         client: Client,

@@ -1,11 +1,17 @@
 {% load i18n %}
 {% load svg_tags %}
-<div class="flex flex-col items-center mr-6">
+{% translate "Remove upvote" as remove_vote_label %}
+{% translate "Upvote question" as add_vote_label %}
+<div class="flex flex-col items-center mr-3 sm:mr-6">
   <button type="button"
-          class="flex items-center justify-center w-10 h-10 rounded-full {% if question.user_voted %} bg-blue-100 text-brand-blue {% else %} bg-subtle hover:bg-surface {% endif %}"
+          class="flex items-center justify-center w-11 h-11 rounded-full {% if question.user_voted %} bg-blue-100 text-brand-blue {% else %} bg-subtle hover:bg-surface {% endif %}"
           hx-post="{% url 'question_vote' question.id %}"
           hx-vals='{"status_filter":"{{ status_filter }}"}'
           hx-target="#question-list"
-          hx-swap="outerHTML">{% svg 'arrow-up' "h-4 w-4" %}</button>
+          hx-swap="outerHTML"
+          title="{% if question.user_voted %}{{ remove_vote_label }}{% else %}{{ add_vote_label }}{% endif %}"
+          aria-label="{% if question.user_voted %}{{ remove_vote_label }}{% else %}{{ add_vote_label }}{% endif %}">
+    {% svg 'arrow-up' "h-4 w-4" %}
+  </button>
   <span class="font-bold mt-1">{{ question.vote_count }}</span>
 </div>

@@ -16,7 +16,7 @@ JavaScript is disabled.
   <select id="language-select"
           name="language"
           data-autosubmit="request"
-          class="bg-transparent border border-white/40 rounded-md px-2 py-1 text-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/50">
+          class="bg-transparent border border-white/40 rounded-md min-h-11 sm:min-h-9 px-2 py-1 text-base sm:text-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/50">
     {% for language in languages %}
       <option value="{{ language.code }}"
               {% if language.code == CURRENT_LANGUAGE %}selected{% endif %}>{{ language.name_local|capfirst }}</option>
