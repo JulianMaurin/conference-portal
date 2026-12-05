@@ -594,14 +594,23 @@ FIXTURE_DIRS = [BASE_DIR / "fixtures"]
 # --------------------------------------------------------------------------------------------------
 # EMAIL
 # --------------------------------------------------------------------------------------------------
-# https://docs.djangoproject.com/en/dev/ref/settings/#email-backend
-EMAIL_BACKEND = env("DJANGO_EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
-# https://docs.djangoproject.com/en/dev/ref/settings/#email-host
-EMAIL_HOST = env("EMAIL_HOST", default="localhost")
-# https://docs.djangoproject.com/en/dev/ref/settings/#email-port
-EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
-# https://docs.djangoproject.com/en/dev/ref/settings/#email-timeout
-EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=10)
+# https://docs.djangoproject.com/en/dev/ref/settings/#mailers
+# Django 6.1 replaces EMAIL_BACKEND, EMAIL_HOST, EMAIL_PORT and EMAIL_TIMEOUT with MAILERS, and
+# drops the old names in Django 2028. The env var names stay the same so no deployment changes.
+# Only the SMTP backend takes host, port and timeout: any other backend (Anymail, console, locmem)
+# rejects OPTIONS it does not know, so they are passed to SMTP alone.
+email_smtp_backend = "django.core.mail.backends.smtp.EmailBackend"
+email_backend = env("DJANGO_EMAIL_BACKEND", default=email_smtp_backend)
+email_options = (
+    {
+        "host": env("EMAIL_HOST", default="localhost"),
+        "port": env.int("EMAIL_PORT", default=1025),
+        "timeout": env.int("EMAIL_TIMEOUT", default=10),
+    }
+    if email_backend == email_smtp_backend
+    else {}
+)
+MAILERS = {"default": {"BACKEND": email_backend, "OPTIONS": email_options}}
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-from-email
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="webmaster@localhost")
 # https://docs.djangoproject.com/en/dev/ref/settings/#std-setting-SERVER_EMAIL
@@ -609,7 +618,7 @@ SERVER_EMAIL = env("SERVER_EMAIL", default="root@localhost")
 
 # https://anymail.dev/en/stable/esps/
 # https://anymail.dev/en/stable/esps/mailgun/
-if EMAIL_BACKEND == "anymail.backends.mailgun.EmailBackend":
+if email_backend == "anymail.backends.mailgun.EmailBackend":
     ANYMAIL_MAILGUN_API_KEY = env("MAILGUN_API_KEY")
     ANYMAIL_MAILGUN_API_URL = env(
         "MAILGUN_API_URL",
