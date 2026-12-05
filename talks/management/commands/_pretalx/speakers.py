@@ -19,21 +19,30 @@ if TYPE_CHECKING:
 # ------------------------------------------------------------------
 
 
-def stored_name(data: SubmissionSpeaker) -> str:
-    """Return the speaker name as stored: cut to the column's length."""
-    return data.name[:MAX_SPEAKER_NAME_LENGTH]
+def fit_name(name: str) -> str:
+    """Return a speaker name as stored: cut to the column's length."""
+    return name[:MAX_SPEAKER_NAME_LENGTH]
 
 
-def stored_avatar(data: SubmissionSpeaker) -> str:
+def fit_avatar(url: str) -> str:
     """
-    Return the avatar URL as stored, or "" when it does not fit the column.
+    Return an avatar URL as stored, or "" when it does not fit the column.
 
     A cut URL points nowhere, so a URL that is too long is dropped instead. PostgreSQL rejects an
     over-long value, and speakers are upserted in one batch before the per-talk savepoints, so one
     such URL used to abort the whole import.
     """
-    url = data.avatar_url or ""
     return url if len(url) <= MAX_IMAGE_URL_LENGTH else ""
+
+
+def stored_name(data: SubmissionSpeaker) -> str:
+    """Return the name of *data* as the speaker table stores it."""
+    return fit_name(data.name)
+
+
+def stored_avatar(data: SubmissionSpeaker) -> str:
+    """Return the avatar URL of *data* as the speaker table stores it."""
+    return fit_avatar(data.avatar_url or "")
 
 
 # ------------------------------------------------------------------

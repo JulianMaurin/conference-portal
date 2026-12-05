@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from talks.management.commands._pretalx.speakers import stored_avatar, stored_name
 from talks.management.commands._pretalx.talks import (
     _diff_talk_fields,
     map_presentation_type,
@@ -20,6 +21,8 @@ from talks.models import PendingPretalxChange, Talk
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from talks.management.commands._pretalx.context import ImportContext
     from talks.management.commands._pretalx.pretalx_models import SubmissionSpeaker
     from talks.management.commands._pretalx.submission import SubmissionData
@@ -30,12 +33,17 @@ if TYPE_CHECKING:
 # ------------------------------------------------------------------
 
 
-#: Speaker fields a detect run compares, as (model field, ``SubmissionSpeaker`` attribute). The same
-#: three that a direct import writes in ``batch_create_or_update_speakers``.
-_SPEAKER_PROFILE_FIELDS: tuple[tuple[str, str], ...] = (
-    ("name", "name"),
-    ("biography", "biography"),
-    ("avatar", "avatar_url"),
+def _stored_biography(speaker: SubmissionSpeaker) -> str:
+    return speaker.biography or ""
+
+
+#: Speaker fields a detect run compares, each with how a direct import stores it from a
+#: ``SubmissionSpeaker`` (``batch_create_or_update_speakers``). Comparing the raw Pretalx value
+#: instead would report a cut name or a dropped avatar URL as a change on every run.
+_SPEAKER_PROFILE_FIELDS: tuple[tuple[str, Callable[[SubmissionSpeaker], str]], ...] = (
+    ("name", stored_name),
+    ("biography", _stored_biography),
+    ("avatar", stored_avatar),
 )
 
 
@@ -82,8 +90,8 @@ def _speaker_changes(
 ) -> dict[str, dict[str, str]]:
     """Return ``{field: {"old", "new"}}`` for each profile field Pretalx changed."""
     changes: dict[str, dict[str, str]] = {}
-    for field, attribute in _SPEAKER_PROFILE_FIELDS:
-        fresh = getattr(speaker, attribute, "") or ""
+    for field, stored_value in _SPEAKER_PROFILE_FIELDS:
+        fresh = stored_value(speaker)
         if (stored[field] or "") != fresh:
             changes[field] = {"old": stored[field] or "", "new": fresh}
     return changes
@@ -173,9 +181,9 @@ def build_submission_payload(
         "speakers": [
             {
                 "code": sp.code,
-                "name": sp.name,
-                "biography": getattr(sp, "biography", "") or "",
-                "avatar_url": getattr(sp, "avatar_url", "") or "",
+                "name": stored_name(sp),
+                "biography": _stored_biography(sp),
+                "avatar_url": stored_avatar(sp),
             }
             for sp in submission_speakers
         ],

@@ -8,7 +8,14 @@ from model_bakery import baker
 from events.models import Event
 from talks.management.commands._pretalx.apply import apply_change
 from talks.management.commands._pretalx.pending import diff_speakers
-from talks.models import PendingPretalxChange, Room, Speaker, Talk
+from talks.models import (
+    MAX_IMAGE_URL_LENGTH,
+    MAX_SPEAKER_NAME_LENGTH,
+    PendingPretalxChange,
+    Room,
+    Speaker,
+    Talk,
+)
 from talks.tests._pretalx_factory import make_speaker
 
 
@@ -385,6 +392,55 @@ class TestSpeakerProfileChanges:
         same = make_speaker("SPK1", "Old Name", "Old bio", "https://a/old.jpg")
 
         assert diff_speakers(talk, [same]) == {"added": [], "removed": [], "updated": []}
+
+    def test_a_name_and_photo_too_long_to_store_are_not_a_change(self) -> None:
+        """
+        Pretalx keeps the long values, the table holds them fitted; that is not a rename.
+
+        Comparing the raw values reported the same speaker as changed on every detect run.
+        """
+        talk = baker.make(Talk, event=_make_event())
+        talk.speakers.add(
+            Speaker.objects.create(pretalx_id="SPK1", name="n" * MAX_SPEAKER_NAME_LENGTH)
+        )
+        fresh = make_speaker(
+            "SPK1", "n" * (MAX_SPEAKER_NAME_LENGTH + 50), "", "https://a/" + "x" * 3000
+        )
+
+        assert diff_speakers(talk, [fresh]) == {"added": [], "removed": [], "updated": []}
+
+    def test_apply_fits_raw_values_from_an_older_payload(self) -> None:
+        """A row detected before payloads were fitted still applies, instead of a DataError."""
+        talk, speaker = self._talk_with_speaker()
+        long_name = "n" * (MAX_SPEAKER_NAME_LENGTH + 50)
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="LONG-SPK",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs={},
+            speaker_diffs={
+                "added": [],
+                "removed": [],
+                "updated": [{"code": "SPK1", "name": long_name, "fields": {}}],
+            },
+            pretalx_payload={
+                "speakers": [
+                    {
+                        "code": "SPK1",
+                        "name": long_name,
+                        "biography": "",
+                        "avatar_url": "https://a/" + "x" * (MAX_IMAGE_URL_LENGTH + 1),
+                    },
+                ],
+            },
+        )
+
+        apply_change(change)
+
+        speaker.refresh_from_db()
+        assert speaker.name == long_name[:MAX_SPEAKER_NAME_LENGTH]
+        assert speaker.avatar == ""
 
     def test_apply_updates_the_profile_and_says_so(self) -> None:
         """Applying the row writes the new profile; the summary names the change."""

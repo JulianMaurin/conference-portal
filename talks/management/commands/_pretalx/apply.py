@@ -14,6 +14,7 @@ from django.db import transaction
 
 from talks.management.commands._pretalx.images import clear_generated_card
 from talks.management.commands._pretalx.rooms import resolve_or_create_room
+from talks.management.commands._pretalx.speakers import fit_avatar, fit_name
 from talks.models import (
     FAR_FUTURE,
     PendingPretalxChange,
@@ -266,14 +267,16 @@ def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
     Return the speaker for *snapshot*, created or brought up to date from it.
 
     Updating an existing speaker matches the direct import, which writes the profile on every run.
-    ``get_or_create`` here left a speaker who already existed with an old name or photo.
+    ``get_or_create`` here left a speaker who already existed with an old name or photo. The values
+    are fitted to the columns again: a row detected before the payload was fitted holds them raw,
+    and PostgreSQL rejects a value too long for its column.
     """
     speaker, _ = Speaker.objects.update_or_create(
         pretalx_id=snapshot["code"],
         defaults={
-            "name": snapshot.get("name", ""),
+            "name": fit_name(snapshot.get("name") or ""),
             "biography": snapshot.get("biography") or "",
-            "avatar": snapshot.get("avatar_url") or "",
+            "avatar": fit_avatar(snapshot.get("avatar_url") or ""),
         },
     )
     return speaker
