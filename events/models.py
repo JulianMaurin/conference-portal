@@ -9,7 +9,7 @@ from django.core.validators import (
     MinValueValidator,
     RegexValidator,
 )
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from .branding import event_media_icons, generate_event_icons, remove_event_icons
@@ -302,6 +302,16 @@ class Event(models.Model):
                 previous_icon_name = prev[0] or ""
                 previous_slug = prev[1] or ""
         super().save(*args, **kwargs)
+        if self._sync_icons(previous_icon_name, previous_slug):
+            # The post_save signal dropped the branding cache before the icon files changed. Outside
+            # a transaction that runs at once, and a render in between would cache the old icons
+            # again, so drop it once more now that the files are in place.
+            from event_talks.context_processors import invalidate_branding_cache  # noqa: PLC0415
+
+            transaction.on_commit(invalidate_branding_cache)
+
+    def _sync_icons(self, previous_icon_name: str, previous_slug: str) -> bool:
+        """Bring the generated favicon files in line with ``icon``; return whether any changed."""
         current_icon_name = self.icon.name or ""
         slug_changed = bool(previous_slug and previous_slug != self.slug)
         if slug_changed:
@@ -314,8 +324,11 @@ class Event(models.Model):
                 or not self.has_generated_icons
             ):
                 generate_event_icons(self.slug, current_icon_name)
+                return True
         elif previous_icon_name:
             remove_event_icons(self.slug)
+            return True
+        return slug_changed
 
     @property
     def has_generated_icons(self) -> bool:

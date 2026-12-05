@@ -455,3 +455,31 @@ class TestServiceWorkerView:
         cache_control = resp["Cache-Control"].lower()
         assert "private" in cache_control
         assert "no-store" in cache_control
+
+
+@pytest.mark.django_db(transaction=True)
+def test_branding_cache_is_dropped_after_the_icons_exist(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    A save outside a transaction drops the branding cache again once the icon files exist.
+
+    In autocommit the post_save signal drops the cache at once, before the icons are generated. A
+    render in between would cache the event without icons until the TTL ran out.
+    """
+    seen: list[bool] = []
+
+    def record() -> None:
+        seen.append(bool(event_media_icons("cache-order")))
+
+    monkeypatch.setattr("events.signals.invalidate_branding_cache", record)
+    monkeypatch.setattr("event_talks.context_processors.invalidate_branding_cache", record)
+    with override_settings(MEDIA_ROOT=tmp_path):
+        Event.objects.create(
+            name="Cache Order",
+            slug="cache-order",
+            icon=SimpleUploadedFile("icon.png", _make_png_bytes(), "image/png"),
+        )
+
+    assert seen == [False, True]
