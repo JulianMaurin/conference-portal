@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx2
 import pytest
+from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -576,3 +577,28 @@ def test_deactivated_superuser_is_still_authorized(
     adapter.set_selected_event(event)
 
     assert adapter.is_email_authorized("root@example.com") is True
+
+
+@pytest.mark.django_db
+class TestOlderVerifiedAddress:
+    """An address an account verified earlier still identifies that account."""
+
+    def test_superuser_by_older_address_can_log_in_by_email(
+        self, adapter: AccountAdapter, settings: Settings
+    ) -> None:
+        """A superuser reached through an older verified address keeps the superuser answer."""
+        settings.AUTHORIZED_EMAILS_WHITELIST = []
+        settings.EMAIL_VALIDATION_API_URL_FALLBACK = ""
+        admin = CustomUser.objects.create_superuser(email="new@example.com", password="x" * 20)
+        EmailAddress.objects.create(user=admin, email="old@example.com", verified=True)
+
+        assert adapter.can_login_by_email("old@example.com") is True
+
+    def test_language_follows_the_account_of_an_older_address(self) -> None:
+        """The login code sent to an older address uses the account's saved language."""
+        user = CustomUser.objects.create_user(email="new@example.com")
+        user.preferred_language = "de"
+        user.save(update_fields=["preferred_language"])
+        EmailAddress.objects.create(user=user, email="old@example.com", verified=True)
+
+        assert AccountAdapter._preferred_language_for("Old@Example.com") == "de"

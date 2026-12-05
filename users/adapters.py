@@ -345,14 +345,14 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
 
         UserModel = _user_model()  # noqa: N806  # NOSONAR(S117)
         try:
-            user = UserModel.objects.get(email=email)
-            if user.is_superuser:
-                logger.info("Admin authorized", email=email_hash)
-                return True
-        except UserModel.DoesNotExist:
-            pass
+            # ``for_login_email``, so an older verified address finds the account, as in the login.
+            user = UserModel.objects.for_login_email(email)
         except DatabaseError:  # pragma: no cover
             logger.exception("Database error checking privileged status", email=email_hash)
+            return False
+        if user is not None and user.is_superuser:
+            logger.info("Admin authorized", email=email_hash)
+            return True
         return False
 
     def _safe_call_validation_api(
@@ -492,8 +492,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         """Return the recipient's saved language preference, or "" if none/unknown."""
         UserModel = _user_model()  # noqa: N806  # NOSONAR(S117)
         try:
-            user = UserModel.objects.get(email=email.lower().strip())
-        except UserModel.DoesNotExist, DatabaseError:
+            # The login code can go to an older verified address, which ``for_login_email`` finds.
+            user = UserModel.objects.for_login_email(email)
+        except DatabaseError:
             return ""
         return getattr(user, "preferred_language", "") or ""
 
