@@ -336,15 +336,16 @@ If no DSN is set, the app does not start Sentry, so development and test runs se
 These default to safe production values, so the local `django-vars.env` relaxes them for HTTP
 development.
 
-| Variable                         | Default                             | Purpose                                                            |
-| -------------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
-| `SESSION_COOKIE_SECURE`          | `True`                              | Send the session cookie over HTTPS only. Dev file sets `False`.    |
-| `CSRF_COOKIE_SECURE`             | `True`                              | Send the CSRF cookie over HTTPS only. Dev file sets `False`.       |
-| `DJANGO_CSRF_TRUSTED_ORIGINS`    | `http://localhost,http://127.0.0.1` | Origins trusted for CSRF.                                          |
-| `SECURE_HSTS_SECONDS`            | `31536000`                          | HSTS max-age (1 year). Dev file sets `0` to disable HSTS.          |
-| `SECURE_HSTS_INCLUDE_SUBDOMAINS` | `True`                              | Apply HSTS to subdomains.                                          |
-| `SECURE_HSTS_PRELOAD`            | `False`                             | Opt in to the HSTS preload list. Off by default.                   |
-| `DATA_UPLOAD_MAX_NUMBER_FIELDS`  | `3000`                              | Max form fields per request (raised to manage many users at once). |
+| Variable                         | Default                             | Purpose                                                             |
+| -------------------------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| `SESSION_COOKIE_SECURE`          | `True`                              | Send the session cookie over HTTPS only. Dev file sets `False`.     |
+| `CSRF_COOKIE_SECURE`             | `True`                              | Send the CSRF cookie over HTTPS only. Dev file sets `False`.        |
+| `DJANGO_CSRF_TRUSTED_ORIGINS`    | `http://localhost,http://127.0.0.1` | Origins trusted for CSRF.                                           |
+| `SECURE_HSTS_SECONDS`            | `31536000`                          | HSTS max-age (1 year). Dev file sets `0` to disable HSTS.           |
+| `SECURE_HSTS_INCLUDE_SUBDOMAINS` | `True`                              | Apply HSTS to subdomains.                                           |
+| `SECURE_HSTS_PRELOAD`            | `False`                             | Opt in to the HSTS preload list. Off by default.                    |
+| `CSP_EXTRA_IMG_SRC`              | empty                               | More image hosts for the CSP, comma-separated. Pretalx is built in. |
+| `DATA_UPLOAD_MAX_NUMBER_FIELDS`  | `3000`                              | Max form fields per request (raised to manage many users at once).  |
 
 The code sets the other security headers, and no environment variable changes them. These are
 `X-Frame-Options: DENY`, content-type nosniff, the referrer policy, the cross-origin opener policy,

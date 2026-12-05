@@ -220,3 +220,10 @@ def test_conn_max_age_stays_configurable() -> None:
     """A WSGI deployment can still keep connections open by setting DJANGO_CONN_MAX_AGE."""
     expression = 's.DATABASES["default"]["CONN_MAX_AGE"]'
     assert _settings_in_fresh_process({"DJANGO_CONN_MAX_AGE": "30"}, expression) == 30  # noqa: PLR2004
+
+
+def test_extra_image_hosts_are_trimmed() -> None:
+    """Spaces after the commas, and blank entries, do not end up in the policy."""
+    expression = 's.SECURE_CSP["img-src"][-2:]'
+    env = {"CSP_EXTRA_IMG_SRC": "a.example, b.example, ,"}
+    assert _settings_in_fresh_process(env, expression) == ["a.example", "b.example"]

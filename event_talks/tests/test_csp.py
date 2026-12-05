@@ -69,3 +69,10 @@ def test_not_found_page_has_the_policy(client: Client) -> None:
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "script-src" in response.headers["Content-Security-Policy"]
+
+
+def test_talk_images_on_pretalx_may_load() -> None:
+    """The importer links talk images on Pretalx, so the policy must allow that host."""
+    img_src = settings.SECURE_CSP["img-src"]
+    assert "pretalx.com" in img_src
+    assert "*.pretalx.com" in img_src
