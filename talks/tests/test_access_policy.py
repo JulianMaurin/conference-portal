@@ -16,7 +16,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import Room, Speaker, Talk
+from talks.models import OpenSpaceSession, Room, Speaker, Talk
 from talks.models_qa import Question
 from talks.models_rating import AttendeeCalendarToken
 from talks.views_ical import sign_saved_calendar_token
@@ -50,6 +50,10 @@ CLOSED_ENDPOINTS = [
     ("saved_talks_ical", "none", "get"),
     ("saved_talks_feed_rotate", "none", "post"),
     ("saved_talks_feed_revoke", "none", "post"),
+    ("open_spaces_board", "none", "get"),
+    ("open_space_create", "none", "post"),
+    ("open_space_toggle_interest", "open_space", "post"),
+    ("open_space_cancel", "open_space", "post"),
     ("chair_grid", "none", "get"),
 ]
 
@@ -115,6 +119,14 @@ def test_endpoint_stays_closed_to_anonymous(
             user=baker.make(CustomUser, email="asker@example.com"),
         )
         url = reverse(url_name, kwargs={"question_id": question.pk})
+    elif kwarg_kind == "open_space":
+        proposer = baker.make(CustomUser, email="proposer@example.com")
+        session = OpenSpaceSession.objects.create(
+            event=public_talk.event,
+            proposer=proposer,
+            title="BoF",
+        )
+        url = reverse(url_name, kwargs={"session_id": session.pk})
     else:
         url = reverse(url_name)
 

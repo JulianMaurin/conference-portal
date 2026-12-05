@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 # Bump the version suffix if the cached values ever change shape, so old entries cannot be misread.
-_KEY_PREFIX: Final = "branding:v3"
+_KEY_PREFIX: Final = "branding:v4"
 _VERSION_KEY: Final = f"{_KEY_PREFIX}:version"
 # Long enough to absorb the HTMX polling, short enough that a change no signal reports (a
 # QuerySet.update(), a row edited in psql) shows up within a minute.
@@ -205,6 +205,18 @@ def _can_see_event_announcements(
     return member.is_superuser or is_member_or_staff
 
 
+def _can_join_event_open_spaces(
+    event: Event,
+    member: CustomUser | None,
+    *,
+    is_member_or_staff: bool,
+) -> bool:
+    """Return whether *member* may participate in Open Spaces on *event*."""
+    if not event.open_spaces_enabled or member is None:
+        return False
+    return member.is_superuser or is_member_or_staff or event.visibility == Event.Visibility.PUBLIC
+
+
 def _current_event_fields(
     request: HttpRequest,
     *,
@@ -230,6 +242,11 @@ def _current_event_fields(
         fields["year"] = str(event.year) if event.year else ""
         fields["logo_url"] = event.logo.url if event.logo else ""
         fields["media_icons"] = event_media_icons(event.slug)
+        fields["open_spaces_enabled"] = _can_join_event_open_spaces(
+            event,
+            member,
+            is_member_or_staff=is_member_or_staff,
+        )
         now = timezone.now()
         if _can_see_event_announcements(event, member, is_member_or_staff=is_member_or_staff):
             fields["announcements"] = list(
@@ -340,6 +357,7 @@ def branding(request: HttpRequest) -> dict[str, Any]:
             "brand_theme_color": DEFAULT_THEME_COLOR,
             "brand_media_icons": {},
             "brand_announcements": [],
+            "brand_open_spaces_enabled": False,
             "brand_assets_subdir": "",
             "brand_made_by_name": "",
             "brand_made_by_url": "",
@@ -367,6 +385,7 @@ def branding(request: HttpRequest) -> dict[str, Any]:
         "brand_theme_color": event["theme_color"] or DEFAULT_THEME_COLOR,
         "brand_media_icons": event["media_icons"],
         "brand_announcements": event["announcements"],
+        "brand_open_spaces_enabled": event["open_spaces_enabled"],
         "brand_assets_subdir": brand_assets_subdir(event["slug"]),
         "brand_made_by_name": event["made_by_name"],
         "brand_made_by_url": event["made_by_url"],

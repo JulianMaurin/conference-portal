@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from django_stubs_ext.db.models.manager import RelatedManager
 
     from events.models import Event
+    from talks.models_open_spaces import OpenSpaceSession
 
 
 # Lazy model reference, so this module does not import events.models for the relations and can
@@ -237,6 +238,7 @@ class CustomUser(AbstractUser):
     objects: ClassVar[CustomUserManager] = CustomUserManager()  # type: ignore[assignment]
 
     emailaddress_set: RelatedManager[EmailAddress]
+    interested_open_spaces: RelatedManager[OpenSpaceSession]
     tickets: RelatedManager[Ticket]
 
     class Meta:

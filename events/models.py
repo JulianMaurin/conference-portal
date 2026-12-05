@@ -156,6 +156,14 @@ class Event(models.Model):
         ),
     )
 
+    open_spaces_enabled: models.BooleanField[bool, bool] = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=_(
+            "Enable the attendee Open Spaces, BoF, and Lightning Talk signup board for this event.",
+        ),
+    )
+
     # ------------------------------------------------------------------
     # Branding / display fields
     # ------------------------------------------------------------------

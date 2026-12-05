@@ -16,6 +16,7 @@ from django.db.models.functions import Lower
 
 from staffing.models import AllocationRun, Assignment, GivenUp, SwapOffer, VolunteerProfile
 from talks.models import Speaker, Talk
+from talks.models_open_spaces import OpenSpaceSession
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
 from talks.models_rating import Rating, SavedTalk, TalkNote
@@ -44,6 +45,7 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     (Answer, "user", ()),
     (Talk, "session_chair", ()),
     (Speaker, "user", ()),
+    (OpenSpaceSession, "proposer", ()),
     # A talk assignment has a null shift and the other way round. SQL never matches a null in a
     # comparison, so each key only ever matches rows of its own kind.
     (Assignment, "user", (("talk", "role"), ("shift", "role"))),
@@ -87,6 +89,8 @@ HANDLED_ELSEWHERE: frozenset[tuple[str, str]] = frozenset(
         # the orphan so old links stop working on merge and the kept account keeps its own tokens.
         ("staffing.VolunteerCalendarToken", "user"),
         ("talks.AttendeeCalendarToken", "user"),
+        # M2M interests are copied directly onto the kept account below.
+        ("talks.OpenSpaceSession", "interested_users"),
     },
 )
 
@@ -120,6 +124,11 @@ def move_owned_rows(orphan: CustomUser, target: CustomUser) -> None:
             )
     _move_verified_emails(orphan, target)
     target.groups.add(*orphan.groups.all())
+    interested_session_ids = list(
+        OpenSpaceSession.objects.filter(interested_users=orphan).values_list("pk", flat=True),
+    )
+    if interested_session_ids:
+        target.interested_open_spaces.add(*interested_session_ids)
     target.user_permissions.add(*orphan.user_permissions.all())
 
 

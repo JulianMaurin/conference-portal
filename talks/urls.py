@@ -31,6 +31,12 @@ from .views_ical import (
 )
 from .views_kiosk import kiosk_view
 from .views_notes import export_notes_markdown, save_talk_note
+from .views_open_spaces import (
+    open_space_cancel_view,
+    open_space_create_view,
+    open_space_toggle_interest_view,
+    open_spaces_board_view,
+)
 from .views_qa import (
     QuestionCreateView,
     QuestionListView,
@@ -57,6 +63,18 @@ urlpatterns = [
     path("kiosk/<int:room_id>/", login_not_required(kiosk_view), name="kiosk_room"),
     path("speakers/", login_not_required(speaker_list_view), name="speaker_list"),
     path("speakers/<int:pk>/", login_not_required(speaker_detail_view), name="speaker_detail"),
+    path("open-spaces/", open_spaces_board_view, name="open_spaces_board"),
+    path("open-spaces/create/", open_space_create_view, name="open_space_create"),
+    path(
+        "open-spaces/<int:session_id>/interest/",
+        open_space_toggle_interest_view,
+        name="open_space_toggle_interest",
+    ),
+    path(
+        "open-spaces/<int:session_id>/cancel/",
+        open_space_cancel_view,
+        name="open_space_cancel",
+    ),
     # The staffing grid lived here when the only role was the session chair. Listed before the
     # talk routes, which would otherwise read "chairs" as a Pretalx code.
     path("chairs/", legacy_chair_grid_redirect, name="chair_grid"),

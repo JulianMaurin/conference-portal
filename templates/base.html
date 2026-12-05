@@ -158,6 +158,9 @@
               <a href="{% url 'speaker_list' %}" class="hover:underline">{% trans "Speakers" %}</a>
             {% endif %}
             {% if user.is_authenticated %}
+              {% if brand_open_spaces_enabled %}
+                <a href="{% url 'open_spaces_board' %}" class="hover:underline">{% trans "Open Spaces" %}</a>
+              {% endif %}
               {% if user.moderates_any_event %}
                 <a href="{% url 'staffing_grid' %}" class="hover:underline">{% trans "Staffing" %}</a>
               {% endif %}

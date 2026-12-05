@@ -1378,6 +1378,7 @@ def prefetch_streamings(talks: list[Talk]) -> None:
 # Rating + SavedTalk models live in talks.models_rating. Import them here so that importing
 # talks.models always registers every Talk-related model with Django. Migrations, admin
 # autodiscovery, and model_bakery all rely on that side effect.
+from talks.models_open_spaces import OpenSpaceSession  # noqa: E402
 from talks.models_pretalx import PendingPretalxChange  # noqa: E402
 from talks.models_rating import (  # noqa: E402
     COMMENT_MAX_LENGTH,
@@ -1409,6 +1410,7 @@ __all__ = [
     "NOTE_MAX_LENGTH",
     "TIMING_MARGIN",
     "AttendeeCalendarToken",
+    "OpenSpaceSession",
     "PendingPretalxChange",
     "Rating",
     "RatingStats",

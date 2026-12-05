@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% load saved_tags %}
+{% block title %}
+  {% trans "Open Spaces & Lightning Talks" %} | {{ brand_title }}
+{% endblock title %}
+{% block content %}
+  <div class="max-w-4xl mx-auto pb-2">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h1 class="text-2xl font-bold text-heading">{% trans "Open Spaces & Lightning Talks" %}</h1>
+      {% if events|length > 1 and selected_event %}
+        <form method="get">
+          <label class="sr-only" for="open-spaces-event">{% trans "Select event" %}</label>
+          <select id="open-spaces-event"
+                  name="event"
+                  class="form-select"
+                  data-autosubmit>
+            {% for ev in events %}
+              <option value="{{ ev.pk }}"
+                      {% if ev.pk == selected_event.pk %}selected{% endif %}>{{ ev.name }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      {% endif %}
+    </div>
+    {% if messages %}
+      <div class="space-y-2 mb-4" aria-live="polite" aria-atomic="true">
+        {% for message in messages %}
+          <div class="{% if 'success' in message.tags %}alert-success{% elif 'error' in message.tags %}alert-error{% elif 'warning' in message.tags %}alert-warning{% else %}alert-info{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if selected_event %}
+      <details class="filter-panel mb-6">
+        <summary class="filter-summary font-semibold text-heading">{% trans "Propose a session" %}</summary>
+        <form method="post"
+              action="{% url 'open_space_create' %}"
+              class="px-4 pb-4 space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="event" value="{{ selected_event.pk }}" />
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label for="os-kind" class="form-label">{% trans "Format" %}</label>
+              <select id="os-kind" name="kind" class="form-select w-full">
+                {% for value, label in kind_choices %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label for="os-location" class="form-label">{% trans "Room or location (optional)" %}</label>
+              <input id="os-location"
+                     type="text"
+                     name="room_or_location"
+                     maxlength="120"
+                     class="form-input w-full" />
+            </div>
+            <div>
+              <label for="os-starts-at" class="form-label">{% trans "Start time (optional)" %}</label>
+              <input id="os-starts-at"
+                     type="datetime-local"
+                     name="starts_at"
+                     class="form-input w-full" />
+            </div>
+          </div>
+          <div>
+            <label for="os-title" class="form-label">{% trans "Title" %}</label>
+            <input id="os-title"
+                   type="text"
+                   name="title"
+                   maxlength="200"
+                   required
+                   class="form-input w-full" />
+          </div>
+          <div>
+            <label for="os-description" class="form-label">{% trans "Description (optional)" %}</label>
+            <textarea id="os-description"
+                      name="description"
+                      rows="3"
+                      maxlength="2000"
+                      class="form-input w-full text-base sm:text-sm"></textarea>
+          </div>
+          <button type="submit" class="btn-primary min-h-11 px-4 rounded-lg text-sm">
+            {% trans "Post session" %}
+          </button>
+        </form>
+      </details>
+      {% if sessions %}
+        <div class="space-y-4">
+          {% for session in sessions %}
+            {% with is_interested=session.pk|is_in:interested_ids interested_count=session.interest_count %}
+              {% if session.proposer_id == user.pk or user_is_moderator %}
+                {% include "talks/partials/open_space_card.html" with can_cancel=True %}
+              {% else %}
+                {% include "talks/partials/open_space_card.html" with can_cancel=False %}
+              {% endif %}
+            {% endwith %}
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="bg-surface p-6 rounded text-center text-subtle">
+          {% trans "No Open Spaces or Lightning Talks proposed yet. Be the first!" %}
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="bg-surface p-6 rounded text-center text-subtle">
+        {% trans "Open Spaces are not enabled for your current events." %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

@@ -1,0 +1,67 @@
+{% load i18n %}
+<article id="open-space-{{ session.pk }}"
+         class="card-compact {% if session.is_cancelled %}opacity-60{% endif %}">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-2 text-xs mb-1">
+        <span class="badge badge-blue">{{ session.get_kind_display }}</span>
+        {% if session.room_or_location %}
+          <span class="badge badge-gray">{{ session.room_or_location }}</span>
+        {% endif %}
+        {% if session.starts_at %}
+          <span class="badge badge-gray">{{ session.starts_at|date:"D, H:i" }}</span>
+        {% endif %}
+        {% if session.is_cancelled %}
+          <span class="badge badge-red">{% trans "Cancelled" %}</span>
+        {% endif %}
+      </div>
+      <h2 class="text-lg font-semibold text-heading">{{ session.title }}</h2>
+      {% if session.description %}
+        <p class="text-sm text-muted mt-1 whitespace-pre-line">{{ session.description }}</p>
+      {% endif %}
+      <p class="text-xs text-subtle mt-2">
+        {% blocktrans with proposer=session.proposer_display_name %}Proposed by {{ proposer }}{% endblocktrans %}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      {% if not session.is_cancelled %}
+        <form method="post"
+              action="{% url 'open_space_toggle_interest' session.pk %}"
+              hx-post="{% url 'open_space_toggle_interest' session.pk %}"
+              hx-target="#open-space-{{ session.pk }}"
+              hx-swap="outerHTML"
+              hx-disable="find button[type='submit']">
+          {% csrf_token %}
+          <button type="submit"
+                  aria-pressed="{% if is_interested %}true{% else %}false{% endif %}"
+                  class="{% if is_interested %}btn-primary{% else %}btn-secondary{% endif %} inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-1.5 rounded text-sm">
+            <span>
+              {% if is_interested %}
+                {% trans "Interested" %}
+              {% else %}
+                {% trans "Join" %}
+              {% endif %}
+            </span>
+            <span class="font-bold">({{ interested_count }})</span>
+          </button>
+        </form>
+      {% endif %}
+      {% if can_cancel and not session.is_cancelled %}
+        {% translate "Cancel this session?" as cancel_confirm %}
+        <form method="post"
+              action="{% url 'open_space_cancel' session.pk %}"
+              hx-post="{% url 'open_space_cancel' session.pk %}"
+              hx-target="#open-space-{{ session.pk }}"
+              hx-swap="outerHTML"
+              hx-confirm="{{ cancel_confirm }}"
+              hx-disable="find button[type='submit']">
+          {% csrf_token %}
+          <button type="submit"
+                  class="btn-danger inline-flex items-center justify-center min-h-11 sm:min-h-9 px-3 py-1.5 rounded text-sm">
+            {% trans "Cancel" %}
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</article>
