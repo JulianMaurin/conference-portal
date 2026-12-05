@@ -14,9 +14,11 @@ from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.account.models import EmailAddress
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.providers.base.constants import AuthProcess
 from django.conf import settings
 from django.contrib import messages
+from django.db import transaction
 from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 
@@ -222,12 +224,16 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         """
         Merge an orphan social-only account into the authenticated user.
 
-        When a user with an API-validated email tries to link Discord but the
-        Discord account already belongs to a different (orphan) user, this method:
+        When a user with an API-validated email tries to link Discord but the Discord account
+        already belongs to a different (orphan) user, this method:
         1. Verifies the current user has a validated email.
-        2. Transfers event associations and every row the orphan owns.
-        3. Reassigns the SocialAccount to the current user.
-        4. Deletes the orphan user.
+        2. Verifies the other account is a Discord-only orphan (see ``_is_mergeable_orphan``).
+        3. Transfers event associations and every row the orphan owns.
+        4. Reassigns the SocialAccount to the current user.
+        5. Deletes the orphan user.
+
+        A declined merge returns without changing anything, and allauth then reports that the
+        Discord account is connected to a different account.
         """
         current_user = cast("CustomUser", request.user)
         orphan_user = cast("CustomUser", sociallogin.user)
@@ -246,6 +252,70 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if not adapter.can_login_by_email(verified_email, allow_public=False):
             return
 
+        if not self._is_mergeable_orphan(current_user, orphan_user, sociallogin):
+            logger.warning(
+                "Discord merge declined: the other account is not a Discord-only orphan",
+                orphan_pk=orphan_user.pk,
+                target_pk=current_user.pk,
+            )
+            return
+
+        # Closed before the redirect below is raised: an exception leaving the block would roll the
+        # merge back while the user is told it succeeded.
+        with transaction.atomic():
+            orphan_pk = self._absorb_orphan(current_user, orphan_user, sociallogin)
+
+        logger.info(
+            "Merged orphan Discord account into authenticated user",
+            orphan_pk=orphan_pk,
+            target_pk=current_user.pk,
+        )
+
+        messages.success(
+            request,
+            _("Your Discord account has been linked and the duplicate account removed."),
+            extra_tags="connections",
+        )
+        raise ImmediateHttpResponse(redirect("socialaccount_connections"))
+
+    def _is_mergeable_orphan(
+        self,
+        current_user: CustomUser,
+        orphan_user: CustomUser,
+        sociallogin: SocialLogin,
+    ) -> bool:
+        """
+        Return whether *orphan_user* is an account the merge may delete.
+
+        The merge deletes the other account, so it has to be one that exists only because of this
+        Discord login. An account with a password was set up on purpose by an admin, and one with
+        another social login would lose that login. Admin rights an admin granted by hand would be
+        lost too, unless the kept account already has them or the Discord roles grant them again.
+        Those accounts stay, and an admin merges them by hand if needed.
+        """
+        if orphan_user.has_usable_password():
+            return False
+        matched = self._matched_roles(sociallogin)
+        grants_superuser = current_user.is_superuser or bool(matched & self._admin_roles)
+        grants_staff = (
+            grants_superuser or current_user.is_staff or bool(matched & self._staff_roles)
+        )
+        if (orphan_user.is_superuser and not grants_superuser) or (
+            orphan_user.is_staff and not grants_staff
+        ):
+            return False
+        other_logins = SocialAccount.objects.filter(user=orphan_user).exclude(
+            pk=sociallogin.account.pk,
+        )
+        return not other_logins.exists()
+
+    def _absorb_orphan(
+        self,
+        current_user: CustomUser,
+        orphan_user: CustomUser,
+        sociallogin: SocialLogin,
+    ) -> int:
+        """Move everything *orphan_user* holds to *current_user*, delete it, and return its pk."""
         # Transfer event associations. Recorded as a transfer rather than re-deriving a source:
         # the original grant belonged to the account being merged away, and guessing would
         # misreport a ticket holder as an open registration or the other way round.
@@ -267,21 +337,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
 
         # Delete the orphan user. What cascades now is its EmailAddress rows and the duplicates
         # ``move_owned_rows`` left behind.
-        orphan_pk = orphan_user.pk
+        orphan_pk: int = orphan_user.pk
         orphan_user.delete()
-
-        logger.info(
-            "Merged orphan Discord account into authenticated user",
-            orphan_pk=orphan_pk,
-            target_pk=current_user.pk,
-        )
-
-        messages.success(
-            request,
-            _("Your Discord account has been linked and the duplicate account removed."),
-            extra_tags="connections",
-        )
-        raise ImmediateHttpResponse(redirect("socialaccount_connections"))
+        return orphan_pk
 
     @staticmethod
     def _require_verified_email(sociallogin: SocialLogin) -> None:

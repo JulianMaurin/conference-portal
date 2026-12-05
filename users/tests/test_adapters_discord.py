@@ -1,7 +1,7 @@
 """Tests for the Discord social account adapter."""
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import httpx2
@@ -24,6 +24,10 @@ from events.models import Event
 from users.adapters import AccountAdapter
 from users.adapters_social import SocialAccountAdapter, _DiscordNotInGuildError
 from users.models import EventAccessGrant
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 pytestmark = pytest.mark.django_db
@@ -985,6 +989,106 @@ class TestTryMergeAccounts:
         current_user.refresh_from_db()
         assert current_user.is_superuser is True
         assert current_user.is_staff is True
+
+
+def _make_password_admin(user: Any) -> None:
+    user.is_superuser = True
+    user.is_staff = True
+    user.set_password("an-admin-password")
+
+
+def _make_manual_superuser(user: Any) -> None:
+    user.is_superuser = True
+    user.is_staff = True
+
+
+def _make_manual_staff(user: Any) -> None:
+    user.is_staff = True
+
+
+def _add_second_login(user: Any) -> None:
+    SocialAccount.objects.create(user=user, provider="discord", uid="second-login", extra_data={})
+
+
+class TestMergeOnlyDeletesOrphans:
+    """The merge deletes the other account, so it refuses one that is more than an orphan."""
+
+    @staticmethod
+    def _merge(
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        current_user: Any,
+        orphan: Any,
+        roles: list[str],
+    ) -> bool:
+        """Run the merge and return whether it went through."""
+        sa = SocialAccount.objects.create(
+            user=orphan, provider="discord", uid="orphan-uid", extra_data={"matched_roles": roles}
+        )
+        sl = MagicMock()
+        sl.account = sa
+        sl.user = orphan
+        request = rf.get("/")
+        request.user = current_user
+        _add_session(request)
+        with patch("users.adapters_social.get_account_adapter") as get_adapter:
+            get_adapter.return_value.can_login_by_email.return_value = True
+            try:
+                adapter._try_merge_accounts(request, sl)
+            except ImmediateHttpResponse:
+                return True
+        return False
+
+    @pytest.mark.parametrize(
+        ("prepare", "roles"),
+        [
+            pytest.param(_make_password_admin, ["organiser"], id="password"),
+            pytest.param(_make_manual_superuser, ["attendee"], id="superuser_not_from_roles"),
+            pytest.param(_make_manual_staff, ["attendee"], id="staff_not_from_roles"),
+            pytest.param(_add_second_login, ["attendee"], id="second_social_login"),
+        ],
+    )
+    @pytest.mark.usefixtures("discord_settings")
+    def test_refuses_an_account_that_is_more_than_an_orphan(
+        self,
+        prepare: Callable[[Any], None],
+        roles: list[str],
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        user_model: type[Any],
+    ) -> None:
+        """Nothing changes, and the other account keeps its rows and its Discord login."""
+        current_user = user_model.objects.create_user(email="me@test.com")
+        orphan = user_model.objects.create_user(email="orphan@test.com")
+        prepare(orphan)
+        orphan.save()
+        event = Event.objects.create(slug="evt", name="E", year=2026)
+        orphan.events.add(event)
+
+        assert self._merge(adapter, rf, current_user, orphan, roles) is False
+
+        assert user_model.objects.filter(pk=orphan.pk).exists()
+        assert SocialAccount.objects.get(uid="orphan-uid").user_id == orphan.pk
+        assert not current_user.events.exists()
+
+    @pytest.mark.usefixtures("discord_settings")
+    def test_merges_a_superuser_whose_rights_come_from_discord(
+        self,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        user_model: type[Any],
+    ) -> None:
+        """A Discord admin role grants the same rights to the kept account, so nothing is lost."""
+        current_user = user_model.objects.create_user(email="me@test.com")
+        orphan = user_model.objects.create_user(email="orphan@test.com")
+        _make_manual_superuser(orphan)
+        orphan.save()
+
+        assert self._merge(adapter, rf, current_user, orphan, ["organiser"]) is True
+
+        current_user.refresh_from_db()
+        assert current_user.is_superuser is True
+        assert not user_model.objects.filter(pk=orphan.pk).exists()
 
 
 # ---------------------------------------------------------------------------
