@@ -293,12 +293,14 @@ The app renders talk social cards with a font that you can change.
 | `DJANGO_DATABASE_LOG_LEVEL` | `ERROR`          | Level for `django.db.backends`.                                    |
 | `DJANGO_LOGS_DIR`           | `<project>/logs` | Directory for rotating JSON log files.                             |
 | `LOG_EMAIL_HASH`            | `True`           | Hash email addresses in logs instead of writing them in the clear. |
+| `LOG_EMAIL_HASH_KEY`        | empty            | Key for those hashes. Empty uses `DJANGO_SECRET_KEY`.              |
 
 !!! info "Email privacy in logs"
 
-    With `LOG_EMAIL_HASH=True`, the logs record each email address as a SHA-256 hash, not as plain text.
-    Log files therefore do not leak attendee addresses. [Authentication](authentication.md) tells more
-    about this.
+    With `LOG_EMAIL_HASH=True`, the logs record each email address as a keyed SHA-256 hash (an HMAC),
+    not as plain text. Without the key, nobody can match a list of known addresses against the logs. Set
+    `LOG_EMAIL_HASH_KEY` to keep the hashes stable when you rotate `DJANGO_SECRET_KEY`. Log files
+    therefore do not leak attendee addresses. [Authentication](authentication.md) tells more about this.
 
 ## Error tracking (Sentry)
 

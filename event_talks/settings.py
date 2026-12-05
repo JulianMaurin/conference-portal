@@ -632,6 +632,10 @@ if email_backend == "anymail.backends.mailgun.EmailBackend":
 # https://docs.djangoproject.com/en/dev/topics/logging
 # --------------------------------------------------------------------------------------------------
 LOG_EMAIL_HASH = env.bool("LOG_EMAIL_HASH", default=True)
+# Key for the email hashes in logs (an HMAC, see utils.email_utils.hash_email). Empty falls back to
+# SECRET_KEY. A key of its own keeps the hashes stable when SECRET_KEY is rotated, so log lines from
+# before and after still match up.
+LOG_EMAIL_HASH_KEY = env("LOG_EMAIL_HASH_KEY", default="")
 
 # Ensure log directory exists
 log_dir = Path(env("DJANGO_LOGS_DIR", default=BASE_DIR / "logs"))

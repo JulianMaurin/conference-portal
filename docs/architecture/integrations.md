@@ -146,9 +146,11 @@ directory (`django.log`, `error.log`, and a dedicated `auth.log` for authenticat
 loggers (`event_talks`, `users`, `talks`, `auth`) have their levels controlled by `LOG_LEVEL` and
 `AUTH_LOG_LEVEL`.
 
-Email addresses are never logged in clear text. `utils/email_utils.py` provides `hash_email()` (a
-SHA-256 hex digest) and `obfuscate_email()` (a masked form for display), and `LOG_EMAIL_HASH`
-(default on) keeps log records using the hashed form. The same privacy stance carries over to
-Sentry: when `SENTRY_DSN` is set, `SENTRY_SEND_DEFAULT_PII` defaults to off. The SDK's
-`data_collection` option then sends no user identity, no cookies, and no request bodies
+By default, email addresses are not logged in clear text. `utils/email_utils.py` provides
+`hash_email()` and `obfuscate_email()` (a masked form for display). `hash_email()` is a keyed
+SHA-256 hash (HMAC) with `LOG_EMAIL_HASH_KEY`, or `SECRET_KEY` when that is empty. A plain hash
+could be matched against a list of known addresses, such as the attendee list. The key prevents
+that. `LOG_EMAIL_HASH` (default on) keeps log records using the hashed form. The same privacy stance
+carries over to Sentry: when `SENTRY_DSN` is set, `SENTRY_SEND_DEFAULT_PII` defaults to off. The
+SDK's `data_collection` option then sends no user identity, no cookies, and no request bodies
 (`event_talks/sentry_options.py`), unless explicitly opted in.

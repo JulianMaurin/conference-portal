@@ -1,11 +1,28 @@
 """Utility functions for handling email addresses."""
 
-import hashlib
+from django.conf import settings
+from django.utils.crypto import salted_hmac
+
+
+#: Separates this use of the key from every other HMAC Django computes with it.
+_HASH_SALT = "utils.email_utils.hash_email"
 
 
 def hash_email(email: str) -> str:
-    """Create a SHA-256 hash of an email address."""
-    return hashlib.sha256(email.encode()).hexdigest()
+    """
+    Return a keyed SHA-256 hash (HMAC) of an email address, for logs.
+
+    A plain SHA-256 is reversible for anyone with a list of candidate addresses, such as the
+    attendee list: hash each one and look for matches. Keyed with ``LOG_EMAIL_HASH_KEY`` (or
+    ``SECRET_KEY`` when that is unset), the hashes only match up for someone who also holds the key.
+    The same address still always gives the same hash, so one person's log lines can be followed.
+
+    The address is stripped and lowercased first, so a differently typed address of the same person
+    does not look like someone else.
+    """
+    key = getattr(settings, "LOG_EMAIL_HASH_KEY", "") or settings.SECRET_KEY
+    normalized = email.strip().lower()
+    return salted_hmac(_HASH_SALT, normalized, secret=key, algorithm="sha256").hexdigest()
 
 
 def _mask_token(s: str) -> str:

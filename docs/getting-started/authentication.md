@@ -227,7 +227,7 @@ The display name can also come from the ticket, as described in
 Attendee emails are personal data, so the project avoids writing them in the clear:
 
 - **Hashed in logs.** When `LOG_EMAIL_HASH=True` (the default), authentication and account events
-    log a SHA-256 hash of the email via `hash_email()` in
+    log a keyed SHA-256 hash (HMAC) of the email via `hash_email()` in
     [`utils/email_utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/utils/email_utils.py),
     not the address itself. Auth events go to a dedicated rotating `auth.log`.
 - **Masked in public output.** Where an email might be shown to other users (for example a Q&A

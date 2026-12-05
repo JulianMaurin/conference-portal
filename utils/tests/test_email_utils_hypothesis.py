@@ -1,11 +1,18 @@
 """Property-based tests for utils.email_utils using Hypothesis."""
 
+import hashlib
+from typing import TYPE_CHECKING
+
 from hypothesis import (
     given,
     strategies as st,
 )
 
 from utils.email_utils import _mask_token, hash_email, obfuscate_email
+
+
+if TYPE_CHECKING:
+    from pytest_django import Settings
 
 
 SHA256_HEX_LENGTH = 64
@@ -122,5 +129,33 @@ class TestHashEmailProperties:
     @given(st.emails(), st.emails())
     def test_different_inputs_different_hashes(self, email_a: str, email_b: str) -> None:
         """Different emails produce different hashes (collision-free for practical purposes)."""
-        if email_a != email_b:
+        if email_a.strip().lower() != email_b.strip().lower():
             assert hash_email(email_a) != hash_email(email_b)
+
+
+class TestHashEmailIsKeyed:
+    """The hash depends on a secret key, so a list of addresses cannot be matched against it."""
+
+    def test_not_a_plain_sha256(self) -> None:
+        """Hashing a known address without the key does not reproduce the logged value."""
+        email = "ada@example.com"
+        assert hash_email(email) != hashlib.sha256(email.encode()).hexdigest()
+
+    def test_another_key_gives_another_hash(self, settings: Settings) -> None:
+        """The value is tied to the key, so a leaked log alone does not reveal addresses."""
+        settings.LOG_EMAIL_HASH_KEY = "first-key"
+        first = hash_email("ada@example.com")
+        settings.LOG_EMAIL_HASH_KEY = "second-key"
+        assert hash_email("ada@example.com") != first
+
+    def test_falls_back_to_secret_key(self, settings: Settings) -> None:
+        """Without a dedicated key, SECRET_KEY keys the hash."""
+        settings.LOG_EMAIL_HASH_KEY = ""
+        settings.SECRET_KEY = "secret-one"
+        first = hash_email("ada@example.com")
+        settings.SECRET_KEY = "secret-two"
+        assert hash_email("ada@example.com") != first
+
+    def test_same_person_same_hash(self) -> None:
+        """Case and surrounding spaces do not make the same address look like another person."""
+        assert hash_email(" Ada@Example.com ") == hash_email("ada@example.com")
