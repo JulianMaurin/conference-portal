@@ -81,9 +81,13 @@ jobs:
 
       - name: Tests (pytest)
         # Defaults are CI-safe: SQLite DB, plain StaticFilesStorage, unsafe-secret-key.
+        #
+        # The coverage floor sits here and not in pyproject.toml: pytest-cov applies a configured
+        # floor to every run, so "pytest -k one_test" would always fail it. Coverage was 98.83% when
+        # the floor was set; raise it as coverage grows, never lower it to make a change pass.
         run: |
           mkdir -p reports
-          uv run --no-build pytest
+          uv run --no-build pytest --cov-fail-under=98
 
   # The same suite against PostgreSQL 18, which is what production runs. SQLite ignores
   # max_length, makes select_for_update a no-op, and differs on constraints, time zone casts and
