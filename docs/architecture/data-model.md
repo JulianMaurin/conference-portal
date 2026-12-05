@@ -83,13 +83,31 @@ Key fields:
     disables API validation. Skipped entirely for a `public` event, which accepts any email.
 - `show_rating_summary` - whether regular users see the average rating and count. The event's
     moderators always see summaries.
-- Branding URLs: `main_website_url`, `imprint_url`, `code_of_conduct_url`, `privacy_policy_url`,
-    `venue_url`, `transcriptions_url`, plus `logo_svg_name`, `made_by_name`, `made_by_url`.
+- `open_spaces_enabled` - opt-in flag enabling the attendee Open Spaces, BoF, and Lightning Talk
+    signup board (`/talks/open-spaces/`) for the event.
+- Branding & media fields: `main_website_url`, `imprint_url`, `code_of_conduct_url`,
+    `privacy_policy_url`, `venue_url`, `transcriptions_url`, `logo` (uploaded SVG/PNG/WebP),
+    `logo_svg_name` (bundled SVG fallback), `icon` (512x512 source icon from which Pillow generates
+    favicons and PWA icons in `MEDIA_ROOT`), `theme_color` (6-digit hex), `default_talk_image`,
+    `made_by_name`, `made_by_url`.
 - `pretalx_url` - the Pretalx event base URL. The properties `pretalx_schedule_url` and
     `pretalx_speakers_url` derive the schedule and speaker pages from it.
 
-Relationships: reverse `talks`, `rooms`, `tickets`, `pending_pretalx_changes`, and `users`
-(many-to-many with `CustomUser`).
+Relationships: reverse `talks`, `rooms`, `tickets`, `pending_pretalx_changes`,
+`social_card_templates`, `announcements`, `open_space_sessions`, and `users` (many-to-many with
+`CustomUser`).
+
+### SocialCardTemplate
+
+Per-event background PNG template and optional hex text color palette (`title_color`,
+`speaker_color`, `code_color`, `is_active`) uploaded via an inline on `EventAdmin`. Used by
+`TalkImageGenerator` before falling back to `MEDIA_ROOT/social_card_templates/<slug>/`.
+
+### Announcement
+
+Short event-scoped banner for live conference updates (`message`, `level` of `info` / `warning` /
+`urgent`, optional `link_url`, `link_label`, `starts_at`, `ends_at`, `is_active`). Active in-window
+banners are cached in the branding context and invalidated on save or delete.
 
 ## talks app
 
@@ -104,8 +122,9 @@ Source:
 A room where talks happen. Rooms are event-scoped, not global.
 
 Key fields: `event` (required, `on_delete=PROTECT`), `name`, `pretalx_id` (the stable Pretalx
-`slot.room.id`; null for manually created or legacy rooms), `description`, `capacity`, and
-`slido_link`.
+`slot.room.id`; null for manually created or legacy rooms), `description`, `capacity`, `slido_link`,
+`capacity_status` (`open`, `filling`, `full`), and `capacity_status_updated_at` (live fullness flags
+auto-expire back to `open` after 90 minutes via `live_capacity_status`).
 
 !!! info "Room constraints"
 
@@ -134,7 +153,9 @@ one-minute start margin), which is how unrecorded talks fall back to the room's 
 A conference speaker.
 
 Key fields: `name`, `biography`, `avatar` (URL), optional `gender` (text choices) with
-`gender_self_description`, `pronouns`, and `pretalx_id` (unique, the match key for imports).
+`gender_self_description`, `pronouns`, `pretalx_id` (unique, the match key for imports), and
+optional `user` (`on_delete=SET_NULL`, linking a speaker to a portal account so they can post
+official Q&A answers on their own talks).
 
 Relationships: many-to-many with `Talk` (reverse `talks`).
 
@@ -209,6 +230,24 @@ Key fields: `user` (`on_delete=CASCADE`), `talk` (`on_delete=CASCADE`), `created
 `SavedTalk.talk_ids_for(user)` returns the set of saved talk ids for fast membership checks in list
 templates.
 
+### AttendeeCalendarToken
+
+Revocable per-user token (`user` OneToOneField, `token`, `created_at`, `rotated_at`) backing the
+signed subscribable saved-talks iCalendar feed (`/talks/saved/feed/<signed_token>.ics`). Rotating or
+deleting the row invalidates earlier links immediately.
+
+### TalkNote
+
+A private per-talk Markdown note owned strictly by one attendee (`user`, `talk`, `content` up to
+10,000 characters, `created_at`, `updated_at`), with `unique_user_talk_note` per `(user, talk)`.
+Exportable at `/talks/notes/export.md` and preserved on account merge.
+
+### OpenSpaceSession
+
+An attendee-proposed hallway session (`event`, `proposer`, `kind` of `open_space` / `bof` /
+`lightning`, `title`, `description`, `room_or_location`, `starts_at`, `interested_users` M2M,
+`is_cancelled`, `created_at`) for events with `open_spaces_enabled=True`.
+
 ### Question
 
 A question asked about a talk. Part of the live Q&A feature.
@@ -241,14 +280,13 @@ Key fields: `question` (`on_delete=CASCADE`), `user` (`on_delete=CASCADE`), `cre
 
 ### Answer
 
-The written text of an answer to a question. This is an **admin-only** model: there is no public
-page that creates an `Answer`, so most questions are resolved by a moderator flipping
-[`Question.status`](#question) to `answered` rather than by storing answer text here. Rows are
-created through the Django admin (an inline on the question), where an organizer can record the
-actual reply.
+The written text of an answer to a question. Speakers (linked to a portal account via
+`Speaker.user`) and event moderators can publish official answers directly on the Q&A and talk
+detail pages (`create_answer` at `/talks/questions/<id>/answer/`), and organizers can also manage
+answers inline on `QuestionAdmin`.
 
 Key fields: `question` (`on_delete=CASCADE`), `content` (max 2000 characters), `user`
-(`on_delete=SET_NULL`), `is_official` (flags a speaker or organizer answer), `created_at`,
+(`on_delete=SET_NULL`), `is_official` (flags a speaker or moderator answer), `created_at`,
 `updated_at`.
 
 Saving an answer flips the parent question to `answered` unless it was already `rejected`.
@@ -404,6 +442,17 @@ Key fields:
 - `proposal` - the plan as JSON: what to add, keep, and remove, each naming its duty.
 - `report` - the explanations as JSON: open spots, wishes not granted, and loads.
 
+### SwapOffer
+
+Peer-to-peer shift or talk hand-off offer created by an assigned volunteer (`assignment`,
+`offered_by`, optional `target_user`, `status` of `open` / `accepted` / `cancelled`, `note`,
+`accepted_by`, `created_at`, `resolved_at`).
+
+### VolunteerCalendarToken
+
+Revocable per-volunteer token (`user` OneToOneField, `token`, `created_at`, `rotated_at`) backing
+the signed volunteer duties iCalendar feed (`/staffing/calendar/<signed_token>.ics`).
+
 ## users app
 
 Source:
@@ -437,3 +486,8 @@ that event. The login flow creates it from the ticket id that the validation API
 
 Key fields: `user` (`on_delete=CASCADE`), `event` (`on_delete=CASCADE`), `ticket_id`, `created_at`.
 The `unique_ticket_per_event` constraint keeps each ticket id unique within an event.
+
+### EventAccessGrant
+
+Audit record tracking how a user received access to an event (`user`, `event`, `source` such as
+ticket validation, Discord role, admin grant, or account merge transfer, `created_at`).

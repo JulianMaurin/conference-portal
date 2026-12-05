@@ -132,15 +132,17 @@ The unauthenticated endpoint `/ht/` reports liveness, backed by
 [django-health-check](https://github.com/revsys/django-health-check) (`health_check` in
 `INSTALLED_APPS`). It is wired up in
 [`event_talks/urls.py`](https://github.com/PioneersHub/conference-portal/blob/main/event_talks/urls.py)
-and every Docker and deploy liveness probe hits it, so it stays cheap and self-contained. The
-configured checks are cache, database, storage, and (via `psutil`) disk and memory.
+and every Docker and deploy liveness probe hits it, so it stays cheap and side-effect-free. The
+public `/ht/` checks are cache, database, and (via `psutil`) disk and memory.
 
-!!! warning "The mail check is deliberately excluded"
+!!! warning "Mail and storage checks are excluded from `/ht/`"
 
-    The endpoint does not include the mail check. That check opens a real SMTP/Mailgun connection on
-    every hit, which would let anyone drive outbound mail-backend connections and would flip the
-    container to "unhealthy" during an unrelated email-provider outage, triggering false deploy
-    rollbacks. Monitor mail deliverability separately.
+    - **Mail** is excluded because it opens a real SMTP/Mailgun connection on every hit, which would let
+        anyone drive outbound mail connections and flip the container unhealthy during an ESP outage,
+        triggering false deploy rollbacks. Monitor mail deliverability separately.
+    - **Storage** is excluded from public `/ht/` because it writes, reads, and deletes a file on every
+        hit. Staff can run the full set including storage at `/ht/storage/` (which returns 404 to
+        non-staff).
 
 ## Structured logging
 

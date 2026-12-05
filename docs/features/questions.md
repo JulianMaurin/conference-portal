@@ -15,7 +15,8 @@ models
 [`talks/models_qa.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models_qa.py),
 admin
 [`talks/admin_qa.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/admin_qa.py).
-The page is at `/<talk-id>/questions/` and is also reachable by Pretalx code via a redirect view.
+The page is at `/talks/<talk-id>/questions/` and is also reachable by Pretalx code via a redirect
+view. Q&A always requires an account, regardless of the event's visibility.
 
 ## The data model
 
@@ -27,12 +28,16 @@ Three models back the feature:
 - **`QuestionVote`**: one row per `(question, user)`, enforced by a unique constraint so a user
     cannot double-vote.
 - **`Answer`**: belongs to a question, carries the answer text (same 2000-character cap), an
-    optional author, and an `is_official` flag for answers from a speaker or organizer. Saving an
-    answer moves the question to "answered" unless it has been rejected.
+    optional author, and an `is_official` flag for answers from a speaker (linked via
+    `Speaker.user`) or event moderator. Speakers and moderators can post official answers directly
+    on the Q&A and talk detail pages (`create_answer` at `/talks/questions/<id>/answer/`) as well as
+    in Django Admin. Saving an answer moves the question to `answered` unless it has been rejected.
 
-A question has three states (`Question.Status`): **approved**, **answered**, and **rejected**. New
-questions default to **approved**, so they are visible immediately; moderators use rejected to hide
-abuse and answered to mark resolved questions.
+A question has four states (`Question.Status`): **pending**, **approved**, **answered**, and
+**rejected**. Whether a newly submitted question starts as `approved` or `pending` depends on
+`Event.qa_mode` (`open`, `moderated`, `frozen`, or `disabled`) and built-in spam checks (which set
+`flag_reason` and hold suspicious submissions as `pending` for review). Moderators approve held
+questions, reject abuse, and mark resolved questions as answered.
 
 ## Asking a question
 
@@ -67,19 +72,20 @@ with the new count and the user's vote state.
 ## Filtering and what each user sees
 
 The list can be filtered by status via the `status_filter` param. The allowed values are validated
-against an allowlist (`all`, `mine`, `approved`, `answered`, `rejected`); anything else collapses to
-`all`. This is a deliberate guard: the value is reflected into the `hx-vals` and `hx-get` of the
-list fragment, so unvalidated input could otherwise be injected there.
+against an allowlist (`all`, `mine`, `pending`, `approved`, `answered`, `rejected`); anything else
+collapses to `all`. This is a deliberate guard: the value is reflected into the `hx-vals` and
+`hx-get` of the list fragment, so unvalidated input could otherwise be injected there.
 
 What each role sees, from `get_filtered_questions`:
 
-- **Regular attendees**: approved and answered questions, plus their own rejected questions. The
-    `mine` filter shows only their own; `approved` and `answered` work the same for everyone.
-- **Moderators**: everything, including all rejected questions, and may select the `rejected`
-    filter.
+- **Regular attendees**: approved and answered questions, plus their own pending or rejected
+    questions. The `mine` filter shows only their own; `approved` and `answered` work the same for
+    everyone.
+- **Moderators**: everything, including all pending and rejected questions, and may select the
+    `pending` and `rejected` filters.
 
 The filter dropdown surfaces All, My questions, Active (approved), and Answered to everyone, and
-adds Rejected for moderators.
+adds Pending and Rejected for moderators.
 
 ## Moderation
 
@@ -129,9 +135,9 @@ The Q&A page is almost entirely HTMX:
 
 - The ask form posts and swaps the success area, then refreshes the list.
 - Vote, edit, delete, and every moderation button target `#question-list` and swap it out.
-- The list polls every 10 seconds (`hx-trigger="every 10s"`) using the `outerMorph` swap, so new
-    questions and vote changes from other attendees appear live without losing the user's scroll
-    position or focus.
+- The list polls every 10 seconds (`hx-trigger="every 10s, poll-now"`) using `outerMorph` swap and
+    `data-poll-when-visible` + `data-poll-pause-while-editing`, so new questions and votes appear
+    live while pausing automatically when the tab is hidden or an edit form is open.
 - The active `status_filter` is threaded through every request via `hx-vals`, so an action taken
     while viewing "Answered" returns to the same filtered view.
 

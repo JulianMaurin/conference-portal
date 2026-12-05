@@ -229,8 +229,9 @@ curl -fsS "http://127.0.0.1:8000/ht/?format=json"
 dcl logs -f django
 ```
 
-A healthy stack answers `/ht/` with every check `OK`, including `Cache` (Redis) and `Database`:
+A healthy stack answers `/ht/` with every public check `OK`, including `Cache` (Redis) and
+`Database`:
 
 ```json
-{"Cache(alias='default')": "OK", "Database(alias='default')": "OK", "Storage(alias='default')": "OK"}
+{"Cache(alias='default')": "OK", "Database(alias='default')": "OK", "Disk(path='/')": "OK", "Memory": "OK"}
 ```

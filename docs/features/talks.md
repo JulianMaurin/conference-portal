@@ -4,29 +4,35 @@ icon: lucide/presentation
 
 # Talks
 
-The talks area is the heart of the attendee experience. It lists every talk an attendee may see,
-lets them search and filter, and links each row to a detail page with the abstract, links, and (once
-available) the video. Everything is scoped to the events a user has access to, so an attendee never
-sees a talk from an event they did not register for.
+The talks area is the heart of the attendee experience. It lists every talk a visitor may see, lets
+them search and filter, and links each row to a detail page with the abstract, speakers, links,
+notes, QR codes, and (once available) the video. Everything is scoped through
+`Talk.objects.accessible_to(user)`, so an attendee never sees a talk from a hidden event they did
+not register for.
 
-All talk views require authentication. A logged-out visitor is redirected to the login flow before
-any of these pages render.
+Read-only browsing views (`/talks/`, `/talks/schedule/`, `/talks/<id>/`, `/talks/speakers/`,
+`/talks/kiosk/`, `/talks/<id>/calendar.ics`, and `/talks/<id>/qr.svg`) are reachable without logging
+in for events whose visibility is `schedule_only` or `public` (see
+[Event visibility](event-visibility.md)). Interactive features (Q&A, ratings, server-synced
+bookmarks, private notes, and Open Spaces) always require authentication.
 
 ## Access scoping
 
 Every query that drives these pages runs through `Talk.objects.accessible_to(user)`. Superusers see
-every talk; everyone else sees only talks whose event they belong to
-(`event__in=user.events.all()`). Because `Talk.event` is required, there is no event-less talk that
-could slip past the filter.
+every talk; everyone else sees the union of talks on events they hold access to
+(`event__in=user.events.all()`) and talks on active events with `schedule_only` or `public`
+visibility, excluding any talk marked `hide=True`. Because `Talk.event` is required, no event-less
+talk can slip past the filter.
 
 See
 [`TalkQuerySet.accessible_to`](https://github.com/PioneersHub/conference-portal/blob/main/talks/models.py).
 
 ## Talk list and dashboard
 
-The talk list (`TalkListView`, served at `/`) is the default landing page after login. It renders a
-single, scrollable column of talk cards sorted by start time. Each card shows the title, speakers, a
-timing badge, date and room, presentation type and track, and a row of action buttons.
+The talk list (`TalkListView`, served at `/talks/`) renders a single, scrollable column of talk
+cards sorted by start time. Each card shows the title, speakers, a timing badge, date and room (with
+live room capacity status when filling up or full), presentation type and track, a schedule conflict
+badge when two saved talks overlap, and a row of action buttons.
 
 Source:
 [`talks/views.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views.py),
@@ -142,14 +148,18 @@ events, with Today/Tomorrow badges. It is cached for 30 seconds and varies on th
 
 ## Talk detail page
 
-The detail page (`TalkDetailView`, at `/<id>/`) shows everything about one talk. The template is
+The detail page (`TalkDetailView`, at `/talks/<id>/`) shows everything about one talk. The template
+is
 [`templates/talks/talk_detail.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/talk_detail.html).
 
 It includes:
 
-- **Header**: title, speaker names, and a bookmark button. For moderators, one line per
-    [staff role](staffing.md) names who holds it. A role that nobody holds has no line.
-- **Metadata box**: date, start and end time, room, presentation type badge, and track badge.
+- **Header**: title, speaker names (linking to the in-app speaker directory at
+    `/talks/speakers/<id>/`), and a bookmark button. For volunteers, one line per
+    [staff role](staffing.md) names who holds it, and one-tap room capacity buttons let room staff
+    mark a room Open, Filling up, or Full.
+- **Metadata box**: date, start and end time, room (with live capacity badge when filling or full),
+    presentation type badge, and track badge.
 - **Video embed**: when `get_video_link()` returns a URL, the talk is shown in a responsive 16:9
     iframe. See [Live streaming](streaming.md) for where that link comes from.
 - **Jump-to-start control**: for recordings with a computed start offset, a "Jump to" button seeks
@@ -158,11 +168,15 @@ It includes:
     provider.
 - **Transcription**: a collapsible iframe plus a link, shown when `get_transcription_url()` resolves
     (from the talk or its streaming session).
-- **Description**: the full description, rendered from Markdown.
+- **Description & speakers**: the full description and speaker biographies, rendered from Markdown.
 - **Rating widget**: see [Ratings](ratings.md).
 - **Rating comments**: a superuser-only section listing attendee comments, ordered newest first.
-- **Action buttons**: "View on Pretalx", "Questions & Answers" (see
-    [Questions and answers](questions.md)), and a transcription link when available.
+- **Private notes**: signed-in attendees can save private per-talk Markdown notes and export all
+    their notes at `/talks/notes/export.md`.
+- **Action buttons & QR codes**: "View on Pretalx", "Questions & Answers" (see
+    [Questions and answers](questions.md)), "Add to Calendar (.ics)", transcription link when
+    available, a Web Share / copy-link button, and collapsible SVG QR codes (`/talks/<id>/qr.svg`
+    and `/talks/<id>/questions/qr.svg`).
 
 ### Rating summary visibility
 
@@ -175,12 +189,15 @@ than silently bypassing a per-event opt-out.
 
 `talk_redirect_view` resolves a path segment that may be either a numeric talk id or a Pretalx
 submission code, and redirects to the canonical detail URL. This lets a Pretalx link such as
-`/ABCDEF/` land on the right talk. The same pattern exists for the Q&A page.
+`/talks/ABCDEF/` land on the right talk. The same pattern exists for the Q&A page.
 
-## Saved talks and bookmarks
+## Saved talks, conflicts, and calendar feeds
 
-Any attendee can bookmark a talk. Saved talks are stored in the `SavedTalk` model, a simple join
-between a user and a talk with a unique `(user, talk)` constraint so a talk can only be saved once.
+Any visitor can bookmark talks. For signed-in attendees, bookmarks are stored in `SavedTalk` (with a
+unique `(user, talk)` constraint); anonymous visitors save talks in browser `localStorage` and merge
+them automatically upon login. Signed-in attendees see time-conflict warnings when saved talks
+overlap and can either export a one-time `.ics` file (`/talks/saved/calendar.ics`) or create a
+revocable `webcal://` subscription feed on their profile page.
 
 Source:
 [`talks/views_saved.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/views_saved.py),

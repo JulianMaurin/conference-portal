@@ -15,8 +15,10 @@ grid helpers
 [`talks/grid_utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/grid_utils.py),
 template
 [`templates/talks/schedule.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/talks/schedule.html).
-The view is served at `/schedule/` and, like the talk list, requires login and scopes everything to
-the user's accessible events.
+The view is served at `/talks/schedule/`. Like the talk list, it is open without login for events
+whose visibility is `schedule_only` or `public`, and scopes every row through
+`Talk.objects.accessible_to(user)`. A chrome-free "Happening Now / Up Next" signage view for room
+monitors also lives at `/talks/kiosk/` and `/talks/kiosk/<room-id>/`.
 
 ## How a day is chosen
 
@@ -68,16 +70,19 @@ graph LR
 
 ### Streaming prefetch
 
-The talks for the day are loaded with `with_streamings()`, which batch-loads every covering
-streaming session in one query and caches it on each talk. Without this, the per-card calls to
-`get_video_link()`, `get_transcription_url()`, and `has_active_streaming()` would each fan out into
-a separate query per row.
+The talks for the day are loaded with `with_video_access(user)`, which batch-loads every covering
+streaming session in one query, caches it on each talk, and resolves the recording gate. Without
+this, the per-card calls to `get_video_link()`, `get_transcription_url()`, and
+`has_active_streaming()` would each fan out into a separate query per row.
 
 ## Card rendering and current-talk highlighting
 
 Each card links to the talk detail page and shows the title (clamped to two lines), speaker names, a
-presentation-type badge, and a duration badge in minutes. A bookmark toggle sits in the top-right
-corner.
+presentation-type badge, a duration badge in minutes, and a conflict badge when two saved talks
+overlap in time. Room headers and agenda cards also surface live room capacity badges (`Filling up`
+or `Room full`) when set by room volunteers. A bookmark toggle sits in the top-right corner, and on
+mobile phones an agenda view with a "Jump to Now" button is shown by default with a toggle to switch
+to the full grid (`?view=grid`).
 
 The card is tinted by the same timing logic used on the talk list:
 

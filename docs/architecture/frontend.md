@@ -82,8 +82,8 @@ under the page URL and show the fragment alone on a back navigation.
 
 htmx 4 swaps the body of every response, a 4xx or 5xx one too. A listener in `static/js/site.js`
 cancels the swap of an error response, unless the view marked the body as a fragment for the page
-with the `HX-Qa-Error` or `HX-Error-Fragment` header. Without the listener, a 404 page or the CSRF
-failure page would land inside a small part of the page.
+with the `HX-Error-Fragment` header. Without the listener, a 404 page or the CSRF failure page would
+land inside a small part of the page.
 
 Attributes are not inherited in htmx 4. Put each `hx-*` attribute on the element that makes the
 request, or add the `:inherited` suffix on the ancestor when inheritance is the intent. Events use
@@ -109,17 +109,17 @@ the htmx 4 names, for example `htmx:after:swap` and `htmx:after:process`.
     re-rendered widget. It also uses out-of-band swaps to update the star summary shown next to the
     talk title elsewhere on the page, so a single response updates two places at once.
 - **Q&A voting.** The vote button (`questions/vote_button.html`) issues `hx-post` to
-    `question_vote`, passing the current `status_filter` via `hx-vals` and the CSRF token via
-    `hx-headers`, then swaps the whole `#question-list` (`hx-swap="outerHTML"`) so the re-sorted,
-    re-counted list comes back in one round trip.
+    `question_vote`, passing the current `status_filter` via `hx-vals`, then swaps the whole
+    `#question-list` (`hx-swap="outerHTML"`) so the re-sorted, re-counted list comes back in one
+    round trip.
 - **Saving talks.** The save button (`partials/save_button.html`) posts to `toggle_save_talk` and
     replaces just its own `#save-btn-{pk}` container with the toggled state.
 
 !!! note "CSRF with HTMX"
 
-    Interactive `hx-post` controls pass the CSRF token explicitly with
-    `hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'`, since the request does not go through a normal
-    form submission.
+    `static/js/site.js` listens for `htmx:config:request` and attaches `X-CSRFToken` from the hidden
+    `#csrf-form` token in `base.html` to every non-GET HTMX request automatically, so individual
+    `hx-post` controls do not repeat `hx-headers`.
 
 ## Responsive layout
 
@@ -131,11 +131,12 @@ first and grow into the desktop layout, with `md` (768px) as the line between "p
 ([`partials/bottom_nav.html`](https://github.com/PioneersHub/conference-portal/blob/main/templates/partials/bottom_nav.html));
 from `md` up it is the header links. Both are always rendered and `.bottom-nav`/`md:hidden` decide
 which one shows, so there is no user-agent sniffing and no JavaScript involved. The tab list itself
-comes from `nav_tags.py`, since it depends on the visitor: Talks and Schedule are dropped for a
-logged-out visitor with no public event, and Saved is authenticated-only because an anonymous
-visitor's bookmarks live in `localStorage` where the server cannot filter on them. The current tab
-is resolved from `request.resolver_match.url_name` and marked with `aria-current="page"`, which is
-also what the stylesheet keys the selected look on.
+comes from `nav_tags.py`, since it depends on the visitor: Talks, Schedule, and Saved are dropped
+for a logged-out visitor with no public event; when a public event exists, Saved is shown for
+anonymous visitors too and filters their `localStorage` bookmarks client-side on the talk list.
+Volunteers get a Staffing tab in place of Home so the bar stays within five tabs. The current tab is
+resolved from `request.resolver_match.url_name` and marked with `aria-current="page"`, which is also
+what the stylesheet keys the selected look on.
 
 **Two shapes for wide data.** Where a layout cannot survive a 360px screen, the template renders
 both shapes and CSS picks one:
@@ -200,11 +201,14 @@ element, and marks the result safe. Reads are cached with `lru_cache`, and the r
 checked to stay inside the `assets/svg/` directory to guard against path traversal. The event logo
 is rendered the same way when `logo_svg_name` is used without an uploaded `Event.logo`.
 
-The favicons come from `static/images/<event slug>/`: `favicon.ico`, `apple-touch-icon.png`,
-`favicon-32x32.png`, `favicon-16x16.png` and `site.webmanifest`. An event that lacks any of these
-files gets the default `static/images/favicon.ico` instead. The list is `BRAND_ASSET_FILES` in
-`event_talks/context_processors.py`. Without this fallback, a new event added in the admin would
-answer 500 on every page in production, where a static file that is not in the manifest raises.
+When an organizer uploads `Event.icon` in Django Admin, Pillow generates all favicon and PWA icon
+derivatives in media storage (`brand_media_icons`). `/site.webmanifest` is rendered dynamically per
+event by `events.views.site_webmanifest`. If an event has no uploaded icon, `base.html` falls back
+to static files under `static/images/<event slug>/` (`BRAND_ASSET_FILES` in
+`event_talks/context_processors.py`: `favicon.ico`, `apple-touch-icon.png`, `favicon-32x32.png`, and
+`favicon-16x16.png`), and finally to `static/images/favicon.ico`. Without this fallback, a new event
+added in the admin would answer 500 on every page in production, where a static file that is not in
+the manifest raises.
 
 ## Dark mode
 
