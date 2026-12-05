@@ -24,12 +24,11 @@ file live.
     A bare `docker compose` (without `-f compose.local.yaml`) uses the production paths from
     `compose.yaml`: `/var/log/talks.pycon.de` and `/var/opt/talks.pycon.de/media`. On Docker Desktop or
     Colima those live inside the Linux VM, not on your Mac, so Docker creates them there owned by `root`
-    and the container (which runs as UID 65532) cannot write its log files. Django then dies on startup
-    with:
+    and the container (which runs as UID 65532) cannot write its log files. Django then starts without
+    them, sends every log line to the console instead, and prints this warning on startup:
 
     ```
-    PermissionError: [Errno 13] Permission denied: '/logs/auth.log'
-    ValueError: Unable to configure handler 'auth_file'
+    WARNING: log files disabled, logging to the console instead: /logs is not writable. ...
     ```
 
     Changing ownership of the path on the host does not help, because that is not the directory the

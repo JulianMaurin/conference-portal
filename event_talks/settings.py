@@ -20,6 +20,7 @@ from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 from event_talks.sentry_options import data_collection as sentry_data_collection
+from utils.log_files import fall_back_to_console
 from utils.log_processors import drop_request_query_string
 
 
@@ -724,7 +725,6 @@ LOG_EMAIL_HASH_KEY = env("LOG_EMAIL_HASH_KEY", default="")
 
 # Ensure log directory exists
 log_dir = Path(env("DJANGO_LOGS_DIR", default=BASE_DIR / "logs"))
-log_dir.mkdir(parents=True, exist_ok=True)
 
 _TIMED_ROTATING_FILE_HANDLER = "logging.handlers.TimedRotatingFileHandler"
 
@@ -852,6 +852,9 @@ LOGGING: dict[str, Any] = {
         },
     },
 }
+
+# A logs directory with the wrong owner must not stop the app from starting; see utils.log_files.
+fall_back_to_console(LOGGING)
 
 # Structlog configuration
 processors: list[Processor] = []

@@ -98,6 +98,11 @@ mounted logs volume) and rotated daily by a `TimedRotatingFileHandler` at midnig
 | `error.log`  | `ERROR`+ from requests, security, DB, and app loggers | 90 daily files |
 | `auth.log`   | The `auth` logger (`INFO`+)                           | 90 daily files |
 
+If the app cannot write to `DJANGO_LOGS_DIR` (the directory or one of the files has the wrong
+owner), it does not stop. It sends the lines of all three files to the console (`docker logs`) and
+prints `WARNING: log files disabled` on startup. To get the files back, give UID 65532 ownership of
+the mounted logs directory, then restart the container.
+
 Each line written while a request runs carries a `request_id` and the user's `user_id`, so you can
 find all lines of one request with a single search. The client IP address is not logged.
 

@@ -336,3 +336,6 @@ zubanls
 psql
 filterwarnings
 proxieddb
+capsys
+geteuid
+strerror
