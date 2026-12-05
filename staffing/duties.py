@@ -27,7 +27,6 @@ if TYPE_CHECKING:
 
 
 DutyKind = Literal["talk", "shift"]
-KINDS: tuple[DutyKind, ...] = ("talk", "shift")
 
 
 @dataclass(frozen=True, eq=False)
