@@ -121,6 +121,17 @@ auth middleware and a DB session lookup):
 The static and media locations use the `^~` prefix match so legitimate asset URLs win over the regex
 exploit-path patterns and are never tested against them.
 
+### Access log without feed tokens
+
+Calendar clients cannot log in, so the iCalendar feed URLs (`/talks/saved/feed/{token}.ics` and
+`/staffing/calendar/{token}.ics`) carry a secret token in the path. Both server blocks write the
+access log in the `talks_masked` format. It is the standard `combined` format, but it shows
+`<token>` in place of the feed token. The `log_format` and its `map` live in the `http{}` context,
+next to the rate-limit zones.
+
+The nginx error log can still show the full request line when the upstream fails. Restrict who can
+read `/var/log/nginx/`.
+
 ### Compression
 
 Gzip is on with `gzip_vary`, level 6, a 1000-byte minimum, and an explicit `gzip_types` list

@@ -258,6 +258,7 @@ pyupgrade
 queryset
 querysets
 redef
+referer
 refetched
 regen
 regularuser

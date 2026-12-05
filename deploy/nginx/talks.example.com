@@ -18,6 +18,17 @@ limit_req_status 429;
 limit_conn_zone $binary_remote_addr zone=conn:10m;
 limit_conn_status 429;
 
+# Access log without secrets.
+# The iCalendar feed URLs carry a bearer token in the path (calendar clients cannot log in), so the
+# log line shows <token> in its place. The format is "combined" with that one substitution.
+map $request_uri $talks_masked_uri {
+    "~^(?<feed_path>/(?:talks/saved/feed|staffing/calendar)/)[^/?]+\.ics(?<feed_rest>.*)$" "${feed_path}<token>.ics${feed_rest}";
+    default $request_uri;
+}
+log_format talks_masked '$remote_addr - $remote_user [$time_local] '
+                        '"$request_method $talks_masked_uri $server_protocol" $status $body_bytes_sent '
+                        '"$http_referer" "$http_user_agent"';
+
 # Drop requests with an empty User-Agent.
 # All real browsers and the Let's Encrypt ACME client send one.
 map $http_user_agent $bad_ua {
@@ -40,6 +51,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name talks.example.com;
+    access_log /var/log/nginx/access.log talks_masked;
 
     location / {
         return 301 https://$host$request_uri;
@@ -52,6 +64,7 @@ server {
     listen [::]:443 ssl;
     http2 on;
     server_name talks.example.com;
+    access_log /var/log/nginx/access.log talks_masked;
 
     # SSL Configuration (Managed by Certbot)
     ssl_certificate /etc/letsencrypt/live/talks.example.com/fullchain.pem;
