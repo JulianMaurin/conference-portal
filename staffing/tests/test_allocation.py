@@ -167,11 +167,11 @@ class TestBuildProblem:
         """Someone who declared nothing, or lost their staff role since, is not planned."""
         declare(moderator, talk)
         declare(regular_user, talk)
-        former = baker.make(CustomUser, email="former@example.com", is_staff=True)
+        former = baker.make(CustomUser, email="former@example.com")
         former.events.add(event)
+        former.staff_events.add(event)
         declare(former, talk)
-        former.is_staff = False
-        former.save()
+        former.staff_events.remove(event)
 
         problem = allocation.build_problem(event, FULL)
 
@@ -694,8 +694,9 @@ class TestRerun:
         put(moderator, talk, slot_index=0)
         put(other_moderator, talk, slot_index=1)
         TalkRoleSlots.objects.create(talk=talk, role=chair_role, slots=1)
-        third = baker.make(CustomUser, email="mod3@example.com", is_staff=True)
+        third = baker.make(CustomUser, email="mod3@example.com")
         third.events.add(event)
+        third.staff_events.add(event)
         declare(third, talk)
 
         run = _run(event, admin_user)

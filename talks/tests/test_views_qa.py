@@ -37,8 +37,9 @@ def user(event: Event) -> CustomUser:
 @pytest.fixture
 def staff_user(event: Event) -> CustomUser:
     """Create a staff user with access to the test event."""
-    user = baker.make(CustomUser, email="staff@example.com", is_staff=True)
+    user = baker.make(CustomUser, email="staff@example.com")
     user.events.add(event)
+    user.staff_events.add(event)
     return user
 
 

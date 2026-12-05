@@ -96,43 +96,43 @@ class RegularUserCreationForm(forms.ModelForm[CustomUser]):
         model = CustomUser
         fields: tuple[str, ...] = ("email", "first_name", "last_name", "is_active")
 
-    # Each creation form owns the role flags, so the choice made on the selection page cannot be
-    # undone by a stray checkbox. StaffUserCreationForm flips this to True.
-    grants_staff = False
-
     def save(self, commit: bool = True) -> CustomUser:  # noqa: FBT001, FBT002
         """Save the user with an unusable password."""
         user = super().save(commit=False)
 
+        # The creation form owns the role flags, so the choice made on the selection page cannot be
+        # undone by a stray checkbox.
         user.is_superuser = False
-        user.is_staff = self.grants_staff
+        user.is_staff = False
 
         # Always set an unusable password for regular users
         user.set_unusable_password()
 
         if commit:
             user.save()
-            # save(commit=False) above deferred the many-to-many fields (the staff form's events)
+            # save(commit=False) above deferred the many-to-many fields (the staff form's events).
             self.save_m2m()
         return user
 
 
 class StaffUserCreationForm(RegularUserCreationForm):
     """
-    A form for creating staff users (Q&A moderators and session chairs).
+    A form for creating event staff (Q&A moderators and volunteers of particular events).
 
-    Staff log in the same passwordless way as regular users and are never superusers. They get no
-    admin permissions by default; grant those through groups if a person needs them.
+    Staff log in the same passwordless way as regular users and are never superusers. Being staff is
+    per event, through ``staff_events``, so the form does not set staff status: that flag opens the
+    admin site, which a volunteer does not need. The admin adds the chosen events to the user's
+    events as well when it saves.
     """
-
-    grants_staff = True
 
     class Meta(RegularUserCreationForm.Meta):
         """Meta class for StaffUserCreationForm."""
 
-        fields = ("email", "first_name", "last_name", "is_active", "events")
+        fields = ("email", "first_name", "last_name", "is_active", "staff_events")
         help_texts: ClassVar[dict[str, StrOrPromise]] = {
-            "events": _("A staff user can only chair sessions of the events selected here."),
+            "staff_events": _(
+                "The user moderates the Q&A of these events and can take staff roles in them."
+            ),
         }
 
 

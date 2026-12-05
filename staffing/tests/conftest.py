@@ -64,17 +64,19 @@ def timekeeper_role(event: Event) -> StaffRole:
 
 @pytest.fixture
 def moderator(event: Event) -> CustomUser:
-    """Create a volunteer (staff status) with access to the shared event."""
-    user = baker.make(CustomUser, email="mod@example.com", is_staff=True)
+    """Create a volunteer: staff for the shared event, with access to it."""
+    user = baker.make(CustomUser, email="mod@example.com")
     user.events.add(event)
+    user.staff_events.add(event)
     return user
 
 
 @pytest.fixture
 def other_moderator(event: Event) -> CustomUser:
     """Create a second volunteer with access to the shared event."""
-    user = baker.make(CustomUser, email="mod2@example.com", is_staff=True)
+    user = baker.make(CustomUser, email="mod2@example.com")
     user.events.add(event)
+    user.staff_events.add(event)
     return user
 
 

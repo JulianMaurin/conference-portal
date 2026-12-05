@@ -492,14 +492,14 @@ class TestCustomUserAdminViews:
         assert "user_type=staff" in response.headers["Location"]
 
     def test_add_view_post_staff_user(self, client: Client, superuser: CustomUser) -> None:
-        """Create a passwordless staff user who is not a superuser, with the chosen events."""
+        """Create passwordless event staff, not a superuser, staff for and member of the events."""
         event = baker.make(Event)
         client.force_login(superuser)
         url = reverse("admin:users_customuser_add") + "?user_type=staff"
         data = {
             "email": "newchair@example.com",
             "is_active": "on",
-            "events": [event.pk],
+            "staff_events": [event.pk],
             "is_superuser": "on",
             # Inline management forms the add view expects
             "emailaddress_set-TOTAL_FORMS": "0",
@@ -512,9 +512,10 @@ class TestCustomUserAdminViews:
         response = client.post(url, data)
         assert response.status_code == HTTPStatus.FOUND
         user = CustomUser.objects.get(email="newchair@example.com")
-        assert user.is_staff is True
+        assert user.is_staff is False
         assert user.is_superuser is False
         assert not user.has_usable_password()
+        assert list(user.staff_events.all()) == [event]
         assert list(user.events.all()) == [event]
 
     @staticmethod

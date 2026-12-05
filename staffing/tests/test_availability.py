@@ -127,9 +127,9 @@ class TestPage:
         assert response.context["event"] == talk.event
 
     def test_volunteer_without_any_visible_event_gets_404(self, client: Client) -> None:
-        """Site staff with no event to staff have no page to show."""
+        """A superuser with no event to staff has no page to show."""
         Event.objects.all().delete()
-        client.force_login(baker.make(CustomUser, email="s@example.com", is_staff=True))
+        client.force_login(baker.make(CustomUser, email="s@example.com", is_superuser=True))
 
         assert client.get(reverse("staffing_availability")).status_code == HTTPStatus.NOT_FOUND
 

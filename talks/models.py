@@ -384,9 +384,11 @@ def is_qa_moderator(
     """
     Return whether *user* moderates *event*: its Q&A, and who chairs its sessions.
 
-    Superusers and users with staff status moderate every event. Anyone else moderates only the
-    events listed in their ``staff_events``, so a person can be staff at one conference and a plain
-    attendee at another.
+    Superusers moderate every event. Anyone else moderates only the events listed in their
+    ``staff_events``, so a person can be staff at one conference and a plain attendee at another.
+    Staff status (``is_staff``) plays no part: it opens the admin site, which is a different thing
+    from running one event, and treating it as moderation everywhere is what made volunteers a
+    property of the account instead of the event.
 
     *event* is required so that no caller can forget to scope the check. Pass ``None`` only where
     there truly is no event in play: the answer is then about site-wide moderators alone, and
@@ -398,7 +400,7 @@ def is_qa_moderator(
     """
     if not getattr(user, "is_authenticated", False):
         return False
-    if getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
+    if getattr(user, "is_superuser", False):
         return True
     if event is None:
         return False

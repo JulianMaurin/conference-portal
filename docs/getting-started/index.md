@@ -169,7 +169,7 @@ SKIP_STEPS="deps tailwind" GEN_FAKE_DATA=true scripts/dev-setup.sh
 | ------------------- | ------------------ | -------------------------------------- |
 | `user1@example.com` | Email code         | Regular attendee.                      |
 | `user2@example.com` | Email code         | Regular attendee.                      |
-| `mod@example.com`   | Email code         | Staff moderator (`is_staff=True`).     |
+| `mod@example.com`   | Email code         | Staff of one event (`staff_events`).   |
 | `admin@example.com` | Password (`admin`) | Superuser with admin and staff access. |
 
 Regular and staff users are passwordless: they sign in with a one-time code emailed to them. Only

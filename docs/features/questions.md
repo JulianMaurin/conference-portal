@@ -84,15 +84,17 @@ adds Rejected for moderators.
 ## Moderation
 
 The moderator role is decided per event (`is_moderator(user, event)`). A user moderates an event in
-one of three ways:
+one of two ways:
 
 - The user is a superuser. A superuser moderates every event.
-- The user has staff status (`is_staff`). Staff status also covers every event.
 - The event is in the user's `staff_events`. This user moderates only the listed events, and is a
     regular attendee at every other event.
 
+Staff status (`is_staff`) does not make anyone a moderator. It opens the admin site, which is a
+separate permission.
+
 See [Staff for one event](../getting-started/authentication.md#staff-for-one-event) for how to set
-the third option in the admin.
+the second option in the admin.
 
 Moderators see a banner explaining their elevated view and get inline action buttons on each
 question:

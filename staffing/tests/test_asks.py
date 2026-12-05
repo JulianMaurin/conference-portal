@@ -683,6 +683,7 @@ def test_lists_from_two_events_on_one_date_name_their_event(
     here = make_talk("Here", offset=TOMORROW)
     other = Event.objects.create(slug="other", name="Other Conference", year=2099)
     moderator.events.add(other)
+    moderator.staff_events.add(other)
     there = baker.make(
         Talk,
         title="There",

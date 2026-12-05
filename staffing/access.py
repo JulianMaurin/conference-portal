@@ -1,9 +1,10 @@
 """
 Who may see and do what in the staffing pages.
 
-Volunteers of an event are superusers, users with staff status who are members of the event, and
-users who are staff for that particular event. Everything here is scoped per event, so being staff
-at one conference shows nothing of the roster of another.
+Volunteers of an event are superusers and the users who are staff for that particular event (its
+``staff_events``). Everything here is scoped per event, so being staff at one conference shows
+nothing of the roster of another. Staff status (``is_staff``) is not part of it: that flag opens the
+admin site and belongs to the account, while volunteering belongs to one event.
 """
 
 from typing import TYPE_CHECKING, cast
@@ -50,32 +51,24 @@ def is_volunteer_for(user: CustomUser, event: Event) -> bool:
     """
     Return whether *user* may take staff roles in talks of *event*.
 
-    Narrower than moderating its Q&A. Staff status alone is not enough: the user must also be a
-    member of the event. Otherwise everyone with staff status, which a Discord role can grant, could
-    read the roster of any public event and take spots at a conference they do not attend.
+    The same people who moderate its Q&A, except that a deactivated account is left out.
     """
     # A deactivated account cannot log in, so it must not be given duties either.
     if not getattr(user, "is_authenticated", False) or not user.is_active:
         return False
-    if user.is_superuser or event.pk in user.staff_event_ids:
-        return True
-    return bool(user.is_staff and user.events.filter(pk=event.pk).exists())
+    return bool(user.is_superuser or event.pk in user.staff_event_ids)
 
 
 def _volunteer_events(user: CustomUser) -> Q:
     """Return the filter on events for the ones *user* is a volunteer of (not for superusers)."""
-    own = Q(pk__in=user.staff_event_ids)
-    if user.is_staff:
-        own |= Q(pk__in=user.events.values("pk"))
-    return own
+    return Q(pk__in=user.staff_event_ids)
 
 
 def staffing_events(user: CustomUser) -> QuerySet[Event]:
     """
     Return the events whose staffing *user* may see: the ones they are a volunteer of.
 
-    A superuser gets every event they can see. A user with staff status gets the events they are a
-    member of, and a user who is staff for particular events gets those.
+    A superuser gets every event they can see. Anyone else gets the events they are staff for.
     """
     events = user.visible_events()
     if user.is_superuser:
@@ -100,13 +93,12 @@ def volunteers_of(event_id: int) -> list[CustomUser]:
     """
     Return the users who may take staff roles in one event, ordered by name.
 
-    Superusers are always included (they have implicit access to all events). Users with staff
-    status must be members of the event, and users who are staff for particular events must be staff
-    for this one. Deactivated accounts are left out, so they are neither offered for a slot nor
-    planned by the automatic allocation.
+    Superusers are always included (they have implicit access to all events), plus the users who are
+    staff for this event. Deactivated accounts are left out, so they are neither offered for a slot
+    nor planned by the automatic allocation.
     """
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-    in_scope = Q(is_staff=True, events__id=event_id) | Q(staff_events__id=event_id)
+    in_scope = Q(staff_events__id=event_id)
     qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope, is_active=True)
     return list(qs.order_by("display_name", "email").distinct())
 
@@ -122,6 +114,6 @@ def event_volunteers(viewer: CustomUser, event_id: int | None) -> list[CustomUse
         return volunteers_of(event_id)
     UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
     accessible = viewer.visible_events()
-    in_scope = Q(is_staff=True, events__in=accessible) | Q(staff_events__in=accessible)
+    in_scope = Q(staff_events__in=accessible)
     qs = UserModel.objects.filter(Q(is_superuser=True) | in_scope, is_active=True)
     return list(qs.order_by("display_name", "email").distinct())

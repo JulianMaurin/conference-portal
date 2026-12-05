@@ -1174,8 +1174,9 @@ class TestPicker:
         talk = make_talk("Target")
         people = {}
         for name in ("wants", "favorite", "free", "never", "busy"):
-            person = baker.make(CustomUser, email=f"{name}@example.com", is_staff=True)
+            person = baker.make(CustomUser, email=f"{name}@example.com")
             person.events.add(event)
+            person.staff_events.add(event)
             people[name] = person
         preferences.add_ask(
             preferences.get_or_create_profile(people["wants"], event),
@@ -1363,19 +1364,20 @@ class TestTalkPage:
 # Staff status without membership
 # ---------------------------------------------------------------------------
 @pytest.mark.django_db
-class TestStaffStatusNeedsMembership:
-    """Staff status alone does not make someone a volunteer of an event they are not a member of."""
+class TestStaffStatusIsNotVolunteering:
+    """Staff status opens the admin site; it does not make anyone a volunteer of an event."""
 
     @pytest.fixture
-    def outsider(self) -> CustomUser:
-        """Return a user with staff status who is a member of another event only."""
+    def outsider(self, event: Event) -> CustomUser:
+        """Return a user with staff status and a ticket for the event, but staff of another one."""
         user = baker.make(CustomUser, email="outsider@example.com", is_staff=True)
-        user.events.add(Event.objects.create(slug="elsewhere", name="Elsewhere"))
+        user.events.add(event)
+        user.staff_events.add(Event.objects.create(slug="elsewhere", name="Elsewhere"))
         return user
 
     @pytest.fixture
     def public_talk(self, event: Event, talk: Talk) -> Talk:
-        """Make the shared event public, the case where a non-member can open its talks."""
+        """Make the shared event public, the case where anyone can open its talks."""
         event.visibility = Event.Visibility.PUBLIC
         event.save()
         return talk
@@ -1388,7 +1390,7 @@ class TestStaffStatusNeedsMembership:
         public_talk: Talk,
         put: Callable[..., Assignment],
     ) -> None:
-        """No roster, no availability, no staff names; Q&A moderation still follows staff status."""
+        """No roster, no availability, no staff names, and no Q&A moderation either."""
         put(moderator, public_talk)
         client.force_login(outsider)
 
@@ -1399,11 +1401,11 @@ class TestStaffStatusNeedsMembership:
         assert grid.context["grid_items"] == []
         assert public_talk.event not in grid.context["events"]
         assert availability.status_code == HTTPStatus.NOT_FOUND
-        assert page.context["user_can_moderate"] is True
+        assert page.context["user_can_moderate"] is False
         assert page.context["staff_roles"] == []
         assert b"mod@example.com" not in page.content
 
-    def test_admin_cannot_assign_them_until_they_are_a_member(
+    def test_admin_cannot_assign_them_until_they_are_event_staff(
         self,
         client: Client,
         admin_user: CustomUser,
@@ -1411,11 +1413,11 @@ class TestStaffStatusNeedsMembership:
         public_talk: Talk,
         chair_role: StaffRole,
     ) -> None:
-        """A superuser is told that the person is not staff for the event, until they join it."""
+        """A superuser is told that the person is not staff for the event, until they are."""
         client.force_login(admin_user)
 
         refused = _assign(client, public_talk, chair_role, outsider)
-        outsider.events.add(public_talk.event)
+        outsider.staff_events.add(public_talk.event)
         _assign(client, public_talk, chair_role, outsider)
 
         assert "is not staff for this event" in refused.context["staffing_error"]
@@ -1557,8 +1559,9 @@ def test_emails_are_masked_for_volunteers_but_not_for_admins(
     put: Callable[..., Assignment],
 ) -> None:
     """Someone with no name shows as a masked address to colleagues, in full to administrators."""
-    nameless = baker.make(CustomUser, email="nameless.person@example.com", is_staff=True)
+    nameless = baker.make(CustomUser, email="nameless.person@example.com")
     nameless.events.add(talk.event)
+    nameless.staff_events.add(talk.event)
     put(nameless, talk)
 
     client.force_login(moderator)

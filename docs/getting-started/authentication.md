@@ -189,10 +189,10 @@ The user admin offers three types of user to create. Each type sets its own role
 cannot mix them up:
 
 - A regular user is an attendee. The account has no password and no admin access.
-- A staff user is a Q&A moderator and volunteer. The account has no password, `is_staff` is set, and
-    `is_superuser` is not. The form also asks for the user's events, because staff can only take
-    staff roles in sessions of their own events. Staff get no admin permissions unless you add them
-    to a group.
+- A staff user is a Q&A moderator and volunteer of the events picked in the form. The account has no
+    password, and neither `is_staff` nor `is_superuser` is set. The events go into `staff_events`,
+    and the admin adds them to the user's events as well. To give such a user admin access, set
+    staff status and add them to a group.
 - A superuser is an organizer with full access. The form requires a password and sets both
     `is_superuser` and `is_staff`.
 
@@ -200,26 +200,28 @@ The change form only shows the password hash field for superusers.
 
 ### Staff for one event
 
-Staff status (`is_staff`) applies to every event. A user with staff status moderates the Q&A of
-every event that the user can open. [Staffing](../features/staffing.md) is narrower: there, staff
-status counts only in the events that the user is a member of. To make a user staff for one event
-and a regular attendee at the others, use the user's `staff_events` field:
+Being staff is per event. Staff status (`is_staff`) only opens the admin site, and it does not make
+anyone a moderator or a volunteer. To make a user staff for an event, use the user's `staff_events`
+field:
 
 1. Open the user in the admin.
 2. In the **Events** section, add the event to **Staff for events**.
-3. Leave **Staff status** unchecked in the **Permissions** section.
-4. Save the user.
+3. Save the user.
 
 The user now moderates the Q&A of that event, sees its hidden rating summaries, and can take
 [staff roles](../features/staffing.md) in its sessions. At every other event, the user stays a
 regular attendee. The admin also adds the event to the user's events, because staff must be able to
 open the event that they moderate.
 
-A user who already has staff status keeps the role for every event, whatever **Staff for events**
-contains. Remove staff status first if you want to limit that user to particular events.
+A ticket whose validation answer says `is_organizer` or `is_volunteer` also adds the event, but only
+from the event's own validation API (see above).
 
-Discord roles do not set `staff_events`. `DISCORD_STAFF_ROLES` still grants staff status, which
-covers every event.
+Discord roles do not set `staff_events`. `DISCORD_STAFF_ROLES` grants staff status, which opens the
+admin site but does not make the user staff of any event.
+
+When this rule was introduced, migration `users.0011` made every user with staff status (who is not
+a superuser) staff for the events they were a member of. That kept their volunteering. Moderating
+events they held no ticket for was not carried over.
 
 ## Display names and privacy
 
@@ -254,7 +256,7 @@ Attendee emails are personal data, so the project avoids writing them in the cle
 | ------------------- | ------------------ | ----------------------------------------------- |
 | `user1@example.com` | Email code         | Regular attendee. Read the code in Mailpit.     |
 | `user2@example.com` | Email code         | Regular attendee.                               |
-| `mod@example.com`   | Email code         | Staff moderator (`is_staff=True`).              |
+| `mod@example.com`   | Email code         | Staff of one event (`staff_events`).            |
 | `admin@example.com` | Password (`admin`) | Superuser. Use for the admin site at `/admin/`. |
 
 In development, all login-code emails are captured by Mailpit at <http://localhost:8025>, so you can

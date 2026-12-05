@@ -20,16 +20,11 @@ with templates in
 
 ## Who can do what
 
-A volunteer of an event is one of these:
-
-- a superuser
-- a user with staff status who is a member of the event
-- a user who is staff for that event
-
-This rule is narrower than the one for [Q&A moderation](questions.md#moderation). Staff status
-moderates the Q&A of every event that the user can open. For staffing, the user must also be a
-member of the event. A Discord role can grant staff status, and without this rule every such user
-could read the roster of any public event. Every staffing page requires a login.
+A volunteer of an event is a superuser or a user who is staff for that event (the event is in the
+user's `staff_events`). These are the same people who moderate its [Q&A](questions.md#moderation),
+except that a deactivated account gets no duties. Staff status (`is_staff`) plays no part: it opens
+the admin site, and volunteering belongs to one event, not to the account. Every staffing page
+requires a login.
 
 | Action                                                 | Volunteer | Superuser |
 | ------------------------------------------------------ | --------- | --------- |

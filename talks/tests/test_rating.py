@@ -736,10 +736,16 @@ class TestCanSeeRatingSummary:
         su = baker.make(CustomUser, is_superuser=True)
         assert _can_see_rating_summary(su, event_hidden_ratings) is True
 
-    def test_staff_always_sees(self, event_hidden_ratings: Event) -> None:
-        """Staff users see rating summaries regardless of event setting."""
-        staff = baker.make(CustomUser, is_staff=True)
+    def test_event_staff_always_sees(self, event_hidden_ratings: Event) -> None:
+        """The event's own staff see rating summaries regardless of event setting."""
+        staff = baker.make(CustomUser)
+        staff.staff_events.add(event_hidden_ratings)
         assert _can_see_rating_summary(staff, event_hidden_ratings) is True
+
+    def test_staff_status_alone_does_not_see(self, event_hidden_ratings: Event) -> None:
+        """Staff status opens the admin site; it is not staff of this event."""
+        staff = baker.make(CustomUser, is_staff=True)
+        assert _can_see_rating_summary(staff, event_hidden_ratings) is False
 
     def test_normal_user_sees_when_enabled(self, event_visible_ratings: Event) -> None:
         """Normal users see summaries when show_rating_summary is True."""
@@ -788,6 +794,7 @@ class TestRatingVisibilityDetailView:
         talk = baker.make(Talk, event=event_hidden_ratings, start_time=timezone.now())
         Rating.objects.create(talk=talk, user=staff_user, score=4)
         staff_user.events.add(event_hidden_ratings)
+        staff_user.staff_events.add(event_hidden_ratings)
         client.force_login(staff_user)
         url = reverse("talk_detail", args=[talk.pk])
         response = client.get(url)
@@ -970,6 +977,7 @@ class TestRatingVisibilityListView:
         """Staff sees show_rating_summary=True even when event hides it."""
         baker.make(Talk, event=event_hidden_ratings, start_time=timezone.now())
         staff_user.events.add(event_hidden_ratings)
+        staff_user.staff_events.add(event_hidden_ratings)
         client.force_login(staff_user)
         url = reverse("talk_list") + f"?event={event_hidden_ratings.pk}"
         response = client.get(url)
@@ -1009,6 +1017,7 @@ class TestRatingVisibilityStatsEndpoint:
         talk = baker.make(Talk, event=event_hidden_ratings, start_time=timezone.now())
         Rating.objects.create(talk=talk, user=staff_user, score=4)
         staff_user.events.add(event_hidden_ratings)
+        staff_user.staff_events.add(event_hidden_ratings)
         client.force_login(staff_user)
         url = reverse("talk_rating_stats", args=[talk.pk])
         response = client.get(url)

@@ -215,7 +215,8 @@ class CustomUser(AbstractUser):
         verbose_name=_("staff for events"),
         help_text=_(
             "Events where this user moderates the Q&A and can chair sessions, while staying a "
-            "regular attendee everywhere else. Users with staff status do not need this.",
+            "regular attendee everywhere else. Staff status alone does not do this. Only "
+            "superusers do not need it.",
         ),
     )
 
@@ -282,11 +283,6 @@ class CustomUser(AbstractUser):
         return frozenset(self.staff_events.values_list("pk", flat=True))
 
     @property
-    def is_site_moderator(self) -> bool:
-        """Return whether this user moderates every event (staff status or superuser)."""
-        return bool(self.is_staff or self.is_superuser)
-
-    @property
     def moderates_any_event(self) -> bool:
         """
         Return whether this user moderates at least one event.
@@ -294,7 +290,7 @@ class CustomUser(AbstractUser):
         Decides whether the moderator-only pages (the chair grid) are offered at all. Which events
         those pages then show is a separate, per-event question.
         """
-        return self.is_site_moderator or bool(self.staff_event_ids)
+        return self.is_superuser or bool(self.staff_event_ids)
 
     def visible_events(self) -> models.QuerySet[Event]:
         """

@@ -52,8 +52,9 @@ def bystander(talk: Talk) -> CustomUser:
 @pytest.fixture
 def moderator(talk: Talk) -> CustomUser:
     """Return a staff user, who moderates."""
-    user = baker.make(CustomUser, email="mod@example.com", is_staff=True)
+    user = baker.make(CustomUser, email="mod@example.com")
     user.events.add(talk.event)
+    user.staff_events.add(talk.event)
     return user
 
 

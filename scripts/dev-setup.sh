@@ -376,15 +376,12 @@ initialize_django() {
         run_django_shell <<'PYTHON' || warn "Staff moderator creation failed"
 from users.models import CustomUser
 
+# Staff of an event, not staff status: the events are added once the fake data exists.
 email = 'mod@example.com'
 if not CustomUser.objects.filter(email=email).exists():
-    CustomUser.objects.create_user(email=email, is_staff=True, is_active=True)
+    CustomUser.objects.create_user(email=email, is_active=True)
     print(f'Created staff moderator: {email}')
 else:
-    user = CustomUser.objects.get(email=email)
-    if not user.is_staff:
-        user.is_staff = True
-        user.save(update_fields=['is_staff'])
     print(f'Staff moderator already exists: {email}')
 PYTHON
     fi
@@ -541,6 +538,8 @@ PYTHON
                     continue
                 event = random.choice(events)
                 user.events.add(event)
+                if email == 'mod@example.com':
+                    user.staff_events.add(event)
                 print(f'Assigned {email} to {event.slug}')
 		PYTHON
     fi

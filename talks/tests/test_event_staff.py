@@ -134,11 +134,13 @@ class TestModeratorPredicate:
         """With no event in play, only site-wide moderators count."""
         assert is_qa_moderator(event_staff, None) is False
 
-    def test_staff_status_moderates_every_event(self, other_event: Event) -> None:
-        """Staff status stays site-wide, so existing staff accounts keep working unchanged."""
+    def test_staff_status_moderates_nothing(self, other_event: Event) -> None:
+        """Staff status opens the admin site; moderating an event takes being its staff."""
         staff = baker.make(CustomUser, email="staff@example.com", is_staff=True)
-        assert is_qa_moderator(staff, other_event) is True
-        assert is_qa_moderator(staff, None) is True
+        staff.events.add(other_event)
+        assert is_qa_moderator(staff, other_event) is False
+        assert is_qa_moderator(staff, None) is False
+        assert staff.moderates_any_event is False
 
     def test_anonymous_moderates_nothing(self, staffed_event: Event) -> None:
         """An anonymous visitor is never a moderator."""
@@ -148,7 +150,6 @@ class TestModeratorPredicate:
         """Event staff count as moderators for the pages that are not about one event."""
         attendee = baker.make(CustomUser, email="attendee@example.com")
         assert event_staff.moderates_any_event is True
-        assert event_staff.is_site_moderator is False
         assert attendee.moderates_any_event is False
 
     def test_event_staff_may_join_the_qa_of_an_inactive_event(

@@ -143,26 +143,30 @@ class TestRegularUserCreationForm:
 
 @pytest.mark.django_db
 class TestStaffUserCreationForm:
-    """Verify StaffUserCreationForm creates passwordless staff who are never superusers."""
+    """Verify StaffUserCreationForm creates passwordless event staff who are never superusers."""
 
-    def test_save_sets_staff_not_superuser(self) -> None:
-        """Set is_staff=True, is_superuser=False, and an unusable password."""
+    def test_save_sets_no_role_flags(self) -> None:
+        """
+        Neither staff status nor superuser: being staff is per event.
+
+        No usable password.
+        """
         data = {"email": "chair@example.com", "is_active": True, "is_superuser": True}
         form = StaffUserCreationForm(data=data)
         assert form.is_valid(), form.errors
         user = form.save()
-        assert user.is_staff is True
+        assert user.is_staff is False
         assert user.is_superuser is False
         assert not user.has_usable_password()
 
-    def test_save_assigns_events(self) -> None:
-        """Save the selected events, because staff can only chair sessions of their events."""
+    def test_save_assigns_staff_events(self) -> None:
+        """Save the selected events as the ones the user is staff for."""
         event = baker.make(Event)
-        data = {"email": "chair2@example.com", "is_active": True, "events": [event.pk]}
+        data = {"email": "chair2@example.com", "is_active": True, "staff_events": [event.pk]}
         form = StaffUserCreationForm(data=data)
         assert form.is_valid(), form.errors
         user = form.save()
-        assert list(user.events.all()) == [event]
+        assert list(user.staff_events.all()) == [event]
 
 
 @pytest.mark.django_db

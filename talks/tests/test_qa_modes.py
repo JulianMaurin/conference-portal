@@ -32,9 +32,11 @@ def _talk_with_qa(mode: str) -> Talk:
 
 
 def _member_of(talk: Talk, email: str, *, staff: bool = False) -> CustomUser:
-    """Return a user with access to the talk's event."""
-    user = baker.make(CustomUser, email=email, is_staff=staff)
+    """Return a user with access to the talk's event, and with *staff*, staff for it too."""
+    user = baker.make(CustomUser, email=email)
     user.events.add(talk.event)
+    if staff:
+        user.staff_events.add(talk.event)
     return user
 
 
@@ -496,7 +498,9 @@ class TestParticipationNeedsAccessToTheEvent:
             visibility=Event.Visibility.SCHEDULE_ONLY,
         )
         talk = baker.make(Talk, event=event, title="A talk")
-        client.force_login(baker.make(CustomUser, email="mod@example.com", is_staff=True))
+        moderator = baker.make(CustomUser, email="mod@example.com")
+        moderator.staff_events.add(event)
+        client.force_login(moderator)
 
         client.post(
             reverse("question_create", kwargs={"talk_id": talk.pk}),

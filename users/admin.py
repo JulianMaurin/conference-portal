@@ -177,8 +177,8 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
                 "fields": ("events", "staff_events"),
                 "description": _(
                     "Events this user has access to, and the ones where they are staff. To make "
-                    'someone staff for one event only, add it to "Staff for events" and leave '
-                    '"Staff status" unchecked.',
+                    'someone staff for an event, add it to "Staff for events". "Staff status" '
+                    "only opens the admin site.",
                 ),
             },
         ),
@@ -279,10 +279,10 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
             None,
             {
                 "classes": ("wide",),
-                "fields": ("email", "first_name", "last_name", "is_active", "events"),
+                "fields": ("email", "first_name", "last_name", "is_active", "staff_events"),
                 "description": _(
-                    "Creating a staff user (Q&A moderator or session chair) with passwordless "
-                    "authentication. Staff users are not superusers.",
+                    "Creating event staff (Q&A moderator or volunteer of the chosen events) with "
+                    "passwordless authentication. Event staff are not superusers.",
                 ),
             },
         ),
