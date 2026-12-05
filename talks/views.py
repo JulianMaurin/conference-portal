@@ -158,8 +158,8 @@ class TalkListView(ListView[Talk]):
     """
     Display a list of Talk objects with filtering capabilities.
 
-    Supports filtering by room and date, and provides context for filter options. Requires user
-    authentication to access the view.
+    Supports filtering by room and date, and provides context for filter options. Open to anonymous
+    visitors, who see the talks of publicly listed events only (``Talk.accessible_to``).
     """
 
     model = Talk
