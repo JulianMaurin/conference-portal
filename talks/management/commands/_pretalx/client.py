@@ -12,6 +12,7 @@ import logging
 import pickle  # nosec: B403  # dev-only cache of our own API responses
 import threading
 import time
+from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -20,7 +21,7 @@ from django.conf import settings
 from pydantic import ValidationError
 from tenacity import (
     retry,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -195,6 +196,22 @@ def fetch_submissions(
     return submissions
 
 
+def _is_transient(exc: BaseException) -> bool:
+    """
+    Return whether a failed fetch is worth retrying.
+
+    A network error, a 429 or a 5xx can pass. A 401, 403 or 404 means a wrong token or slug, which
+    no retry fixes: retrying it only spent the backoff (inside the admin's "Check Pretalx now"
+    request, too) before reporting the same error.
+    """
+    if isinstance(exc, httpx2.RequestError):
+        return True
+    if isinstance(exc, httpx2.HTTPStatusError):
+        status = exc.response.status_code
+        return status == HTTPStatus.TOO_MANY_REQUESTS or status >= HTTPStatus.INTERNAL_SERVER_ERROR
+    return False
+
+
 def _fetch_with_retry(
     client: PretalxClient,
     event_slug: str,
@@ -205,7 +222,7 @@ def _fetch_with_retry(
     @retry(
         stop=stop_after_attempt(ctx.max_retries),
         wait=wait_exponential(multiplier=1, min=1, max=60),
-        retry=retry_if_exception_type((httpx2.HTTPStatusError, httpx2.RequestError)),
+        retry=retry_if_exception(_is_transient),
         reraise=True,
     )
     def _fetch() -> list[Submission]:

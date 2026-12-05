@@ -195,6 +195,31 @@ def test_fetch_submissions_retries_on_http_status_error(httpx2_mock: respx.Route
     assert len(httpx2_mock.calls) == 2
 
 
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_fetch_submissions_does_not_retry_a_client_error(
+    httpx2_mock: respx.Router, status: int
+) -> None:
+    """A wrong token or slug fails at once: no retry can fix it."""
+    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(return_value=httpx.Response(status))
+    client, ctx = _client(), _ctx(use_cache=False, max_retries=3)
+
+    with pytest.raises(httpx2.HTTPStatusError):
+        fetch_submissions(client, "evt", ctx)
+
+    assert len(httpx2_mock.calls) == 1
+
+
+def test_fetch_submissions_retries_a_rate_limit(httpx2_mock: respx.Router) -> None:
+    """A 429 is transient, so it is retried."""
+    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(
+        side_effect=[httpx.Response(429), httpx.Response(200, json=_page([_sub("A")]))],
+    )
+
+    submissions = fetch_submissions(_client(), "evt", _ctx(use_cache=False, max_retries=3))
+
+    assert [s.code for s in submissions] == ["A"]
+
+
 def test_fetch_submissions_reraises_after_exhaustion(httpx2_mock: respx.Router) -> None:
     """When retries are exhausted the original transport error propagates (reraise=True)."""
     httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=httpx2.ConnectError("boom"))
