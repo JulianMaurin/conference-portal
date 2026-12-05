@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% load i18n %}
 {% load time_filters %}
 {% load svg_tags %}
@@ -100,6 +101,7 @@
                class="mb-8 rounded-lg overflow-hidden shadow-lg">
             <iframe src="{{ talk.get_video_link }}"
                     id="video-iframe"
+                    data-video-provider="{{ talk.video_provider.lower }}"
                     title="{% blocktrans with title=talk.title %}Video for {{ title }}{% endblocktrans %}"
                     allow="autoplay; fullscreen; picture-in-picture"
                     style="position: absolute;
@@ -489,120 +491,11 @@
   </div>
   {% if talk.get_video_link and talk.video_provider.lower == "vimeo" %}
     <script src="https://player.vimeo.com/api/player.js"></script>
-    <script nonce="{{ csp_nonce }}">
-    // A live player counts back from its live edge, so the talk start is a moving position:
-    // "0:45 into the stream" is "-12:15" once the stream has run 13 minutes. The player says it is
-    // live by reporting a duration of 0, which also catches a talk whose own link is a live event
-    // the server cannot recognize. Then the button goes (the player refuses every seek while live)
-    // and the hint shows the position to drag to, updated every second. For a recording the button
-    // jumps, and the hint appears when the player refuses.
-    function formatBack(seconds) {
-      const total = Math.max(0, Math.round(seconds));
-      const hours = Math.floor(total / 3600);
-      const minutes = Math.floor((total % 3600) / 60);
-      const secs = String(total % 60).padStart(2, '0');
-      const head = hours ? hours + ':' + String(minutes).padStart(2, '0') : String(minutes);
-      return '-' + head + ':' + secs;
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-      const iframe = document.querySelector('#video-iframe');
-      const hint = document.getElementById('jump-to-time-hint');
-      if (!iframe || !hint) {
-        return;
-      }
-      const button = document.getElementById('jump-to-time');
-      const offset = Number(hint.dataset.offset);
-      const player = new Vimeo.Player(iframe);
-
-      function showHint() {
-        hint.hidden = false;
-      }
-
-      let liveTimer = null;
-
-      function showLivePosition() {
-        if (!document.body.contains(iframe)) {
-          if (liveTimer !== null) {
-            clearInterval(liveTimer);
-            liveTimer = null;
-          }
-          return;
-        }
-        player.getSeekable().then(function(ranges) {
-          if (!ranges.length) {
-            return;
-          }
-          // Each range is a [start, end] pair; the last end is the live edge.
-          const liveEdge = ranges[ranges.length - 1][1];
-          if (liveEdge <= offset) {
-            // The live stream has not reached this talk's offset yet; keep the initial hint.
-            return;
-          }
-          const position = formatBack(liveEdge - offset);
-          hint.textContent = hint.dataset.liveTemplate.replace('__POS__', position);
-        }).catch(function() {
-          // The player is gone or not ready yet; the next tick tries again.
-        });
-      }
-
-      player.getDuration().then(function(duration) {
-        if (duration !== 0) {
-          return;
-        }
-        if (button) {
-          button.hidden = true;
-          if (button.nextElementSibling) {
-            button.nextElementSibling.hidden = true;
-          }
-        }
-        showHint();
-        showLivePosition();
-        liveTimer = setInterval(showLivePosition, 1000);
-      }).catch(function() {
-        // Without a duration the page cannot tell live from recorded, so it leaves the button.
-      });
-
-      if (!button) {
-        return;
-      }
-
-      button.addEventListener('click', function() {
-        player.setCurrentTime(Number(button.dataset.offset)).catch(showHint);
-      });
-    });
-    </script>
+    <script src="{% static 'js/video-player.js' %}"></script>
   {% endif %}
   {% if talk.get_video_link and talk.video_provider.lower == "youtube" %}
-    {% comment %}
-      The API calls onYouTubeIframeAPIReady once YT.Player exists. Building the player on
-      DOMContentLoaded instead raced the API, which loads its player code after the script
-      itself, so the player was usually missing and "Jump to" did nothing. Defined before the
-      API script so it is there when the API looks for it.
-    {% endcomment %}
-    <script nonce="{{ csp_nonce }}">
-      globalThis.onYouTubeIframeAPIReady = function() {
-        const iframe = document.querySelector('#video-iframe');
-        if (!iframe) {
-          return;
-        }
-        const player = new YT.Player(iframe.id, {
-          events: {
-            onReady: () => {
-              {% if talk.get_video_start_time %}
-                const jumpButton = document.getElementById('jump-to-time');
-                if (jumpButton) {
-                  jumpButton.addEventListener('click', function() {
-                    const startTime = {{ talk.get_video_start_time }};
-                    player.seekTo(startTime, true);
-                  });
-                }
-              {% endif %}
-            },
-          }
-        });
-      };
-    </script>
+    {# Load video-player.js before iframe_api so onYouTubeIframeAPIReady is defined in time. #}
+    <script src="{% static 'js/video-player.js' %}"></script>
     <script src="https://www.youtube.com/iframe_api"></script>
   {% endif %}
 {% endblock content %}

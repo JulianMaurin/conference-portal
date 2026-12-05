@@ -91,9 +91,10 @@ class TestTalkDetailView:
         response = client.get(reverse("talk_detail", args=[talk.pk]))
         assert response.status_code == HTTPStatus.OK
         content = response.content.decode()
-        # The Vimeo Player API script must be present so the click handler can be registered.
+        # The Vimeo Player API and external video-player helper must both be present.
         assert "player.vimeo.com/api/player.js" in content
-        assert "Vimeo.Player" in content
+        assert "js/video-player.js" in content
+        assert 'data-video-provider="vimeo"' in content
         assert "jump-to-time" in content
 
     @override_settings(SHOW_UPCOMING_TALKS_LINKS=True)
@@ -163,8 +164,9 @@ class TestTalkDetailView:
         content = client.get(reverse("talk_detail", args=[talk.pk])).content.decode()
 
         assert ('id="jump-to-time"' in content) is button
-        # The YouTube script binds the button during a live stream too.
-        assert ("player.seekTo" in content) is button
+        # Both live players load video-player.js; YouTube also loads iframe_api so the button seeks.
+        assert "js/video-player.js" in content
+        assert ("youtube.com/iframe_api" in content) is button
         hint = content[content.index('id="jump-to-time-hint"') :].split(">", 1)[0]
         assert ("hidden" in hint) is button
         # What the Vimeo script needs to show the moving position counted back from live.
@@ -221,10 +223,12 @@ class TestTalkDetailView:
         assert response.status_code == HTTPStatus.OK
         content = response.content.decode()
         assert "youtube.com/iframe_api" in content
-        assert "seekTo" in content
-        # The player is built in the API's ready callback, defined before the API script loads.
-        # Built on DOMContentLoaded it raced the API: YT.Player was missing and "Jump to" was dead.
-        assert content.index("onYouTubeIframeAPIReady") < content.index("youtube.com/iframe_api")
+        assert "js/video-player.js" in content
+        assert 'data-video-provider="youtube"' in content
+        assert 'data-offset="60"' in content
+        # video-player.js defines onYouTubeIframeAPIReady before the API script loads so the
+        # callback is registered in time and "Jump to" works without inline scripts.
+        assert content.index("js/video-player.js") < content.index("youtube.com/iframe_api")
 
     @override_settings(SHOW_UPCOMING_TALKS_LINKS=True)
     def test_talk_detail_no_n_plus_one(self, client: Client, user: CustomUser) -> None:
