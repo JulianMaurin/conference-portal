@@ -612,7 +612,7 @@ class TestQaErrorsAreDeliveredSafely:
         )
 
         assert response.status_code == HTTPStatus.CONFLICT
-        assert response.headers["HX-Qa-Error"] == "1"
+        assert response.headers["HX-Error-Fragment"] == "1"
         assert response.headers["HX-Retarget"] == "#question-error"
         assert response.headers["HX-Reswap"] == "innerHTML"
         assert response.headers["HX-Reselect"] == "#qa-error-body"
@@ -635,7 +635,7 @@ class TestQaErrorsAreDeliveredSafely:
         )
 
         assert response.status_code == HTTPStatus.NOT_FOUND
-        assert "HX-Qa-Error" not in response.headers
+        assert "HX-Error-Fragment" not in response.headers
 
     def test_the_page_has_the_region_the_errors_are_sent_to(self, client: Client) -> None:
         """The retarget names an element, so the page has to actually contain it."""

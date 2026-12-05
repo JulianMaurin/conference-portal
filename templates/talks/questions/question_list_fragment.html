@@ -148,14 +148,12 @@
                           class="text-sm inline-flex items-center gap-1 badge badge-red hover:bg-red-200 px-2 py-1"
                           hx-post="{% url 'question_reject' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                   <button type="button"
                           class="text-sm inline-flex items-center gap-1 badge badge-blue hover:bg-blue-200 px-2 py-1"
                           hx-post="{% url 'question_mark_answered' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">
                     {% svg 'chat-bubble-left-ellipsis' "h-4 w-4" %} {% translate "Mark Answered" %}
@@ -167,7 +165,6 @@
                           class="text-sm inline-flex items-center gap-1 badge badge-red hover:bg-red-200 px-2 py-1"
                           hx-post="{% url 'question_reject' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                 {% endif %}
@@ -180,7 +177,6 @@
                           class="text-sm inline-flex items-center gap-1 badge badge-green hover:bg-green-200 px-2 py-1"
                           hx-post="{% url 'question_approve' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'check-circle' "h-4 w-4" %} {% translate "Approve" %}</button>
                 {% endif %}
@@ -189,7 +185,6 @@
                           class="text-sm inline-flex items-center gap-1 badge badge-red hover:bg-red-200 px-2 py-1"
                           hx-post="{% url 'question_reject' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML">{% svg 'x-mark' "h-4 w-4" %} {% translate "Reject Question" %}</button>
                 {% endif %}
@@ -213,7 +208,6 @@
                           class="text-sm inline-flex items-center gap-1 badge px-2 py-1 badge-red hover:bg-red-200"
                           hx-post="{% url 'question_delete' question.id %}"
                           hx-vals='{"status_filter":"{{ status_filter }}"}'
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-target="#question-list"
                           hx-swap="outerHTML"
                           title="{% translate "Delete" %}">{% svg 'trash' "h-4 w-4" %} {% translate "Delete" %}</button>

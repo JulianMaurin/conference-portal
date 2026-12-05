@@ -244,7 +244,6 @@
                               hx-target="#rating-widget"
                               hx-swap="outerHTML"
                               hx-include="#comment"
-                              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                               hx-vals='{"score": "{{ forloop.counter }}"}'
                               title="{{ rate_label }}">
                         <span class="sr-only">{{ rate_label }}</span>
@@ -265,7 +264,6 @@
                             hx-post="{% url 'delete_rating' talk.id %}"
                             hx-target="#rating-widget"
                             hx-swap="outerHTML"
-                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                             hx-confirm="{{ remove_rating_confirm }}"
                             title="{{ remove_rating_label }}">
                       <span class="sr-only">{{ remove_rating_label }}</span>
@@ -287,7 +285,6 @@
                     <form hx-post="{% url 'rate_talk' talk.id %}"
                           hx-target="#rating-widget"
                           hx-swap="outerHTML"
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-vals='{"save_comment": "1"}'>
                       <input type="hidden" name="score" value="{{ user_rating.score }}" />
                       <div class="flex gap-2 items-end">

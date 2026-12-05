@@ -13,7 +13,7 @@
       hx-post="{% url 'staffing_choice' duty.kind duty.pk %}"
       hx-trigger="change"
       hx-target="#staffing-grid-table"
-      hx-swap="outerHTML show:none"
+      hx-swap="outerHTML"
       class="mt-2 flex flex-wrap items-center gap-2 {% if roomy %}text-sm{% else %}text-xs{% endif %}">
   {% csrf_token %}
   <input type="hidden" name="event" value="{{ selected_event }}">

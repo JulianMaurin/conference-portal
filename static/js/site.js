@@ -119,6 +119,34 @@
     }
   });
 
+  // ── HTMX CSRF token ─────────────────────────────────────────────────────────────────────────
+  // Attach Django's CSRF token to every unsafe HTMX request (POST, PUT, PATCH, DELETE) from the
+  // hidden #csrf-form rendered in base.html, so individual controls do not need to repeat
+  // hx-headers='{"X-CSRFToken": "..."}'. Safe methods stay header-free, and so does a request to
+  // another origin: the token is this site's secret and must never be handed to a third party.
+  function isSameOrigin(action) {
+    try {
+      return new URL(action || '', globalThis.location.href).origin === globalThis.location.origin;
+    } catch (error) {
+      console.debug('Not attaching the CSRF token to an unparsable URL', action, error);
+      return false;
+    }
+  }
+
+  document.body.addEventListener('htmx:config:request', function (event) {
+    var request = event.detail && event.detail.ctx && event.detail.ctx.request;
+    if (!request) { return; }
+    var method = String(request.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || method === 'TRACE') {
+      return;
+    }
+    if (!isSameOrigin(request.action)) { return; }
+    var tokenInput = document.querySelector('#csrf-form input[name="csrfmiddlewaretoken"]');
+    if (tokenInput && tokenInput.value && !request.headers['X-CSRFToken']) {
+      request.headers['X-CSRFToken'] = tokenInput.value;
+    }
+  });
+
   // ── HTMX error fragments ────────────────────────────────────────────────────────────────────
   // htmx 4 swaps the body of every response, a 4xx or 5xx one too. Only swap an error that carries
   // a fragment meant for the page. Keyed on the header rather than on the status code: otherwise
@@ -129,8 +157,7 @@
   // could not be saved), and that message has to show up too.
   document.body.addEventListener('htmx:before:swap', function (event) {
     var response = event.detail.ctx.response;
-    var hasErrorFragment =
-      response.headers.get('HX-Qa-Error') || response.headers.get('HX-Error-Fragment');
+    var hasErrorFragment = response.headers.get('HX-Error-Fragment');
     if (response.status >= 400 && !hasErrorFragment) {
       event.preventDefault();
     }

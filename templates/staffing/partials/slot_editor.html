@@ -15,10 +15,9 @@
   <select id="slot-select-{{ duty.kind }}-{{ duty.pk }}-{{ role.pk }}-{{ slot_index }}"
           name="user_id"
           hx-post="{% url 'staffing_assign' duty.kind duty.pk role.pk slot_index %}"
-          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
           hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
           hx-target="#staffing-grid-table"
-          hx-swap="outerHTML show:none"
+          hx-swap="outerHTML"
           hx-trigger="change"
           class="grow min-w-0 rounded border border-gray-300 py-0.5 pl-1 pr-6 text-xs">
     {% if assigned_user_id %}
@@ -48,6 +47,6 @@
           hx-get="{% url 'staffing_grid' %}?event={{ selected_event }}&amp;date={{ selected_date|date:'Y-m-d' }}"
           hx-select="#staffing-grid-table"
           hx-target="#staffing-grid-table"
-          hx-swap="outerHTML show:none"
+          hx-swap="outerHTML"
           class="text-xs text-subtle hover:text-brand-blue underline">{% trans "Cancel" %}</button>
 </span>

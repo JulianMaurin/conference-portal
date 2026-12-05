@@ -17,7 +17,7 @@
         action="{% url 'staffing_choice' duty.kind duty.pk %}"
         hx-post="{% url 'staffing_choice' duty.kind duty.pk %}"
         hx-target="#staffing-grid-table"
-        hx-swap="outerHTML show:none">
+        hx-swap="outerHTML">
     {% csrf_token %}
     <input type="hidden" name="event" value="{{ selected_event }}">
     <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">

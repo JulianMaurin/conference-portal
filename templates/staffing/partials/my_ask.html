@@ -40,10 +40,9 @@
       {% if in_order %}
         <button type="button"
                 hx-post="{% url 'staffing_move_ask' ask.pk %}"
-                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-vals='{"step": "up", "event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                 hx-target="#staffing-grid-table"
-                hx-swap="outerHTML show:none"
+                hx-swap="outerHTML"
                 class="btn-neutral min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 {% if entry.number == 1 %}disabled{% endif %}>
           <span aria-hidden="true">↑</span>
@@ -51,10 +50,9 @@
         </button>
         <button type="button"
                 hx-post="{% url 'staffing_move_ask' ask.pk %}"
-                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-vals='{"step": "down", "event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                 hx-target="#staffing-grid-table"
-                hx-swap="outerHTML show:none"
+                hx-swap="outerHTML"
                 class="btn-neutral min-h-11 min-w-11 md:min-h-0 md:min-w-0 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                 {% if forloop.last %}disabled{% endif %}>
           <span aria-hidden="true">↓</span>
@@ -63,10 +61,9 @@
       {% endif %}
       <button type="button"
               hx-post="{% url 'staffing_take_back' duty.kind duty.pk ask.role_id %}"
-              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
               hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
               hx-target="#staffing-grid-table"
-              hx-swap="outerHTML show:none"
+              hx-swap="outerHTML"
               class="btn-neutral min-h-11 md:min-h-0 text-sm">{% trans "Take back" %}</button>
     </span>
   </li>

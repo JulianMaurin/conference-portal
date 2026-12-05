@@ -68,11 +68,11 @@ def _get_status_filter(request: HttpRequest) -> str:
     return raw if raw in _VALID_STATUS_FILTERS else "all"
 
 
-# Marks a response as a Q&A error that HTMX should swap despite its 4xx status. The listener in
-# ``static/js/site.js`` keys on this header rather than on the status code alone: keyed on the
+# Marks a response as an error fragment that HTMX should swap despite its 4xx status. The listener
+# in ``static/js/site.js`` keys on this header rather than on the status code alone: keyed on the
 # code, every HTMX control on the site would swap Django's 404 page, the bare 403 page or the CSRF
 # failure page into whatever small div happened to fire the request.
-QA_ERROR_HEADER = "HX-Qa-Error"
+QA_ERROR_HEADER = "HX-Error-Fragment"
 
 # Where a Q&A error is delivered, whatever element triggered the request. The moderation and vote
 # buttons target ``#question-list`` with ``outerHTML``, so without a new target and swap the error
@@ -811,11 +811,10 @@ class QuestionUpdateView(
         """
         Report an invalid edit as an error, never by re-rendering the edit form.
 
-        For HTMX this is a 422 fragment, so ``#question-list`` is not wiped: the edit form sits
-        inside it, inherits its ``hx-select="#question-list"``, and a re-rendered form on a 200
-        would let HTMX select nothing and clear the whole list. A plain request gets the message
-        flashed and a redirect, like the create form. The edit template is a fragment without the
-        site layout or the form's errors, so re-rendering it showed a bare, unstyled form.
+        For HTMX this is a 422 error fragment sent to ``#question-error``, so ``#question- list`` is
+        not overwritten by a bare edit form. A plain request gets the message flashed and a
+        redirect, like the create form, because the edit template is a fragment without the site
+        layout or inline form errors.
         """
         errors = [str(error) for field_errors in form.errors.values() for error in field_errors]
         message = "; ".join(errors) if errors else str(_("Your question could not be updated."))

@@ -54,10 +54,9 @@
         </span>
         <button type="button"
                 hx-post="{% url 'staffing_take_back' duty.kind duty.pk row.role.pk %}"
-                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                 hx-target="#staffing-grid-table"
-                hx-swap="outerHTML show:none"
+                hx-swap="outerHTML"
                 class="{% if roomy %}btn-neutral min-h-11 text-sm{% else %}text-subtle hover:text-brand-blue underline{% endif %}">
           {% translate "Take back" %}
         </button>
@@ -65,20 +64,18 @@
       {% if item.can_take %}
         <button type="button"
                 hx-post="{% url 'staffing_take' duty.kind duty.pk row.role.pk slot_index %}"
-                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                 hx-target="#staffing-grid-table"
-                hx-swap="outerHTML show:none"
+                hx-swap="outerHTML"
                 class="{% if roomy %}btn-primary min-h-11 text-sm{% else %}text-brand-blue hover:underline font-medium{% endif %}">
           {% translate "Take it" %}
         </button>
       {% elif not row.my_choice %}
         <button type="button"
                 hx-post="{% url 'staffing_ask' duty.kind duty.pk row.role.pk %}"
-                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                 hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                 hx-target="#staffing-grid-table"
-                hx-swap="outerHTML show:none"
+                hx-swap="outerHTML"
                 class="{% if roomy %}btn-primary min-h-11 text-sm{% else %}text-brand-blue hover:underline font-medium{% endif %}">
           {% translate "Ask for this" %}
         </button>
@@ -88,10 +85,9 @@
   {% if is_admin and slot and slot.source == "auto" %}
     <button type="button"
             hx-post="{% url 'staffing_lock' slot.pk %}"
-            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
             hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
             hx-target="#staffing-grid-table"
-            hx-swap="outerHTML show:none"
+            hx-swap="outerHTML"
             class="{% if roomy %}btn-neutral min-h-11 text-sm{% else %}hover:text-brand-blue{% endif %} {% if slot.locked %}text-brand-blue{% else %}text-subtle{% endif %}"
             title="{% if slot.locked %}{% translate 'The automatic allocation keeps this assignment.' %}{% else %}{% translate 'A new automatic run may change this assignment.' %}{% endif %}">
       {% if slot.locked %}

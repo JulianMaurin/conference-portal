@@ -13,7 +13,7 @@
 {% endcomment %}
 {# See save_button.html: type="button" stays outside the branch so it is never conditional. #}
 <button type="button"
-        {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' hx-target="#sched-save-{{ variant }}{{ talk.pk }}" hx-swap="innerHTML" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
+        {% if user.is_authenticated %} hx-post="{% url 'toggle_save_talk' talk.pk %}" hx-target="#sched-save-{{ variant }}{{ talk.pk }}" hx-swap="innerHTML" {% else %} data-save-toggle="{{ talk.pk }}" {% endif %}
         data-save-talk="{{ talk.pk }}"
         data-saved="{% if is_saved %}1{% else %}0{% endif %}"
         class="p-1 rounded hover:bg-black/10 transition-colors {% if is_saved %}text-yellow-500{% else %}text-gray-400{% endif %}"

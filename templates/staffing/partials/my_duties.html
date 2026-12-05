@@ -41,10 +41,9 @@
               </span>
               <button type="button"
                       hx-post="{% url 'staffing_take' spot.duty.kind spot.duty.pk spot.role.pk spot.slot_index %}"
-                      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                       hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                       hx-target="#staffing-grid-table"
-                      hx-swap="outerHTML show:none"
+                      hx-swap="outerHTML"
                       class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take it" %}</button>
             </li>
           {% endfor %}
@@ -71,10 +70,9 @@
               </span>
               <button type="button"
                       hx-post="{% url 'staffing_swap_accept' item.offer.pk %}"
-                      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                       hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                       hx-target="#staffing-grid-table"
-                      hx-swap="outerHTML show:none"
+                      hx-swap="outerHTML"
                       class="btn-primary min-h-11 md:min-h-0 text-sm">{% trans "Take swap" %}</button>
             </li>
           {% endfor %}
@@ -106,10 +104,9 @@
                   <span class="badge badge-blue">{% trans "Swap offered" %}</span>
                   <button type="button"
                           hx-post="{% url 'staffing_swap_cancel' entry.open_swap.pk %}"
-                          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
                           hx-vals='{"event": "{{ selected_event }}", "date": "{{ selected_date|date:'Y-m-d' }}"}'
                           hx-target="#staffing-grid-table"
-                          hx-swap="outerHTML show:none"
+                          hx-swap="outerHTML"
                           class="btn-neutral text-xs px-2 py-1">{% trans "Cancel swap offer" %}</button>
                 </div>
               {% else %}
