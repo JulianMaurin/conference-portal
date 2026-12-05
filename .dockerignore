@@ -87,6 +87,7 @@ zensical.toml
 *.sqlite3
 *.db
 media/
+assets/sample_media/
 
 # Local bind-mount data used by docker compose
 .local/

@@ -45,6 +45,9 @@ logs/*
 staticfiles/
 static/css/tailwind.min.css
 
+# Runtime uploaded and generated media (uploads belong in MEDIA_ROOT, not git)
+media/
+
 # Fonts downloaded at setup time (see scripts/dev-setup.sh)
 assets/fonts/
 
