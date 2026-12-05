@@ -192,6 +192,18 @@ class TestBrandingEventResolution:
         ctx = branding(request)
         assert ctx["brand_event_name"] == "Sole Event"
 
+    @override_settings(DEFAULT_EVENT="other-event")
+    def test_a_staff_only_volunteer_gets_the_event_they_staff(self) -> None:
+        """A volunteer with no ticket is only in staff_events, and still gets their own event."""
+        Event.objects.create(name="Other", slug="other-event", year=2026, is_active=True)
+        staffed = Event.objects.create(name="Staffed", slug="staffed", year=2026, is_active=True)
+        user = CustomUser.objects.create_user(email="volunteer@example.com")
+        user.staff_events.add(staffed)
+
+        ctx = branding(self._make_authenticated_request(user))
+
+        assert ctx["brand_event_name"] == "Staffed"
+
     @override_settings(DEFAULT_EVENT="inactive-event")
     def test_anonymous_request_skips_inactive_default_event(self) -> None:
         """An inactive event matching DEFAULT_EVENT must not surface as branding."""
@@ -444,6 +456,22 @@ class TestBrandingCache:
 
         with django_capture_on_commit_callbacks(execute=True):
             user.events.add(second)
+
+        assert branding(self._member_request(user, "second"))["brand_event_name"] == "Second"
+
+    def test_staff_duty_change_invalidates(
+        self,
+        django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    ) -> None:
+        """Making a user staff of the event their session selected switches them to it."""
+        first = Event.objects.create(name="First", slug="first", is_active=True)
+        second = Event.objects.create(name="Second", slug="second", is_active=True)
+        user = CustomUser.objects.create_user(email="helper@example.com")
+        user.events.add(first)
+        assert branding(self._member_request(user, "second"))["brand_event_name"] == "First"
+
+        with django_capture_on_commit_callbacks(execute=True):
+            user.staff_events.add(second)
 
         assert branding(self._member_request(user, "second"))["brand_event_name"] == "Second"
 

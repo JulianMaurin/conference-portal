@@ -14,6 +14,7 @@ from uuid import uuid4
 import structlog
 from django.conf import settings
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils.translation import gettext as _
 
 from events.models import PUBLICLY_LISTED_VISIBILITIES, Event
@@ -137,15 +138,21 @@ def _get_event_for_user(user: CustomUser, session_slug: str, default_slug: str) 
     """
     Resolve the best event for an authenticated user.
 
-    Priority: session-selected event > DEFAULT_EVENT > any active event.
+    Priority: session-selected event > DEFAULT_EVENT > any active event. The user's events are the
+    ones they attend and the ones they staff: a volunteer who holds no ticket is only in
+    ``staff_events``, and would otherwise get some other event's branding.
     """
+    own_events = Event.objects.filter(
+        Q(pk__in=user.events.values("pk")) | Q(pk__in=user.staff_events.values("pk")),
+        is_active=True,
+    )
     preferred_slugs = [s for s in (session_slug, default_slug) if s]
     for slug in preferred_slugs:
-        event = user.events.filter(slug=slug, is_active=True).first()
+        event = own_events.filter(slug=slug).first()
         if event:
             return event
 
-    return user.events.filter(is_active=True).first()
+    return own_events.first()
 
 
 def _get_current_event(
