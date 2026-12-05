@@ -9,7 +9,7 @@ from django.urls import reverse
 from model_bakery import baker
 
 from events.admin import EventAdmin
-from events.models import Event
+from events.models import DEFAULT_THEME_COLOR, Event
 from users.models import CustomUser
 
 
@@ -103,6 +103,7 @@ class TestEventAdmin:
                 "is_active": True,
                 "visibility": Event.Visibility.HIDDEN,
                 "qa_mode": Event.QAMode.OPEN,
+                "theme_color": DEFAULT_THEME_COLOR,
             },
         )
         assert response.status_code == HTTPStatus.FOUND
@@ -163,6 +164,7 @@ class TestEventAdmin:
                 "is_active": "on",
                 "visibility": Event.Visibility.HIDDEN,
                 "qa_mode": Event.QAMode.OPEN,
+                "theme_color": DEFAULT_THEME_COLOR,
                 "show_rating_summary": "on",
                 "users": [str(keep.pk), str(add.pk)],
                 # The staffing inlines, submitted unchanged.

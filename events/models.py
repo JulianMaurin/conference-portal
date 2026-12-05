@@ -1,10 +1,18 @@
 """Event management module for multi-event support."""
 
-from typing import TYPE_CHECKING, ClassVar
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import (
+    FileExtensionValidator,
+    MaxValueValidator,
+    MinValueValidator,
+    RegexValidator,
+)
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+from .branding import event_media_icons, generate_event_icons, remove_event_icons
 
 
 if TYPE_CHECKING:
@@ -16,6 +24,31 @@ if TYPE_CHECKING:
 MAX_EVENT_NAME_LENGTH = 200
 MAX_EVENT_SLUG_LENGTH = 100
 MAX_FIELD_LENGTH = 200
+DEFAULT_THEME_COLOR = "#3778be"
+
+HEX_COLOR_VALIDATOR = RegexValidator(
+    regex=r"^#[0-9a-fA-F]{6}$",
+    message=_("Enter a 6-digit hex color like #3778be."),
+)
+
+
+def event_logo_upload_to(instance: Event, filename: str) -> str:
+    """Store uploaded event header logos under ``event_branding/<slug>/``."""
+    ext = Path(filename).suffix.lower() or ".svg"
+    return f"event_branding/{instance.slug}/logo{ext}"
+
+
+def event_icon_upload_to(instance: Event, filename: str) -> str:
+    """Store the uploaded square source icon under ``event_branding/<slug>/``."""
+    ext = Path(filename).suffix.lower() or ".png"
+    return f"event_branding/{instance.slug}/icon{ext}"
+
+
+def event_default_talk_image_upload_to(instance: Event, filename: str) -> str:
+    """Store the uploaded fallback talk image under ``talk_images/<slug>/``."""
+    ext = Path(filename).suffix.lower() or ".jpg"
+    return f"talk_images/{instance.slug}/default{ext}"
+
 
 # Visibility values an anonymous visitor may browse. Defined at module level rather than as a
 # classmethod on the enum so it can be dropped straight into a queryset filter, and because a
@@ -162,7 +195,45 @@ class Event(models.Model):
         max_length=MAX_FIELD_LENGTH,
         blank=True,
         default="",
-        help_text=_("Name of the SVG logo file (without extension)"),
+        help_text=_("Name of the bundled SVG logo file (without extension); fallback if no logo"),
+    )
+
+    logo = models.FileField(
+        upload_to=event_logo_upload_to,
+        blank=True,
+        default="",
+        db_default="",
+        validators=[FileExtensionValidator(["svg", "png", "webp"])],
+        help_text=_(
+            "Uploaded header logo (SVG, PNG, or WebP). Overrides logo_svg_name when set.",
+        ),
+    )
+
+    icon = models.ImageField(
+        upload_to=event_icon_upload_to,
+        blank=True,
+        default="",
+        db_default="",
+        help_text=_(
+            "Square source icon (recommended 512x512 PNG). Saving generates favicon files, "
+            "Apple touch icon, and PWA icons automatically.",
+        ),
+    )
+
+    theme_color: models.CharField[str, str] = models.CharField(
+        max_length=7,
+        default=DEFAULT_THEME_COLOR,
+        db_default=DEFAULT_THEME_COLOR,
+        validators=[HEX_COLOR_VALIDATOR],
+        help_text=_("Browser chrome and PWA theme color as a 6-digit hex code (e.g. #3778be)."),
+    )
+
+    default_talk_image = models.ImageField(
+        upload_to=event_default_talk_image_upload_to,
+        blank=True,
+        default="",
+        db_default="",
+        help_text=_("Fallback social card image used for talks that have no image of their own."),
     )
 
     made_by_name = models.CharField(
@@ -200,6 +271,41 @@ class Event(models.Model):
     def __str__(self) -> str:
         """Return the event name."""
         return self.name
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Persist the event and keep generated favicon derivatives in sync with ``icon``."""
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and not ({"icon", "slug"} & set(update_fields)):
+            super().save(*args, **kwargs)
+            return
+
+        previous_icon_name = ""
+        previous_slug = ""
+        if self.pk:
+            prev = Event.objects.filter(pk=self.pk).values_list("icon", "slug").first()
+            if prev is not None:
+                previous_icon_name = prev[0] or ""
+                previous_slug = prev[1] or ""
+        super().save(*args, **kwargs)
+        current_icon_name = self.icon.name or ""
+        slug_changed = bool(previous_slug and previous_slug != self.slug)
+        if slug_changed:
+            remove_event_icons(previous_slug)
+        if current_icon_name:
+            # Regenerate on new upload, slug rename, or missing derivatives (e.g. fresh volume).
+            if (
+                current_icon_name != previous_icon_name
+                or slug_changed
+                or not self.has_generated_icons
+            ):
+                generate_event_icons(self.slug, current_icon_name)
+        elif previous_icon_name:
+            remove_event_icons(self.slug)
+
+    @property
+    def has_generated_icons(self) -> bool:
+        """Return whether every derived favicon file exists in default storage for this event."""
+        return bool(event_media_icons(self.slug))
 
     # ------------------------------------------------------------------
     # Derived helpers

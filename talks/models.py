@@ -1203,14 +1203,16 @@ class Talk(models.Model):
         """
         Return the image URL, or an empty string when no image is available.
 
-        Prefer the uploaded image over the external image URL, then fall back to the event's
-        ``default.jpg`` (or the root ``talk_images/default.jpg``) only if that file exists in
-        default storage.
+        Prefer the uploaded talk image, then the external image URL, then the event's uploaded
+        ``default_talk_image``, and finally fall back to ``talk_images/<slug>/default.jpg`` (or
+        ``talk_images/default.jpg``) only if that file exists in default storage.
         """
         if self.image:
             return self.image.url
         if self.external_image_url:
             return self.external_image_url
+        if self.event and self.event.default_talk_image:
+            return str(self.event.default_talk_image.url)
         candidates: list[str] = []
         if self.event:
             candidates.append(f"talk_images/{self.event.slug}/default.jpg")

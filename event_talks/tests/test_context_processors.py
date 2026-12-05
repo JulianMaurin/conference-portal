@@ -524,7 +524,7 @@ class TestBrandingCache:
         branding(self._member_request(user))
         context_processors.invalidate_user_branding_cache([user.pk])
 
-        user_key = f"branding:v1:user_version:{user.pk}"
+        user_key = f"{context_processors._KEY_PREFIX}:user_version:{user.pk}"
         timeouts = [
             c.kwargs["timeout"]
             for c in [*spy.get_or_set.call_args_list, *spy.set.call_args_list]

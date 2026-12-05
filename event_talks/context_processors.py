@@ -20,7 +20,8 @@ from django.core.cache import cache
 from django.db.models import Q
 from django.utils.translation import gettext as _
 
-from events.models import PUBLICLY_LISTED_VISIBILITIES, Event
+from events.branding import event_media_icons
+from events.models import DEFAULT_THEME_COLOR, PUBLICLY_LISTED_VISIBILITIES, Event
 from events.session import get_selected_event_slug
 from users.models import CustomUser
 
@@ -33,8 +34,8 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-# Bump the "v1" if the cached values ever change shape, so old entries cannot be misread.
-_KEY_PREFIX: Final = "branding:v1"
+# Bump the version suffix if the cached values ever change shape, so old entries cannot be misread.
+_KEY_PREFIX: Final = "branding:v2"
 _VERSION_KEY: Final = f"{_KEY_PREFIX}:version"
 # Long enough to absorb the HTMX polling, short enough that a change no signal reports (a
 # QuerySet.update(), a row edited in psql) shows up within a minute.
@@ -57,6 +58,7 @@ _EVENT_FIELDS: Final = (
     "venue_url",
     "transcriptions_url",
     "logo_svg_name",
+    "theme_color",
     "made_by_name",
     "made_by_url",
     "pretalx_schedule_url",
@@ -192,7 +194,7 @@ def _current_event_fields(
     request: HttpRequest,
     *,
     version: str | None = None,
-) -> dict[str, str] | None:
+) -> dict[str, Any] | None:
     """
     Return the branding fields of the current event, or None when there is no event at all.
 
@@ -205,12 +207,14 @@ def _current_event_fields(
     user = getattr(request, "user", None)
     member = user if isinstance(user, CustomUser) and user.is_authenticated else None
 
-    def compute() -> dict[str, str] | None:
+    def compute() -> dict[str, Any] | None:
         event = _get_current_event(member, session_slug, default_slug)
         if event is None:
             return None
-        fields = {name: getattr(event, name) or "" for name in _EVENT_FIELDS}
+        fields: dict[str, Any] = {name: getattr(event, name) or "" for name in _EVENT_FIELDS}
         fields["year"] = str(event.year) if event.year else ""
+        fields["logo_url"] = event.logo.url if event.logo else ""
+        fields["media_icons"] = event_media_icons(event.slug)
         return fields
 
     if member is None:
@@ -305,6 +309,9 @@ def branding(request: HttpRequest) -> dict[str, Any]:
             "brand_venue_url": "",
             "brand_transcriptions_url": "",
             "brand_logo_svg_name": "",
+            "brand_logo_url": "",
+            "brand_theme_color": DEFAULT_THEME_COLOR,
+            "brand_media_icons": {},
             "brand_assets_subdir": "",
             "brand_made_by_name": "",
             "brand_made_by_url": "",
@@ -328,6 +335,9 @@ def branding(request: HttpRequest) -> dict[str, Any]:
         "brand_venue_url": event["venue_url"],
         "brand_transcriptions_url": event["transcriptions_url"],
         "brand_logo_svg_name": event["logo_svg_name"],
+        "brand_logo_url": event["logo_url"],
+        "brand_theme_color": event["theme_color"] or DEFAULT_THEME_COLOR,
+        "brand_media_icons": event["media_icons"],
         "brand_assets_subdir": brand_assets_subdir(event["slug"]),
         "brand_made_by_name": event["made_by_name"],
         "brand_made_by_url": event["made_by_url"],

@@ -22,14 +22,26 @@ from event_talks.context_processors import (
 )
 from users.models import CustomUser
 
+from .branding import remove_event_icons
 from .models import Event
 
 
 @receiver(post_save, sender=Event, dispatch_uid="events.branding.event_saved")
-@receiver(post_delete, sender=Event, dispatch_uid="events.branding.event_deleted")
 def invalidate_branding_on_event_change(**kwargs: Any) -> None:  # noqa: ARG001
     """Drop the cached branding, so a new name, URL, logo or visibility reaches the next render."""
     transaction.on_commit(invalidate_branding_cache)
+
+
+@receiver(post_delete, sender=Event, dispatch_uid="events.branding.event_deleted")
+def cleanup_branding_on_event_delete(instance: Event, **kwargs: Any) -> None:  # noqa: ARG001
+    """Drop cached branding and remove generated favicon files after an event is deleted."""
+    slug = instance.slug
+
+    def _cleanup() -> None:
+        remove_event_icons(slug)
+        invalidate_branding_cache()
+
+    transaction.on_commit(_cleanup)
 
 
 @receiver(m2m_changed, sender=CustomUser.events.through, dispatch_uid="events.branding.members")
