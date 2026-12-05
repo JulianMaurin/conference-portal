@@ -966,7 +966,7 @@ if SENTRY_DSN:
         integrations=[
             DjangoIntegration(),
             # Capture warnings+ as breadcrumbs; errors+ are sent as events.
-            LoggingIntegration(level=None, event_level=logging.ERROR),
+            LoggingIntegration(level=logging.WARNING, event_level=logging.ERROR),
         ],
         # Never include email/user identifiers unless explicitly opted in. Matches the
         # existing LOG_EMAIL_HASH policy elsewhere in the project.
