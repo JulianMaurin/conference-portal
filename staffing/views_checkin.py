@@ -8,6 +8,7 @@ check-in status with one click over HTMX, and the board refreshes automatically 
 
 from dataclasses import dataclass
 from datetime import timedelta
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlencode
 
@@ -16,14 +17,15 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST, require_safe
 
-from talks.models import Talk
+from talks.models import Room, Talk
 from talks.utils import wants_htmx_fragment
 from utils.params import parse_id
 
 from . import services
-from .access import require_staffing_admin, require_volunteer, staffing_events
+from .access import is_volunteer_for, require_staffing_admin, require_volunteer, staffing_events
 from .duties import Duty, duty_of, sort_duties, with_duty
 from .models import Assignment, Shift
 from .views_availability import resolve_single_event
@@ -195,3 +197,36 @@ def toggle_checkin_view(request: HttpRequest, assignment_id: int) -> HttpRespons
         )
     params = urlencode({"event": duty.event_id, "minutes": window_minutes})
     return redirect(f"{reverse('staffing_checkin')}?{params}")
+
+
+@require_POST
+def set_room_capacity_view(request: HttpRequest, room_id: int) -> HttpResponse:
+    """Update a room's live capacity status (Open / Filling up / Full) as an event volunteer."""
+    user = cast("CustomUser", request.user)
+    require_volunteer(user)
+    room = get_object_or_404(Room.objects.select_related("event"), pk=room_id)
+    if not room.event.is_active or not is_volunteer_for(user, room.event):
+        raise Http404
+
+    new_status = request.POST.get("status", "").strip()
+    if new_status not in Room.CapacityStatus.values:
+        return HttpResponse(status=HTTPStatus.BAD_REQUEST)
+
+    room.capacity_status = new_status
+    room.capacity_status_updated_at = timezone.now()
+    room.save(update_fields=["capacity_status", "capacity_status_updated_at"])
+
+    if wants_htmx_fragment(request):
+        return render(
+            request,
+            "staffing/partials/room_capacity_controls.html",
+            {"room": room, "include_badge_oob": True},
+        )
+    next_url = request.POST.get("next", "").strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect("staffing_grid")

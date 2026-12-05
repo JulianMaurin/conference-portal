@@ -92,10 +92,18 @@
               {% if talk.room %}
                 <div>
                   <div class="text-sm text-subtle">{% trans "Room" %}</div>
-                  <div>{{ talk.room }}</div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span>{{ talk.room }}</span>
+                    <span id="room-capacity-badge-{{ talk.room.pk }}">
+                      {% include "talks/partials/room_capacity_badge.html" with room=talk.room %}
+                    </span>
+                  </div>
                 </div>
               {% endif %}
             </div>
+            {% if can_update_room_capacity and talk.room %}
+              {% include "staffing/partials/room_capacity_controls.html" with room=talk.room %}
+            {% endif %}
           {% else %}
             <p class="text-muted mb-3">{% trans "Unscheduled (date, time, and room to be announced)" %}</p>
           {% endif %}

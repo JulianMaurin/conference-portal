@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.utils.translation import get_language
 
 from events.models import Event
-from talks.models import TIMING_MARGIN, Streaming
+from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming
 from talks.models_rating import Rating, SavedTalk
 
 
@@ -69,6 +69,19 @@ def talk_list_fingerprint(request: HttpRequest, talks: TalkQuerySet) -> str:
             .order_by("pk")
             .values_list("pk", "start_time", "end_time", "video_link", "transcription_url"),
         ),
+        [
+            (
+                pk,
+                status
+                if status != Room.CapacityStatus.OPEN
+                and updated_at is not None
+                and now - updated_at <= ROOM_CAPACITY_STATUS_TTL
+                else Room.CapacityStatus.OPEN,
+            )
+            for pk, status, updated_at in Room.objects.filter(pk__in=talks.values("room"))
+            .order_by("pk")
+            .values_list("pk", "capacity_status", "capacity_status_updated_at")
+        ],
         list(Event.objects.filter(pk__in=talks.values("event")).order_by("pk").values()),
     ]
     encoded = json.dumps(parts, default=str, sort_keys=True).encode()

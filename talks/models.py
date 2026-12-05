@@ -49,8 +49,19 @@ MAX_TRACK_NAME_LENGTH = 100
 MAX_IMAGE_URL_LENGTH = 2048
 
 
+# Capacity status resets to "open" after 90 minutes so forgotten "Full" flags auto-expire.
+ROOM_CAPACITY_STATUS_TTL = timedelta(minutes=90)
+
+
 class Room(models.Model):
     """Represents a conference room where talks take place."""
+
+    class CapacityStatus(models.TextChoices):
+        """Live occupancy level set by room volunteers during the conference."""
+
+        OPEN = "open", _("Open")
+        FILLING = "filling", _("Filling up")
+        FULL = "full", _("Full")
 
     # Rooms are event-scoped: the same physical room reused across events is a separate Room row per
     # event. on_delete=PROTECT so an event with rooms can't be deleted out from under its
@@ -97,6 +108,20 @@ class Room(models.Model):
         help_text=_("Link to Slido for this room"),
     )
 
+    capacity_status: models.CharField[str, str] = models.CharField(
+        max_length=16,
+        choices=CapacityStatus.choices,
+        default=CapacityStatus.OPEN,
+        db_default=CapacityStatus.OPEN,
+        help_text=_("Live room fullness reported by room volunteers"),
+    )
+
+    capacity_status_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("When capacity_status was last changed; stale flags expire automatically"),
+    )
+
     streamings: RelatedManager[Streaming]
     talks: RelatedManager[Talk]
 
@@ -125,6 +150,25 @@ class Room(models.Model):
     def __str__(self) -> str:
         """Return the room name."""
         return self.name
+
+    @property
+    def live_capacity_status(self) -> str:
+        """Return the active capacity status, reverting to ``open`` once the flag goes stale."""
+        if (
+            self.capacity_status != self.CapacityStatus.OPEN
+            and self.capacity_status_updated_at is not None
+            and timezone.now() - self.capacity_status_updated_at <= ROOM_CAPACITY_STATUS_TTL
+        ):
+            return self.capacity_status
+        return self.CapacityStatus.OPEN
+
+    @property
+    def live_capacity_label(self) -> str:
+        """Return a display label when the room is filling or full, or "" when open."""
+        status = self.live_capacity_status
+        if status == self.CapacityStatus.OPEN:
+            return ""
+        return str(self.CapacityStatus(status).label)
 
     @classmethod
     def resolve_for_event(

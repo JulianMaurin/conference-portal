@@ -7,7 +7,7 @@ reader looking at a stale list until they reload, so every source of change gets
 """
 
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -18,7 +18,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import TIMING_MARGIN, Room, Streaming, Talk
+from talks.models import ROOM_CAPACITY_STATUS_TTL, TIMING_MARGIN, Room, Streaming, Talk
 from talks.models_rating import Rating, SavedTalk
 from users.models import CustomUser
 
@@ -213,6 +213,29 @@ class TestEveryChangeTheListShowsRendersIt:
         )
 
         assert response.status_code == HTTPStatus.OK
+
+    def test_room_capacity_change_and_ttl_expiry_bust_fingerprint(
+        self,
+        client: Client,
+        event: Event,
+        room: Room,
+        talk: Talk,
+    ) -> None:
+        """Marking a room full and letting the flag expire both invalidate the 204 fingerprint."""
+        t0 = datetime(2026, 4, 15, 10, 0, tzinfo=UTC)
+        with time_machine.travel(t0, tick=False):
+            fp_open = _fingerprint(client, event)
+
+            room.capacity_status = Room.CapacityStatus.FULL
+            room.capacity_status_updated_at = t0
+            room.save(update_fields=["capacity_status", "capacity_status_updated_at"])
+
+            assert _poll(client, event, fp_open) == HTTPStatus.OK
+            fp_full = _fingerprint(client, event)
+            assert fp_full != fp_open
+
+        with time_machine.travel(t0 + ROOM_CAPACITY_STATUS_TTL + timedelta(seconds=1), tick=False):
+            assert _poll(client, event, fp_full) == HTTPStatus.OK
 
 
 @pytest.mark.django_db

@@ -61,9 +61,14 @@ class TestKioskViews:
         assert "app-footer" not in html
 
         # Single-room view
+        room.capacity_status = Room.CapacityStatus.FULL
+        room.capacity_status_updated_at = datetime(2026, 4, 15, 10, 10, tzinfo=UTC)
+        room.save(update_fields=["capacity_status", "capacity_status_updated_at"])
         room_resp = client.get(reverse("kiosk_room", kwargs={"room_id": room.pk}))
         assert room_resp.status_code == HTTPStatus.OK
-        assert "Live Keynote" in room_resp.content.decode()
+        room_html = room_resp.content.decode()
+        assert "Live Keynote" in room_html
+        assert 'data-room-capacity="full"' in room_html
 
         # HTMX polling returns only the partial fragment without <!DOCTYPE html>
         htmx_resp = client.get(

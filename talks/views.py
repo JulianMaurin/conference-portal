@@ -145,6 +145,9 @@ class TalkDetailView(DetailView[Talk]):
             else ""
         )
         context["staffing_admin"] = is_staffing_admin(cast("CustomUser", self.request.user))
+        context["can_update_room_capacity"] = bool(
+            can_see_staff and talk.room_id and talk.event.is_active,
+        )
 
         context["can_rate"] = user_can_rate(self.request.user, talk)
 

@@ -112,6 +112,11 @@ urlpatterns = [
         views_checkin.toggle_checkin_view,
         name="staffing_checkin_toggle",
     ),
+    path(
+        "rooms/<int:room_id>/capacity/",
+        views_checkin.set_room_capacity_view,
+        name="staffing_room_capacity",
+    ),
     # Calendar feed: calendar clients poll without session cookies, so the feed URL uses a
     # revocable signed token while rotation and revocation stay behind login.
     path(

@@ -1,0 +1,9 @@
+{% load i18n %}
+{% with status=room.live_capacity_status %}
+  {% if status == "full" %}
+    <span class="badge badge-red whitespace-nowrap" data-room-capacity="full">{% trans "Room full" %}</span>
+  {% elif status == "filling" %}
+    <span class="badge badge-yellow whitespace-nowrap"
+          data-room-capacity="filling">{% trans "Filling up" %}</span>
+  {% endif %}
+{% endwith %}

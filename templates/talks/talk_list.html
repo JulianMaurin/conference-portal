@@ -218,7 +218,10 @@
                 {% if talk.is_scheduled %}
                   <span class="badge badge-gray whitespace-nowrap">{{ talk.start_time|date:"D, g:i A" }}</span>
                 {% endif %}
-                {% if talk.room %}<span class="badge badge-gray">{{ talk.room }}</span>{% endif %}
+                {% if talk.room %}
+                  <span class="badge badge-gray">{{ talk.room }}</span>
+                  {% include "talks/partials/room_capacity_badge.html" with room=talk.room %}
+                {% endif %}
                 {% if talk.pk|is_in:conflicting_talk_ids %}
                   <span class="badge badge-yellow whitespace-nowrap">
                     {% svg 'exclamation-triangle' "h-3 w-3 mr-1" %}
