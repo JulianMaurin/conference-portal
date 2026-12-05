@@ -42,7 +42,7 @@ from .access import (
 from .duties import duty_of
 from .forms import VolunteerProfileForm
 from .models import Level, StaffRole, Station, VolunteerProfile
-from .views import grid_dates, resolve_event_id
+from .views import resolve_event_id
 
 
 if TYPE_CHECKING:
@@ -129,6 +129,24 @@ def _hhmm(moment: datetime) -> str:
     return timezone.localtime(moment).strftime("%H:%M")
 
 
+def _day_spans(user: CustomUser, event: Event) -> dict[date, Range]:
+    """Return {day: (first_start, last_end)} for every day of *event* in two queries."""
+    per_day: dict[date, list[Range]] = {}
+    for start, duration in (
+        staffable_talks(user).filter(event=event).scheduled().values_list("start_time", "duration")
+    ):
+        day = timezone.localtime(start).date()
+        per_day.setdefault(day, []).append((start, start + duration))
+    for start, end in (
+        staffable_shifts(user).filter(station__event=event).values_list("start", "end")
+    ):
+        day = timezone.localtime(start).date()
+        per_day.setdefault(day, []).append((start, end))
+    return {
+        day: (min(s for s, _ in spans), max(e for _, e in spans)) for day, spans in per_day.items()
+    }
+
+
 def _day_span(user: CustomUser, event: Event, day: date) -> Range | None:
     """Return the first start and last end of the talks and shifts of *day*, or None."""
     spans = [
@@ -151,12 +169,15 @@ def _next_day(day: date, moment: datetime) -> bool:
 
 def _days(user: CustomUser, event: Event, profile: VolunteerProfile | None) -> list[DayRanges]:
     """Return every day of the event with the volunteer's free time on it."""
+    spans_by_day = _day_spans(user, event)
+    ranges_by_day: dict[date, list[Range]] = {}
+    if profile is not None:
+        for start, end in preferences.ranges_of([profile.pk]).get(profile.pk, []):
+            ranges_by_day.setdefault(timezone.localtime(start).date(), []).append((start, end))
     days = []
-    for day in grid_dates(user, event.pk):
-        span = _day_span(user, event, day)
-        if span is None:  # pragma: no cover - a listed day always has something on it
-            continue
-        stored = preferences.day_ranges(profile, day)
+    for day in sorted(spans_by_day):
+        span = spans_by_day[day]
+        stored = ranges_by_day.get(day, [])
         days.append(
             DayRanges(
                 day=day,

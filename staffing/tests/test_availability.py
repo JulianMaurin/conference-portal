@@ -14,6 +14,7 @@ from staffing import preferences
 from staffing.duties import Duty
 from staffing.models import Assignment, Level, StaffRole, VolunteerProfile
 from users.models import CustomUser
+from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
@@ -97,6 +98,24 @@ class TestPage:
         assert "Favorite" in content
         assert "A particular talk or shift?" in content
         assert not VolunteerProfile.objects.exists()
+
+    def test_availability_page_no_n_plus_one(
+        self,
+        client: Client,
+        moderator: CustomUser,
+        event: Event,
+        make_talk: TalkFactory,
+        make_shift: ShiftFactory,
+    ) -> None:
+        """Rendering availability across several days, talks, and shifts has no N+1 queries."""
+        for day_offset in range(4):
+            make_talk(offset=day_offset * 24 * 60, title=f"Talk Day {day_offset}")
+            make_shift(offset=day_offset * 24 * 60 + 60)
+
+        client.force_login(moderator)
+        with assert_no_n_plus_one():
+            response = client.get(_url("staffing_availability", event))
+        assert response.status_code == HTTPStatus.OK
 
     def test_event_they_do_not_staff_is_404(
         self,

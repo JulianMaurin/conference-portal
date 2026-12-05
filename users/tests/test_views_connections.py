@@ -23,6 +23,7 @@ from users.models import CustomUser, EventAccessGrant
 from users.pending_access import PendingAccess
 from users.ticket_details import TicketDetails
 from users.views_connections import _ADD_EMAIL_SESSION_KEY
+from utils.test_perf import assert_no_n_plus_one
 
 
 pytestmark = pytest.mark.django_db
@@ -982,3 +983,24 @@ class TestCanLoginByEmail:
         mock_api.side_effect = Exception("connection refused")
         adapter = AccountAdapter()
         assert adapter.can_login_by_email("broken@example.com") is False
+
+
+def test_connections_view_no_n_plus_one(
+    client: Any,
+    email_user: CustomUser,
+    email_user_with_discord: SocialAccount,
+) -> None:
+    """Connections page stays O(1) in SQL queries across many emails and active events."""
+    for idx in range(5):
+        EmailAddress.objects.create(
+            user=email_user,
+            email=f"extra-{idx}@example.com",
+            verified=True,
+            primary=False,
+        )
+        baker.make(Event, is_active=True, slug=f"conn-evt-{idx}", name=f"Conn {idx}")
+
+    client.force_login(email_user)
+    with assert_no_n_plus_one():
+        response = client.get(reverse("socialaccount_connections"))
+    assert response.status_code == HTTPStatus.OK

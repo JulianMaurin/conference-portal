@@ -13,6 +13,7 @@ from events.models import Event
 from talks.models import FAR_FUTURE, Room, Speaker, Talk
 from talks.models_rating import SavedTalk
 from users.models import CustomUser
+from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
@@ -170,3 +171,29 @@ class TestSavedTalksIcalDownload:
             str(e["SUMMARY"]) for e in Calendar.from_ical(filtered.content).walk("VEVENT")
         ]
         assert filtered_summaries == ["Saved Public"]
+
+    def test_saved_talks_ical_no_n_plus_one(
+        self,
+        client: Client,
+        public_event: Event,
+    ) -> None:
+        """Exporting many saved talks with rooms and speakers stays O(1) in SQL queries."""
+        user = baker.make(CustomUser, email="ical-perf@example.com")
+        start = datetime(2026, 4, 16, 9, 0, tzinfo=UTC)
+        for idx in range(5):
+            room = Room.objects.create(event=public_event, name=f"Room {idx}")
+            speaker = Speaker.objects.create(name=f"Speaker {idx}", pretalx_id=f"SPK{idx}")
+            talk = baker.make(
+                Talk,
+                event=public_event,
+                room=room,
+                title=f"Saved Talk {idx}",
+                start_time=start + timedelta(hours=idx),
+            )
+            talk.speakers.add(speaker)
+            SavedTalk.objects.create(user=user, talk=talk)
+
+        client.force_login(user)
+        with assert_no_n_plus_one():
+            response = client.get(reverse("saved_talks_ical"))
+        assert response.status_code == HTTPStatus.OK

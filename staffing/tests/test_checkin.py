@@ -15,6 +15,7 @@ from staffing.models import Assignment, Shift, ShiftRoleSlots, StaffRole, Statio
 from staffing.swaps import accept_swap
 from talks.models import Room, Talk
 from users.models import CustomUser
+from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
@@ -190,3 +191,28 @@ class TestOnSiteCheckInBoard:
         assert '.day-pill[aria-current="page"]' in css
         assert 'hx-trigger="every 30s, poll-now"' in html
         assert "data-poll-when-visible" in html
+
+    def test_checkin_board_no_n_plus_one(self, client: Client) -> None:
+        """Check-in board stays O(1) in SQL queries as duties and assignments grow."""
+        event = Event.objects.create(name="Perf CI", slug="perf-ci", year=2099)
+        role = StaffRole.objects.get(event=event)
+        admin = baker.make(CustomUser, email="perf-admin@example.com", is_superuser=True)
+        now = timezone.now()
+        for idx in range(5):
+            room = Room.objects.create(event=event, name=f"Hall {idx}")
+            talk = baker.make(
+                Talk,
+                event=event,
+                room=room,
+                title=f"Live Talk {idx}",
+                start_time=now + timedelta(minutes=10 + idx),
+                duration=timedelta(minutes=30),
+            )
+            vol = baker.make(CustomUser, email=f"vol-ci-{idx}@example.com")
+            vol.staff_events.add(event)
+            Assignment.objects.create(talk=talk, role=role, user=vol)
+
+        client.force_login(admin)
+        with assert_no_n_plus_one():
+            response = client.get(reverse("staffing_checkin"), {"event": event.pk})
+        assert response.status_code == HTTPStatus.OK

@@ -24,6 +24,7 @@ from staffing.models import (
 )
 from staffing.views_allocation import _why
 from users.models import CustomUser
+from utils.test_perf import assert_no_n_plus_one
 
 
 if TYPE_CHECKING:
@@ -100,6 +101,26 @@ class TestAccess:
             assert link in client.get(reverse(name)).content
             client.force_login(moderator)
             assert link not in client.get(reverse(name)).content
+
+    def test_allocation_overview_no_n_plus_one(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        event: Event,
+        make_talk: TalkFactory,
+    ) -> None:
+        """Allocation overview stays O(1) in SQL queries across multiple talks and volunteers."""
+        role = StaffRole.objects.get(event=event, name="Session Chair")
+        for idx in range(5):
+            t = make_talk(offset=idx * 60, title=f"Alloc Talk {idx}")
+            vol = baker.make(CustomUser, email=f"alloc-vol-{idx}@example.com")
+            vol.staff_events.add(event)
+            Assignment.objects.create(talk=t, role=role, user=vol)
+
+        client.force_login(admin_user)
+        with assert_no_n_plus_one():
+            response = client.get(f"{reverse('staffing_allocation')}?event={event.pk}")
+        assert response.status_code == HTTPStatus.OK
 
     def test_run_of_an_inactive_event_is_404(self, client: Client, admin_user: CustomUser) -> None:
         """A run belongs to its event, and an event taken off the site takes its runs along."""
