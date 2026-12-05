@@ -71,11 +71,11 @@
               type="image/png"
               sizes="16x16"
               href="{% static base_path|add:'favicon-16x16.png' %}" />
-        <link rel="manifest" href="{% static base_path|add:'site.webmanifest' %}" />
       {% endwith %}
     {% else %}
       <link rel="icon" href="{% static 'images/favicon.ico' %}" />
     {% endif %}
+    <link rel="manifest" href="{% url 'site_webmanifest' %}" />
     <link rel="stylesheet" href="{% static 'css/tailwind.min.css' %}" />
     <title>
       {% block title %}

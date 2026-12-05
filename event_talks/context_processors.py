@@ -253,11 +253,10 @@ BRAND_ASSET_FILES: Final = (
     "apple-touch-icon.png",
     "favicon-32x32.png",
     "favicon-16x16.png",
-    "site.webmanifest",
 )
 
 
-def _static_file_exists(path: str) -> bool:
+def static_file_exists(path: str) -> bool:
     """
     Return whether ``{% static path %}`` can find *path*.
 
@@ -283,7 +282,7 @@ def brand_assets_subdir(slug: str) -> str:
     template must then use the default favicon rather than fail on every page. Static files only
     change with a new release, which restarts the process, so the answer is kept per slug.
     """
-    if slug and all(_static_file_exists(f"images/{slug}/{name}") for name in BRAND_ASSET_FILES):
+    if slug and all(static_file_exists(f"images/{slug}/{name}") for name in BRAND_ASSET_FILES):
         return slug
     return ""
 

@@ -12,6 +12,7 @@ from django.views.generic import TemplateView
 from django.views.static import serve
 from health_check.views import HealthCheckView
 
+from events.views import site_webmanifest
 from users.views import set_language
 
 
@@ -62,6 +63,7 @@ urlpatterns = [
     path("accounts/", include("users.urls")),
     path("talks/", include("talks.urls")),
     path("staffing/", include("staffing.urls")),
+    path("site.webmanifest", site_webmanifest, name="site_webmanifest"),
     path(
         "",
         login_not_required(TemplateView.as_view(template_name="home.html")),

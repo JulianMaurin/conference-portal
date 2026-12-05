@@ -1,5 +1,6 @@
 """Tests for self-service Event branding uploads and generated icons."""
 
+from http import HTTPStatus
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -262,3 +263,57 @@ class TestEventBrandingRendering:
             )
             talk = baker.make(Talk, event=event, image="", external_image_url="")
             assert talk.get_image_url() == event.default_talk_image.url
+
+
+@pytest.mark.django_db
+class TestSiteWebmanifest:
+    """Dynamic /site.webmanifest serves per-event metadata and valid icon URLs."""
+
+    @override_settings(DEFAULT_EVENT="pwa-conf")
+    def test_manifest_uses_uploaded_media_icons(self, client: Client, tmp_path: Path) -> None:
+        """An event with uploaded icon serves its generated 192/512 media icons in the manifest."""
+        with override_settings(MEDIA_ROOT=tmp_path):
+            icon = SimpleUploadedFile("icon.png", _make_png_bytes(), content_type="image/png")
+            Event.objects.create(
+                name="PWA Conf 2027",
+                slug="pwa-conf",
+                year=2027,
+                icon=icon,
+                theme_color="#225588",
+                is_active=True,
+            )
+            response = client.get("/site.webmanifest")
+            assert response.status_code == HTTPStatus.OK
+            assert response["Content-Type"] == "application/manifest+json"
+            data = response.json()
+            assert data["name"] == "PWA Conf 2027 Talks"
+            assert data["short_name"] == "PWA Conf 2027"
+            assert data["theme_color"] == "#225588"
+            assert data["display"] == "standalone"
+            assert [icon_entry["sizes"] for icon_entry in data["icons"]] == ["192x192", "512x512"]
+            assert all("event_branding/pwa-conf/icons/" in e["src"] for e in data["icons"])
+
+    @override_settings(DEFAULT_EVENT="pyconde-pydata-2026")
+    def test_manifest_falls_back_to_checked_in_static_icons(self, client: Client) -> None:
+        """Legacy events using static/images/<slug>/ emit valid static icon URLs."""
+        Event.objects.create(
+            name="PyCon DE 2026",
+            slug="pyconde-pydata-2026",
+            year=2026,
+            is_active=True,
+        )
+        response = client.get("/site.webmanifest")
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert [icon_entry["sizes"] for icon_entry in data["icons"]] == ["192x192", "512x512"]
+        assert all("pyconde-pydata-2026/android-chrome-" in e["src"] for e in data["icons"])
+
+    @override_settings(DEFAULT_EVENT="")
+    def test_manifest_without_event_returns_safe_defaults(self, client: Client) -> None:
+        """Even with no events configured, /site.webmanifest returns valid JSON with no icons."""
+        response = client.get("/site.webmanifest")
+        assert response.status_code == HTTPStatus.OK
+        data = response.json()
+        assert data["name"] == "Talks"
+        assert data["short_name"] == "Talks"
+        assert data["icons"] == []
