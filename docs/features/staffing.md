@@ -302,9 +302,8 @@ The plan never breaks these rules. A spot stays empty instead.
 - A person never gets a role they marked "Never", unless they asked for it by name in one duty.
 - A role that is not combinable is never combined.
 - A person stays within their daily limit.
-- By default, a person is never given two duties in different places with less than the
-    change-of-place time between them. An event can allow this at a cost, and the preview then lists
-    each case.
+- By default, a person is never given two duties in different places with the change-of-place time
+    or less between them. An event can allow this at a cost, and the preview then lists each case.
 
 ### Wishes and their weights
 
@@ -350,7 +349,7 @@ Each event has staffing settings on its page in the Django admin.
 
 | Setting              | Default | Meaning                                                               |
 | -------------------- | ------- | --------------------------------------------------------------------- |
-| Change-of-place time | 5 min   | Two duties in different places closer than this are a tight change.   |
+| Change-of-place time | 5 min   | A gap of this much or less between two places is a tight change.      |
 | Forbid tight changes | on      | Off allows a tight change as the last way to fill a slot.             |
 | Fairness             | normal  | Relaxed halves the fairness points. Strict multiplies them by three.  |
 | Take window          | 30 min  | How long before the start volunteers may take an open spot; 0 is off. |
