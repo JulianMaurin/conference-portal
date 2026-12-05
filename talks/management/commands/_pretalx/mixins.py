@@ -487,11 +487,15 @@ class ProcessingMixin(LoggingMixin):
         """
         Decide whether *talk*'s social-card image needs to be (re)built.
 
-        ``--skip-images`` always wins. Otherwise regenerate when ``--force-images`` is set, the talk
-        data changed, any of the talk's speakers had a name/avatar change in this run, or the
-        current image is older than the latest social-card template PNG for this event.
+        ``--skip-images`` and a locked image always win, the lock even over ``--force-images``,
+        since someone chose that image on purpose. Otherwise regenerate when the talk data changed,
+        on ``--force-images``, when any of the talk's speakers had a name/avatar change in this run,
+        or when the current image is older than the latest social-card template PNG for the event.
         """
         if ctx.skip_images:
+            return False
+        if talk.image_locked:
+            ctx.log(f"Image is locked - keeping it for: {talk.title}", VerbosityLevel.DEBUG)
             return False
         if data_changed or ctx.force_images:
             return True

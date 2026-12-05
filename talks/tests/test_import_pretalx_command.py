@@ -956,6 +956,39 @@ class TestProcessSingleSubmission:
         assert result == "unchanged"
         command._image_generator.generate.assert_called_once_with(existing_talk, ctx)
 
+    @pytest.mark.parametrize("data_changed", [True, False])
+    @patch("talks.management.commands._pretalx.mixins.update_talk")
+    def test_locked_image_is_never_replaced(
+        self,
+        mock_update_talk: Mock,
+        command: Command,
+        mock_submission: Submission,
+        data_changed: bool,  # noqa: FBT001
+    ) -> None:
+        """A locked image survives a data change and even --force-images."""
+        mock_update_talk.return_value = data_changed
+        mock_submission.state = State.confirmed
+        event = baker.make(Event)
+        pretalx_url = "https://pretalx.com/pyconde2099"
+        baker.make(
+            Talk,
+            event=event,
+            image_locked=True,
+            pretalx_link=f"{pretalx_url}/talk/{mock_submission.code}",
+        )
+        command._image_generator = Mock()
+        ctx = _ctx(
+            log_fn=command._log,
+            skip_images=False,
+            force_images=True,
+            pretalx_event_url=pretalx_url,
+            event_obj=event,
+        )
+
+        command._process_single_submission(mock_submission, ctx)
+
+        command._image_generator.generate.assert_not_called()
+
     @patch("talks.management.commands._pretalx.mixins.update_talk")
     def test_skip_images_overrides_force_images(
         self,

@@ -389,7 +389,12 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
         (
             _("Media"),
             {
-                "fields": ("external_image_url", "image", "display_image_preview"),
+                "fields": (
+                    "external_image_url",
+                    "image",
+                    "image_locked",
+                    "display_image_preview",
+                ),
             },
         ),
         (
@@ -424,6 +429,20 @@ class TalkAdmin(admin.ModelAdmin[Talk]):
     def get_changelist(self, request: HttpRequest, **kwargs: Any) -> type[ChangeList]:  # noqa: ARG002
         """Use the changelist that batch-loads streamings for the "Has Video" column."""
         return _talk_changelist_class()
+
+    def save_model(self, request: HttpRequest, obj: Talk, form: Any, change: bool) -> None:  # noqa: FBT001
+        """
+        Lock an image uploaded here, so the next Pretalx import does not replace it.
+
+        Before, the importer overwrote any image whenever the talk changed or a template was newer,
+        so a hand-picked image lasted only until the next run.
+
+        Clearing the image releases the lock, or the importer would never build a card for the talk
+        again. A lock box the admin changed in the same save is their explicit choice and wins.
+        """
+        if "image" in form.changed_data and "image_locked" not in form.changed_data:
+            obj.image_locked = bool(obj.image)
+        super().save_model(request, obj, form, change)
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Talk]:
         """Prefetch related speakers and room to optimize database queries."""

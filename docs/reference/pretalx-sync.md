@@ -132,6 +132,11 @@ For an existing talk, the social-card image is regenerated when **any** of these
 
 New talks always get an image (unless `--skip-images` is set).
 
+A talk whose image is locked (`image_locked`, "Keep this image" in the talk admin) is never
+regenerated, not even with `--force-images`. Uploading an image in the admin sets the lock, so a
+hand-picked image survives the next import. Clear the lock to let the importer build cards again. A
+regenerated card replaces the previous card file instead of adding a new one next to it.
+
 ## Detect-and-review workflow
 
 `--detect-only` is the safe periodic-check mode. The importer runs the same diff logic but writes

@@ -157,6 +157,8 @@ Key fields:
 - `track` - defaults to "No track", or "Lightning Talks" for lightning talks.
 - `external_image_url` and `image` - the uploaded image wins over the external URL; both fall back
     to a per-event placeholder.
+- `image_locked` - keeps `image` as it is: the Pretalx import never replaces a locked image with a
+    generated social card. Uploading an image in the admin sets it.
 - `pretalx_link` - the Pretalx talk page; `pretalx_code` parses the submission code out of it.
 - `slido_link`, `video_link` (validated, YouTube links get `enablejsapi=1` appended),
     `transcription_url`, `video_start_time`.

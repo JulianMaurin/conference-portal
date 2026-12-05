@@ -5,6 +5,7 @@
 from datetime import timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from django.contrib.admin.sites import AdminSite
@@ -803,3 +804,62 @@ class TestChangelistQueryCounts:
             response = client.get(url)
 
         assert response.status_code == HTTPStatus.OK
+
+
+@pytest.mark.django_db
+class TestTalkImageLock:
+    """An image uploaded in the admin is locked, so the importer leaves it alone."""
+
+    @pytest.mark.parametrize(("changed", "locked"), [(["image"], True), (["title"], False)])
+    def test_upload_sets_the_lock(
+        self,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+        changed: list[str],
+        locked: bool,  # noqa: FBT001
+    ) -> None:
+        """Only a change to the image field locks it; editing other fields does not."""
+        talk = baker.make(Talk, image="talk_images/hand-picked.jpg")
+        form = Mock(changed_data=changed)
+        request = rf.post("/")
+        request.user = admin_user
+
+        TalkAdmin(Talk, site).save_model(request, talk, form, change=True)
+
+        talk.refresh_from_db()
+        assert talk.image_locked is locked
+
+    @pytest.mark.parametrize(
+        ("image", "was_locked", "changed", "locked"),
+        [
+            # The Clear checkbox: the importer may build a card again.
+            ("", True, ["image"], False),
+            # The admin cleared the lock box while uploading: their choice stands.
+            ("talk_images/new.jpg", True, ["image", "image_locked"], False),
+            # The admin ticked the lock while clearing: their choice stands.
+            ("", False, ["image", "image_locked"], True),
+        ],
+        ids=["clear-unlocks", "explicit-unlock-on-upload", "explicit-lock-on-clear"],
+    )
+    def test_clearing_and_explicit_choices(
+        self,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+        image: str,
+        was_locked: bool,  # noqa: FBT001
+        changed: list[str],
+        locked: bool,  # noqa: FBT001
+    ) -> None:
+        """Clearing the image unlocks it, unless the admin set the lock box in the same save."""
+        talk = baker.make(Talk, image=image, image_locked=was_locked)
+        if "image_locked" in changed:
+            # The form has already applied the admin's lock choice to the instance.
+            talk.image_locked = locked
+        form = Mock(changed_data=changed)
+        request = rf.post("/")
+        request.user = admin_user
+
+        TalkAdmin(Talk, site).save_model(request, talk, form, change=True)
+
+        talk.refresh_from_db()
+        assert talk.image_locked is locked

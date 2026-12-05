@@ -612,6 +612,13 @@ class Talk(models.Model):
         null=True,
         help_text=_("Image for the talk. Overrides the external image URL if provided."),
     )
+    image_locked = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Keep this image: the Pretalx import never replaces it with a generated card. Set "
+            "automatically when an image is uploaded here."
+        ),
+    )
     pretalx_link = models.URLField(
         blank=True,
         default="",
