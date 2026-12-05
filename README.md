@@ -78,7 +78,7 @@ conference-portal/
 ├── scripts/                # Project automation scripts (including dev-setup.sh)
 ├── static/                 # Compiled CSS/JS and per-event images
 ├── docker/                 # Dockerfile, compose.yaml, entrypoint, backup scripts
-├── nginx/                  # Example Nginx config with rate limiting and caching
+├── deploy/nginx/           # Example Nginx config with rate limiting and caching
 ├── docs/                   # Documentation site (Zensical)
 ├── .devcontainer/          # VS Code Dev Container / GitHub Codespaces
 ├── django-vars.env         # Environment variables (template)
@@ -270,7 +270,7 @@ docker compose up -d
 
 ### Nginx
 
-An example Nginx configuration is in `nginx/talks.example.com`. It includes:
+An example Nginx configuration is in `deploy/nginx/talks.example.com`. It includes:
 
 - SSL with Let's Encrypt (Certbot)
 - Headers for the files nginx serves itself (`nosniff`, a sandbox CSP for uploads). Django sets the
@@ -280,7 +280,7 @@ An example Nginx configuration is in `nginx/talks.example.com`. It includes:
 - Static file caching (30 days)
 
 ```bash
-sudo cp nginx/talks.example.com /etc/nginx/sites-available/${APP_DOMAIN}
+sudo cp deploy/nginx/talks.example.com /etc/nginx/sites-available/${APP_DOMAIN}
 sudo ln -s /etc/nginx/sites-available/${APP_DOMAIN} /etc/nginx/sites-enabled/
 sudo certbot --nginx -d ${APP_DOMAIN}
 sudo systemctl reload nginx

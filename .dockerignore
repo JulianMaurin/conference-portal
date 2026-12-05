@@ -70,6 +70,7 @@ Thumbs.db
 
 # Docker and build outputs
 .dockerignore
+deploy/
 docker/compose*.yaml
 docker/docker-bake.hcl
 docker/staticfiles/
