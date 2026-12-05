@@ -295,6 +295,7 @@ class Assignment(models.Model):
         MANUAL = "manual", _("Assigned by an administrator")
         AUTO = "auto", _("Automatic allocation")
         TAKEN = "taken", _("Taken by the volunteer shortly before the start")
+        SWAPPED = "swapped", _("Swapped with another volunteer")
 
     class Flag(models.TextChoices):
         """Why an assignment is flagged as a problem."""
@@ -995,3 +996,72 @@ class VolunteerCalendarToken(models.Model):
         self.token = _new_calendar_token()
         self.save(update_fields=["token", "rotated_at"])
         return self.token
+
+
+class SwapOffer(models.Model):
+    """
+    An offer by an assigned volunteer to hand their spot to another event volunteer.
+
+    Unlike ``GivenUp`` (which drops the assignment immediately and leaves the slot open), a swap
+    offer keeps the original volunteer on duty until another eligible volunteer accepts it. Once
+    accepted, the assignment transfers atomically with full conflict and role-combination checks.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle state of a swap offer."""
+
+        OPEN = "open", _("Open")
+        ACCEPTED = "accepted", _("Accepted")
+        CANCELLED = "cancelled", _("Cancelled")
+
+    assignment = models.ForeignKey(
+        Assignment,
+        on_delete=models.CASCADE,
+        related_name="swap_offers",
+    )
+    offered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="swap_offers_made",
+    )
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="swap_offers_received",
+        help_text=_("Specific volunteer invited to take this spot, or blank for any volunteer."),
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.OPEN,
+    )
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="swap_offers_accepted",
+    )
+    note = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        """Metadata for SwapOffer."""
+
+        verbose_name = _("Swap offer")
+        verbose_name_plural = _("Swap offers")
+        ordering: ClassVar[list[str]] = ["-created_at"]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=["assignment"],
+                condition=models.Q(status="open"),
+                name="unique_open_swap_per_assignment",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return who offered which assignment and its status."""
+        return f"Swap #{self.pk} ({self.status}): {self.assignment}"

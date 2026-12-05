@@ -424,6 +424,11 @@ def _assign_refusal(target: CustomUser, duty: Duty, role: StaffRole) -> str | No
     return _conflict_error(target, duty) or _combination_error(target, duty, role)
 
 
+def check_assignment_eligible(target: CustomUser, duty: Duty, role: StaffRole) -> str | None:
+    """Return why *target* cannot hold *role* in *duty*, or None when they are eligible."""
+    return _assign_refusal(target, duty, role)
+
+
 def clear_given_up(duty: Duty, role_id: int, slot_index: int) -> None:
     """
     Drop the note that a volunteer gave up this slot, now that someone fills it again.

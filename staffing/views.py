@@ -29,7 +29,7 @@ from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_nam
 from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
-from . import preferences, services, views_ical
+from . import preferences, services, swaps, views_ical
 from .access import (
     event_volunteers,
     is_staffing_admin,
@@ -41,7 +41,7 @@ from .access import (
     staffing_events,
 )
 from .duties import Duty, duty_of, get_duty, sort_duties, with_duty
-from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, Wish
+from .models import Ask, Assignment, GivenUp, Level, Shift, StaffRole, Station, SwapOffer, Wish
 
 
 if TYPE_CHECKING:
@@ -413,6 +413,7 @@ class MyDuty:
 
     assignment: Assignment
     duty: Duty
+    open_swap: SwapOffer | None = None
 
 
 def _events_of(user: CustomUser, event_id: int | None) -> Any:
@@ -424,16 +425,18 @@ def _events_of(user: CustomUser, event_id: int | None) -> Any:
 def my_duties(user: CustomUser, event_id: int | None) -> list[MyDuty]:
     """Return the viewer's duties that have not ended, in time order."""
     events = _events_of(user, event_id)
-    found = with_duty(
-        Assignment.objects.filter(user=user, talk__event__in=events)
-        | Assignment.objects.filter(user=user, shift__station__event__in=events),
+    found = list(
+        with_duty(
+            Assignment.objects.filter(user=user, talk__event__in=events)
+            | Assignment.objects.filter(user=user, shift__station__event__in=events),
+        ),
     )
     now = timezone.now()
-    mine = [MyDuty(a, duty_of(a)) for a in found]
-    return sorted(
-        (item for item in mine if item.duty.end > now),
-        key=lambda item: (item.duty.start, item.duty.place_name),
-    )
+    active = [(a, duty_of(a)) for a in found]
+    upcoming = [(a, d) for a, d in active if d.end > now]
+    open_offers = swaps.open_swap_by_assignment([a.pk for a, _d in upcoming])
+    mine = [MyDuty(a, d, open_offers.get(a.pk)) for a, d in upcoming]
+    return sorted(mine, key=lambda item: (item.duty.start, item.duty.place_name))
 
 
 @dataclass(frozen=True)
@@ -557,6 +560,7 @@ def _grid_context(
             {(item.duty.key, item.assignment.role_id) for item in duties},
         ),
         "open_now": services.open_now(user, selected_event_id),
+        "open_swaps": swaps.open_swaps_for(user, selected_event_id),
         "my_audience": my_audience(user, selected_event_id),
         "levels": Level.choices,
         "audience_choice": services.AUDIENCE,

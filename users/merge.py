@@ -14,7 +14,7 @@ from django.contrib.admin.models import LogEntry
 from django.db.models import Exists, OuterRef
 from django.db.models.functions import Lower
 
-from staffing.models import AllocationRun, Assignment, GivenUp, VolunteerProfile
+from staffing.models import AllocationRun, Assignment, GivenUp, SwapOffer, VolunteerProfile
 from talks.models import Speaker, Talk
 from talks.models_pretalx import PendingPretalxChange
 from talks.models_qa import Answer, Question, QuestionVote
@@ -47,6 +47,9 @@ _OWNED_ROWS: tuple[tuple[type[Model], str, tuple[tuple[str, ...], ...]], ...] = 
     # comparison, so each key only ever matches rows of its own kind.
     (Assignment, "user", (("talk", "role"), ("shift", "role"))),
     (GivenUp, "user", ()),
+    (SwapOffer, "offered_by", ()),
+    (SwapOffer, "target_user", ()),
+    (SwapOffer, "accepted_by", ()),
     # The volunteer's preferences hang off the profile, so they move with it.
     (VolunteerProfile, "user", (("event",),)),
     # A Discord role can make the orphan staff, so it may have reviewed imports and edited data in

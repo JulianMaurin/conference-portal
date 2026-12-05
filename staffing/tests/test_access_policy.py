@@ -16,7 +16,7 @@ from model_bakery import baker
 from events.models import Event
 from staffing import urls as staffing_urls
 from staffing.access import event_volunteers, is_volunteer_for, volunteers_of
-from staffing.models import AllocationRun, Ask, Assignment, StaffRole, VolunteerProfile
+from staffing.models import AllocationRun, Ask, Assignment, StaffRole, SwapOffer, VolunteerProfile
 from talks.models import Talk
 from users.models import CustomUser
 
@@ -39,6 +39,12 @@ def _kwargs_for(url_name: str, talk: Talk) -> dict[str, int | str]:
     """Return a value for every parameter the named URL takes, pointing at real rows."""
     pattern = next(p for p in staffing_urls.urlpatterns if p.name == url_name)
     role = StaffRole.objects.get(event=talk.event)
+    assignment = Assignment.objects.create(
+        talk=talk,
+        role=role,
+        user=baker.make(CustomUser, email="volunteer@example.com"),
+        source=Assignment.Source.AUTO,
+    )
     values = {
         "kind": "talk",
         "duty_id": talk.pk,
@@ -53,11 +59,10 @@ def _kwargs_for(url_name: str, talk: Talk) -> dict[str, int | str]:
             talk=talk,
             role=role,
         ).pk,
-        "assignment_id": Assignment.objects.create(
-            talk=talk,
-            role=role,
-            user=baker.make(CustomUser, email="volunteer@example.com"),
-            source=Assignment.Source.AUTO,
+        "assignment_id": assignment.pk,
+        "swap_id": SwapOffer.objects.create(
+            assignment=assignment,
+            offered_by=assignment.user,
         ).pk,
     }
     return {name: values[name] for name in pattern.pattern.converters}

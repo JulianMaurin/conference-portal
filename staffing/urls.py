@@ -8,7 +8,7 @@ that the visitor is a volunteer, per event, so this file is not the only thing h
 from django.contrib.auth.decorators import login_not_required
 from django.urls import path, register_converter
 
-from . import views, views_allocation, views_availability, views_ical
+from . import views, views_allocation, views_availability, views_ical, views_swaps
 
 
 class DutyKindConverter:
@@ -57,6 +57,13 @@ urlpatterns = [
         views.give_up_view,
         name="staffing_give_up",
     ),
+    path(
+        "assignments/<int:assignment_id>/swap/",
+        views_swaps.offer_swap_view,
+        name="staffing_swap_offer",
+    ),
+    path("swaps/<int:swap_id>/accept/", views_swaps.accept_swap_view, name="staffing_swap_accept"),
+    path("swaps/<int:swap_id>/cancel/", views_swaps.cancel_swap_view, name="staffing_swap_cancel"),
     path(
         "<duty:kind>/<int:duty_id>/roles/<int:role_id>/slots/<int:slot_index>/take/",
         views.take_view,
