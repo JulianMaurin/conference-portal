@@ -55,6 +55,11 @@ The importer compares each Pretalx submission against the local `Talk` it maps t
 The end-of-run report breaks down counts:
 `... created, ... updated, ... unchanged, ... detected, ... deleted, ... skipped, ... failed, ... total`.
 
+An error inside one submission only counts it as failed, and the run goes on. A failed fetch (a
+wrong token, or Pretalx is down) or an unexpected error stops the run. The command then logs the
+error and exits with a non-zero status. A cron monitor then sees the failure, and the "Check Pretalx
+now" button shows the error.
+
 ## Rooms (event-scoped, matched by Pretalx id)
 
 Rooms belong to an event: the same physical room reused across events is a separate `Room` row per

@@ -1,13 +1,11 @@
 """Management command for one-way (Pretalx -> Django) sync of speakers and talks via API."""
 
-# ruff: noqa: BLE001
-
 import argparse
 import traceback
 from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandParser
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from talks.management.commands._pretalx.client import PretalxClient, fetch_submissions
 from talks.management.commands._pretalx.context import ImportContext
@@ -178,9 +176,10 @@ class Command(ProcessingMixin, BaseCommand):
                 pretalx_event_slug,
                 ctx,
             )
-            if submissions is not None:
-                self._process_submissions(submissions, ctx)
+            self._process_submissions(submissions, ctx)
 
+        except CommandError:
+            raise
         except Exception as exc:
             ctx.log(
                 f"An unexpected error occurred: {exc!s}",
@@ -193,14 +192,21 @@ class Command(ProcessingMixin, BaseCommand):
                     VerbosityLevel.DEBUG,
                     "ERROR",
                 )
+            msg = f"Pretalx import failed: {exc!s}"
+            raise CommandError(msg) from exc
 
     def _fetch_submissions(
         self,
         pretalx_client: PretalxClient,
         pretalx_event_slug: str,
         ctx: ImportContext,
-    ) -> list[Submission] | None:
-        """Fetch submissions from the API; return ``None`` on failure (logged, not raised)."""
+    ) -> list[Submission]:
+        """
+        Fetch submissions from the API, raising ``CommandError`` (after logging) on failure.
+
+        Raising is what gives cron a non-zero exit status and lets the admin's "Check Pretalx now"
+        button report the failure instead of "complete".
+        """
         event_slug = ctx.event_slug or pretalx_event_slug
         ctx.log(
             f"Fetching talks from Pretalx event '{event_slug}'...",
@@ -214,7 +220,8 @@ class Command(ProcessingMixin, BaseCommand):
                 VerbosityLevel.NORMAL,
                 "ERROR",
             )
-            return None
+            msg = f"Failed to fetch talks from Pretalx: {exc!s}"
+            raise CommandError(msg) from exc
 
         ctx.log(
             f"Fetched {len(submissions)} talks from Pretalx event '{event_slug}'",

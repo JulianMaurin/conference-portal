@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock, patch
 
 import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError
 from model_bakery import baker
 
@@ -1392,16 +1394,16 @@ class TestRecordPendingChangeRace:
 
 
 class TestCommandFetchSubmissions:
-    """Command._fetch_submissions (folded from FetchMixin) turns fetch errors into a logged None."""
+    """Command._fetch_submissions logs a fetch error and raises it as a CommandError."""
 
     _TARGET = "talks.management.commands.import_pretalx_talks.fetch_submissions"
 
-    def test_returns_none_and_logs_on_failure(
+    def test_raises_and_logs_on_failure(
         self,
         command: Command,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """An exhausted-retry failure (reraised by fetch_submissions) becomes a logged None."""
+        """An exhausted-retry failure (reraised by fetch_submissions) is logged and raised."""
 
         def _boom(*_args: Any, **_kwargs: Any) -> None:
             msg = "network down"
@@ -1411,9 +1413,9 @@ class TestCommandFetchSubmissions:
         entries: list[tuple[str, str | None]] = []
         ctx = _ctx(log_fn=lambda m, _v, _ml, s=None: entries.append((m, s)))
 
-        result = command._fetch_submissions(Mock(), "evt", ctx)
+        with pytest.raises(CommandError, match="network down"):
+            command._fetch_submissions(Mock(), "evt", ctx)
 
-        assert result is None
         assert any("Failed to fetch talks:" in m and s == "ERROR" for m, s in entries)
 
     def test_returns_list_and_logs_count_on_success(
@@ -1509,3 +1511,48 @@ class TestOneSavepointPerSubmission:
 
         assert stats["failed"] == 1
         assert not Talk.objects.filter(event=event).exists()
+
+
+@pytest.mark.django_db
+class TestCommandFailureStatus:
+    """A failed run raises CommandError, so cron sees a non-zero exit and the admin an error."""
+
+    _FETCH = "talks.management.commands.import_pretalx_talks.fetch_submissions"
+
+    def _run(self) -> None:
+        call_command(
+            "import_pretalx_talks",
+            "--event-slug=fail-evt",
+            "--event-name=Fail",
+            "--api-token=tok",
+            "--skip-images",
+            stdout=StringIO(),
+            stderr=StringIO(),
+        )
+
+    def test_failed_fetch_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A fetch that gives up after its retries is a failed run, not a quiet success."""
+
+        def _boom(*_args: Any, **_kwargs: Any) -> None:
+            msg = "401 Unauthorized"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr(self._FETCH, _boom)
+
+        with pytest.raises(CommandError, match="Failed to fetch talks"):
+            self._run()
+
+    def test_unexpected_error_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An error outside the per-submission loop is reported as a failed run."""
+
+        def _boom(*_args: Any, **_kwargs: Any) -> None:
+            msg = "bad payload"
+            raise ValueError(msg)
+
+        monkeypatch.setattr(self._FETCH, lambda *_a, **_k: [make_submission(code="A")])
+        monkeypatch.setattr(
+            "talks.management.commands.import_pretalx_talks.Command._process_submissions", _boom
+        )
+
+        with pytest.raises(CommandError, match="bad payload"):
+            self._run()
