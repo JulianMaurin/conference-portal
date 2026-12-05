@@ -409,6 +409,31 @@ class TestParticipationNeedsAccessToTheEvent:
         assert response.status_code == HTTPStatus.FORBIDDEN
         assert question.votes.count() == 0
 
+    def test_an_author_who_lost_their_ticket_cannot_rewrite_a_question(
+        self, client: Client
+    ) -> None:
+        """An edit replaces the whole text, so it needs the same standing as asking."""
+        event = Event.objects.create(
+            name="This year",
+            slug="this-year",
+            visibility=Event.Visibility.SCHEDULE_ONLY,
+        )
+        talk = baker.make(Talk, event=event, title="A talk")
+        author = _member_of(talk, "author@example.com")
+        question = baker.make(Question, talk=talk, user=author, content="Original question")
+        author.events.remove(event)
+        client.force_login(author)
+
+        response = client.post(
+            reverse("question_edit", kwargs={"question_id": question.pk}),
+            {"content": "Brand-new text"},
+            HTTP_HX_REQUEST="true",
+        )
+
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        question.refresh_from_db()
+        assert question.content == "Original question"
+
     def test_an_outsider_can_still_read_the_thread(self, client: Client) -> None:
         """Reading stays open, and the page says why the form is missing."""
         event = Event.objects.create(

@@ -644,7 +644,7 @@ class QuestionUpdateView(
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """
-        Turn the edit away once the event's Q&A stops accepting questions.
+        Turn the edit away when the Q&A is closed or the author may no longer take part in it.
 
         An edit replaces the body wholesale, so leaving this open would make editing the way to post
         new content after a freeze, the one thing freezing is for. A disabled Q&A 404s through
@@ -661,6 +661,15 @@ class QuestionUpdateView(
                     request,
                     _("Questions are closed for this talk."),
                     HTTPStatus.CONFLICT,
+                    question.talk_id,
+                )
+            # The same rule as asking: an edit replaces the whole text, so someone who lost their
+            # ticket could otherwise post brand-new content through an old question.
+            if not user_can_join_qa(request.user, question.talk.event):
+                return _qa_error_response(
+                    request,
+                    _("Only ticket holders can ask questions about this event."),
+                    HTTPStatus.FORBIDDEN,
                     question.talk_id,
                 )
         return super().dispatch(request, *args, **kwargs)
