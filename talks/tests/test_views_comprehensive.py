@@ -15,7 +15,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import FAR_FUTURE, Rating, Room, Speaker, Talk
+from talks.models import FAR_FUTURE, Rating, Room, Speaker, Streaming, Talk
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
 
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from django.test.client import Client
+    from pytest_django import Settings
 
 
 @pytest.fixture
@@ -839,6 +840,46 @@ class TestDashboardStatsRecorded:
         # One recorded out of two talks.
         content = response.content.decode()
         assert "1" in content
+
+    @pytest.mark.parametrize(("show_upcoming", "expected"), [(False, 2), (True, 3)])
+    def test_recorded_matches_has_recording(
+        self,
+        client: Client,
+        user: CustomUser,
+        settings: Settings,
+        show_upcoming: bool,  # noqa: FBT001
+        expected: int,
+    ) -> None:
+        """
+        The count agrees with ``Talk.has_recording`` for every kind of talk.
+
+        Own links are counted in the database and borrowed stream links in Python, so the two halves
+        must add up to the same number the per-talk rule gives.
+        """
+        settings.SHOW_UPCOMING_TALKS_LINKS = show_upcoming
+        event = baker.make(Event, is_active=True)
+        user.events.add(event)
+        room = baker.make(Room, event=event)
+        now = timezone.now()
+        past = now - timedelta(hours=2)
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=past - timedelta(hours=1),
+            end_time=now,
+            video_link="https://youtube.com/live",
+        )
+        hour = timedelta(minutes=60)
+        baker.make(Talk, event=event, start_time=past, video_link="https://v/1", room=None)
+        baker.make(Talk, event=event, start_time=past, video_link="", room=room, duration=hour)
+        baker.make(Talk, event=event, start_time=now + hour, video_link="https://v/2", room=None)
+        baker.make(Talk, event=event, start_time=past, video_link="", room=None)
+        client.force_login(user)
+
+        response = client.get(reverse("dashboard_stats"))
+
+        assert response.context["totals"]["recorded"] == expected
+        assert expected == sum(t.has_recording() for t in Talk.objects.filter(event=event))
 
     def test_dashboard_stats_no_n_plus_one(
         self,

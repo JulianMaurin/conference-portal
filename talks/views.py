@@ -27,6 +27,7 @@ from staffing.services import staffing_for
 from staffing.views import staffing_grid_url
 
 from .models import (
+    TIMING_MARGIN,
     Rating,
     Room,
     SavedTalk,
@@ -409,6 +410,38 @@ class TalkListView(ListView[Talk]):
         return resolve_default_event(self.request)
 
 
+def _recorded_by_event(countable: TalkQuerySet) -> dict[int | None, int]:
+    """
+    Count, per event, the talks that ``Talk.has_recording`` reports as recorded.
+
+    A talk with its own video link is counted in the database. Only talks without one, that have a
+    room, can still borrow a link from their room's stream, so only those are loaded, with their
+    streams in one batch. Before, every accessible talk of every visible event was loaded on each
+    view of the home page, which grew with every archived event. Same rule as ``has_recording``,
+    so the number does not depend on who is looking: an upcoming talk counts only when upcoming
+    links are shown.
+    """
+    if not getattr(settings, "SHOW_UPCOMING_TALKS_LINKS", False):
+        countable = countable.exclude(start_time__gt=timezone.now() + TIMING_MARGIN)
+    recorded: dict[int | None, int] = dict(
+        countable.exclude(video_link="")
+        .values_list("event_id")
+        .annotate(cnt=Count("id"))
+        .values_list("event_id", "cnt"),
+    )
+    may_borrow = (
+        countable.filter(video_link="", room__isnull=False)
+        .select_related("room")
+        .only("id", "video_link", "start_time", "duration", "room", "room__id", "event")
+        .with_streamings()
+    )
+    for talk in may_borrow:
+        if talk.has_recording():
+            eid = talk.event_id  # type: ignore[attr-defined]
+            recorded[eid] = recorded.get(eid, 0) + 1
+    return recorded
+
+
 @require_safe
 def dashboard_stats(request: HttpRequest) -> HttpResponse:
     """
@@ -419,7 +452,8 @@ def dashboard_stats(request: HttpRequest) -> HttpResponse:
     Deliberately uncached. ``cache_page`` keyed on the cookie header (via ``vary_on_cookie``) was
     safe only while every visitor was authenticated and so carried a distinct session cookie;
     anonymous visitors can share a cookie header, or have none, and would then be served a member's
-    totals. The counts are three aggregate queries, so caching them bought little against that.
+    totals. The counts are a few aggregate queries plus the streams of talks that have no video link
+    of their own, so caching them bought little against that.
     """
     user = request.user
     # Local date: the ``start_time__date`` lookup below converts to TIME_ZONE, so a UTC date
@@ -436,21 +470,7 @@ def dashboard_stats(request: HttpRequest) -> HttpResponse:
     # shown next to.
     countable = Talk.objects.accessible_to(user).filter(event_id__in=event_ids)
 
-    # Fetch only the fields needed for has_recording().
-    # ``with_streamings`` batch-loads the streaming cache to avoid an N+1 in the
-    # ``has_recording`` loop below (each unrecorded talk would otherwise re-query).
-    talks_for_video = (
-        countable.select_related("room")
-        .only("id", "video_link", "start_time", "duration", "room", "room__id", "event")
-        .with_streamings()
-    )
-    recorded_by_event: dict[int | None, int] = {}
-    for talk in talks_for_video:
-        # ``has_recording`` rather than ``get_video_link``: this is a count of what exists, so
-        # it must report the same number whoever is looking at the dashboard.
-        if talk.has_recording():
-            eid = talk.event_id  # type: ignore[attr-defined]
-            recorded_by_event[eid] = recorded_by_event.get(eid, 0) + 1
+    recorded_by_event = _recorded_by_event(countable)
 
     # Aggregate counts per event in two queries
     total_by_event = dict(

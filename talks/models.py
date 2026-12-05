@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 EMPTY_TRACK_NAME = "No track"
 LIGHTNING_TRACK_NAME = "Lightning Talks"
 FAR_FUTURE = datetime(2050, 1, 1, 0, 0, 0, tzinfo=UTC)
+#: How close to its start a talk stops counting as upcoming, and how long after its end it still
+#: counts as current (``Talk.get_timing``).
+TIMING_MARGIN = timedelta(minutes=5)
 MAX_PRETALX_ID_LENGTH = 50
 MAX_PRONOUNS_LENGTH = 50
 MAX_ROOM_NAME_LENGTH = 50
@@ -1048,7 +1051,7 @@ class Talk(models.Model):
     def get_timing(self) -> TalkTiming:
         """Return if the talk is in the past, present or future."""
         now = timezone.now()
-        margin = timedelta(minutes=5)
+        margin = TIMING_MARGIN
         end_time = self.start_time + self.duration
 
         if end_time + margin < now:
@@ -1236,6 +1239,7 @@ __all__ = [
     "MAX_TALK_TITLE_LENGTH",
     "MAX_TRACK_NAME_LENGTH",
     "MIN_RATING_SCORE",
+    "TIMING_MARGIN",
     "PendingPretalxChange",
     "Rating",
     "RatingStats",
