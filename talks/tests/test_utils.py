@@ -99,6 +99,22 @@ class TestPretalxCodeQ:
         baker.make(Talk, pretalx_link="https://p.com/e/talk/XYZ789/")
         assert not Talk.objects.filter(pretalx_code_q(term)).exists()
 
+    @pytest.mark.parametrize(
+        "link",
+        [
+            "https://p.com/e/talk/XYZ789?lang=en",
+            "https://p.com/e/talk/XYZ789/?lang=en",
+            "https://p.com/e/talk/XYZ789#speakers",
+            "https://p.com/e/talk/XYZ789/#speakers",
+        ],
+    )
+    def test_matches_a_link_with_query_or_fragment(self, link: str) -> None:
+        """Agree with ``Talk.pretalx_code``, which ignores the query string and the fragment."""
+        talk = baker.make(Talk, pretalx_link=link)
+        assert talk.pretalx_code == "XYZ789"
+        assert list(Talk.objects.filter(pretalx_code_q("xyz789"))) == [talk]
+        assert not Talk.objects.filter(pretalx_code_q("XYZ78")).exists()
+
     def test_empty_code_matches_nothing(self) -> None:
         """An empty code must not widen the queryset it is OR'd into."""
         baker.make(Talk, pretalx_link="https://p.com/e/talk/XYZ789/")

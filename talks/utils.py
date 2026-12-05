@@ -81,5 +81,11 @@ def pretalx_code_q(code: str) -> Q:
     """
     if not code:
         return Q(pk__in=())
-    # Both spellings, because the stored links are inconsistent about the trailing slash.
-    return Q(pretalx_link__iendswith=f"/{code}") | Q(pretalx_link__iendswith=f"/{code}/")
+    # Both spellings, because the stored links are inconsistent about the trailing slash. A pasted
+    # link can also carry a query string or a fragment (``?lang=en``), which ``Talk.pretalx_code``
+    # ignores. The code is then followed by ``?`` or ``#``, which never appear in a path.
+    q = Q()
+    for end in (f"/{code}", f"/{code}/"):
+        q |= Q(pretalx_link__iendswith=end)
+        q |= Q(pretalx_link__icontains=f"{end}?") | Q(pretalx_link__icontains=f"{end}#")
+    return q
