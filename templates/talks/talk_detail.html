@@ -169,9 +169,9 @@
         {% endif %}
         <!-- Description -->
         <div class="prose max-w-none mb-8">{{ talk.description|markdownify }}</div>
-        <!-- Rating Section. Rating always needs an account, so do not show the widget to
-             anonymous visitors: every star would bounce them to the login page. -->
-        {% if user.is_authenticated %}
+        {# Rating section. Shown only to someone who may rate: logged in, with access to the #}
+        {# event, and once the talk has started, since nobody can judge a talk before seeing it. #}
+        {% if can_rate %}
           <div class="box-muted mb-8">{% include "talks/partials/rating_widget.html" %}</div>
         {% endif %}
         {% if rating_comments %}

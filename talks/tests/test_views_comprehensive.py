@@ -4,7 +4,7 @@
 
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from django.core.cache import cache
@@ -967,7 +967,7 @@ class TestRateTalkHTMX:
         self, client: Client, user: CustomUser, event: Event
     ) -> None:
         """A successful HTMX rating returns both the widget and the OOB title stars."""
-        talk = baker.make(Talk, event=event, title="HTMX Talk")
+        talk = _started_talk(event, title="HTMX Talk")
         client.force_login(user)
         response = client.post(
             reverse("rate_talk", args=[talk.pk]),
@@ -984,7 +984,7 @@ class TestRateTalkHTMX:
         self, client: Client, user: CustomUser, event: Event
     ) -> None:
         """Non-numeric scores on the HTMX path come back as a plain 422."""
-        talk = baker.make(Talk, event=event)
+        talk = _started_talk(event)
         client.force_login(user)
         response = client.post(
             reverse("rate_talk", args=[talk.pk]),
@@ -1000,7 +1000,7 @@ class TestRateTalkHTMX:
         event: Event,
     ) -> None:
         """HTMX score=6 triggers the range branch of the validator."""
-        talk = baker.make(Talk, event=event)
+        talk = _started_talk(event)
         client.force_login(user)
         response = client.post(
             reverse("rate_talk", args=[talk.pk]),
@@ -1016,7 +1016,7 @@ class TestRateTalkHTMX:
         event: Event,
     ) -> None:
         """Saving a comment via HTMX stores the stripped comment without replaying defaults."""
-        talk = baker.make(Talk, event=event)
+        talk = _started_talk(event)
         client.force_login(user)
         # First, star-only click (no comment change).
         client.post(
@@ -1044,7 +1044,7 @@ class TestRateTalkHTMX:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A DB-level integrity violation during save becomes a 500 for HTMX clients."""
-        talk = baker.make(Talk, event=event)
+        talk = _started_talk(event)
 
         def boom(**_kwargs: object) -> None:
             msg = "unique constraint"
@@ -1058,6 +1058,68 @@ class TestRateTalkHTMX:
             HTTP_HX_REQUEST="true",
         )
         assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+def _started_talk(event: Event, **kwargs: Any) -> Talk:
+    """Return a talk that began an hour ago, so it may be rated."""
+    talk: Talk = baker.make(
+        Talk, event=event, start_time=timezone.now() - timedelta(hours=1), **kwargs
+    )
+    return talk
+
+
+@pytest.mark.django_db
+class TestWhoMayRate:
+    """A rating needs a started talk and a relationship with the event, besides a login."""
+
+    def _rate(self, client: Client, talk: Talk) -> int:
+        response = client.post(
+            reverse("rate_talk", args=[talk.pk]), {"score": "4"}, HTTP_HX_REQUEST="true"
+        )
+        return response.status_code
+
+    def test_member_may_rate_started_talk(
+        self, client: Client, user: CustomUser, event: Event
+    ) -> None:
+        """A ticket holder rates a talk that has begun."""
+        talk = _started_talk(event)
+        client.force_login(user)
+        assert self._rate(client, talk) == HTTPStatus.OK
+        assert Rating.objects.filter(talk=talk, user=user).exists()
+
+    @pytest.mark.parametrize(
+        "start", [timedelta(hours=1), None], ids=["later today", "unscheduled"]
+    )
+    def test_talk_not_started_is_refused(
+        self, client: Client, user: CustomUser, event: Event, start: timedelta | None
+    ) -> None:
+        """Nobody can judge a talk before it starts, including one with no slot yet."""
+        start_time = timezone.now() + start if start else FAR_FUTURE
+        talk = baker.make(Talk, event=event, start_time=start_time)
+        client.force_login(user)
+        assert self._rate(client, talk) == HTTPStatus.FORBIDDEN
+        assert not Rating.objects.filter(talk=talk).exists()
+
+    def test_non_member_of_ticketed_event_is_refused(self, client: Client, event: Event) -> None:
+        """Seeing a listed talk is not enough: rating needs a ticket for a non-public event."""
+        event.visibility = Event.Visibility.SCHEDULE_ONLY
+        event.save()
+        talk = _started_talk(event)
+        stranger = baker.make(CustomUser, email="stranger@example.com")
+        client.force_login(stranger)
+        assert self._rate(client, talk) == HTTPStatus.FORBIDDEN
+
+    def test_detail_page_hides_widget_until_talk_starts(
+        self, client: Client, user: CustomUser, event: Event
+    ) -> None:
+        """The widget appears only when the rating would be accepted."""
+        later = baker.make(Talk, event=event, start_time=timezone.now() + timedelta(hours=1))
+        started = _started_talk(event)
+        client.force_login(user)
+        later_page = client.get(reverse("talk_detail", args=[later.pk])).content.decode()
+        started_page = client.get(reverse("talk_detail", args=[started.pk])).content.decode()
+        assert 'id="rating-widget"' not in later_page
+        assert 'id="rating-widget"' in started_page
 
 
 @pytest.mark.django_db

@@ -361,6 +361,22 @@ def user_can_join_qa(
     return member_events is not None and member_events.filter(pk=event.pk).exists()
 
 
+def user_can_rate(user: AbstractBaseUser | AnonymousUser | None, talk: Talk) -> bool:
+    """
+    Return whether *user* may rate *talk*.
+
+    A rating is about a talk the person saw, so the talk must have started. A talk that has not yet
+    started (including an unscheduled one, parked at ``FAR_FUTURE``) cannot have been seen. Taking
+    part also needs the same relationship with the event as the Q&A: a ticket, or an event open to
+    anyone. A login is always needed, because the one-rating-per-person rule is per account.
+    """
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if talk.start_time > timezone.now():
+        return False
+    return user_can_join_qa(user, talk.event)
+
+
 def is_qa_moderator(
     user: AbstractBaseUser | AnonymousUser | None,
     event: Event | None,

@@ -6,7 +6,8 @@ each other without pulling the core Talk list/detail views along with them.
 
 A rating belongs to a user (one per talk, by unique constraint), so all three endpoints require a
 login at every event visibility. Declared per view rather than left to ``LoginRequiredMiddleware``
-because the browsing URLs around them are public.
+because the browsing URLs around them are public. Giving a rating also needs ``user_can_rate``: the
+talk has started and the user may take part in the event. Removing one's own rating does not.
 """
 
 from http import HTTPStatus
@@ -20,7 +21,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
-from .models import COMMENT_MAX_LENGTH, MAX_RATING_SCORE, MIN_RATING_SCORE, Rating, Talk
+from .models import (
+    COMMENT_MAX_LENGTH,
+    MAX_RATING_SCORE,
+    MIN_RATING_SCORE,
+    Rating,
+    Talk,
+    user_can_rate,
+)
 from .utils import is_htmx_request
 from .views import _can_see_rating_summary
 
@@ -86,6 +94,16 @@ def rate_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
     talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
     is_htmx = is_htmx_request(request)
     is_comment_save = request.POST.get("save_comment") == "1"
+
+    # The page hides the widget in these cases, so only a stale page or a crafted request gets here.
+    if not user_can_rate(user, talk):
+        return _rating_error_response(
+            request,
+            talk_id,
+            _("You cannot rate this talk."),
+            is_htmx=is_htmx,
+            status=HTTPStatus.FORBIDDEN,
+        )
 
     # Validate score
     try:

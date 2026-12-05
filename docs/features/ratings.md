@@ -28,6 +28,19 @@ The comment is a free-text field capped at `COMMENT_MAX_LENGTH` (2000 characters
 marks it as visible only to admins, and the application enforces that boundary (see
 [Comment privacy](#comment-privacy)).
 
+## Who can rate
+
+`user_can_rate()` in `talks/models.py` decides whether the widget shows and whether the rating views
+accept a post. To rate a talk, a user needs all three of these:
+
+- A login. The one-rating-per-person rule is per account. Without a login, a person can rate again
+    from every new browser.
+- A talk that started. A rating is about a talk the person saw. An unscheduled talk (parked at
+    `FAR_FUTURE`) did not start either.
+- The right to take part in the event's Q&A: a ticket for the event, or an event open to anyone.
+
+Anyone else sees no widget. A post from them gets a 403 with "You cannot rate this talk."
+
 ## Rating a talk
 
 The star widget lives on the talk detail page

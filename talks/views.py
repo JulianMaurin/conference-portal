@@ -35,6 +35,7 @@ from .models import (
     TalkQuerySet,
     prefetch_streamings,
     unlock_video_access,
+    user_can_rate,
 )
 from .search import SearchOptions
 from .utils import get_talk_by_id_or_pretalx, is_htmx_request, parse_iso_date, pretalx_code_q
@@ -129,6 +130,8 @@ class TalkDetailView(DetailView[Talk]):
             else ""
         )
         context["staffing_admin"] = is_staffing_admin(cast("CustomUser", self.request.user))
+
+        context["can_rate"] = user_can_rate(self.request.user, talk)
 
         # Get user's existing rating if authenticated
         if self.request.user.is_authenticated:
