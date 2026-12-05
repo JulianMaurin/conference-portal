@@ -3,6 +3,9 @@
 import io
 import json
 import logging
+import os
+import subprocess
+import sys
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -178,3 +181,42 @@ def test_stdlib_errors_reach_the_json_log_with_their_traceback() -> None:
     assert "ZeroDivisionError" in line["exception"]
     assert "Traceback" in line["exception"]
     assert "exc_info" not in line
+
+
+def _settings_in_fresh_process(env: dict[str, str], expression: str) -> object:
+    """
+    Import the settings module in a new interpreter with exactly ``env`` and evaluate an expression.
+
+    Settings are read once at import, so changing the environment inside the test process does
+    nothing. A child process also keeps django-vars.env out of the way: it is only read when
+    DJANGO_READ_VARS_FILE says so.
+    """
+    code = f"import json, event_talks.settings as s; print(json.dumps({expression}))"
+    base = {"PATH": os.environ.get("PATH", ""), "DJANGO_READ_VARS_FILE": "false"}
+    result = subprocess.run(  # noqa: S603  # fixed argv, no shell, no outside input
+        [sys.executable, "-c", code],
+        cwd=settings.BASE_DIR,
+        env=base | env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(result.stdout.splitlines()[-1])
+
+
+def test_conn_max_age_defaults_to_closing_connections_after_each_request() -> None:
+    """
+    Without DJANGO_CONN_MAX_AGE, each request opens and closes its own database connection.
+
+    Under Daphne each request's sync code runs in whichever executor thread is free, and Django
+    keeps persistent connections per thread, so a kept connection is rarely reused. They pile up
+    until Postgres refuses new ones. A default of 0 avoids that unless someone opts in.
+    """
+    expression = 's.DATABASES["default"]["CONN_MAX_AGE"]'
+    assert _settings_in_fresh_process({}, expression) == 0
+
+
+def test_conn_max_age_stays_configurable() -> None:
+    """A WSGI deployment can still keep connections open by setting DJANGO_CONN_MAX_AGE."""
+    expression = 's.DATABASES["default"]["CONN_MAX_AGE"]'
+    assert _settings_in_fresh_process({"DJANGO_CONN_MAX_AGE": "30"}, expression) == 30  # noqa: PLR2004

@@ -92,18 +92,26 @@ name with no address is ignored, since there is nothing to send to.
 
 A single connection URL sets up the database.
 
-| Variable                    | Default                | Purpose                                                                             |
-| --------------------------- | ---------------------- | ----------------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `sqlite:///db.sqlite3` | Connection string. Use a `postgres://...` URL in production.                        |
-| `DJANGO_CONN_MAX_AGE`       | `60`                   | Seconds to keep a persistent connection open. If the pool is on, Django ignores it. |
-| `DJANGO_CONN_HEALTH_CHECKS` | `True`                 | Detect and replace stale persistent connections.                                    |
-| `DJANGO_DB_POOL`            | `False`                | Postgres + psycopg3 native connection pool. Leave off on SQLite and under ASGI.     |
+| Variable                    | Default                | Purpose                                                                         |
+| --------------------------- | ---------------------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `sqlite:///db.sqlite3` | Connection string. Use a `postgres://...` URL in production.                    |
+| `DJANGO_CONN_MAX_AGE`       | `0`                    | Seconds to keep a connection open after a request. Keep `0` under Daphne/ASGI.  |
+| `DJANGO_CONN_HEALTH_CHECKS` | `True`                 | Detect and replace stale persistent connections.                                |
+| `DJANGO_DB_POOL`            | `False`                | Postgres + psycopg3 native connection pool. Leave off on SQLite and under ASGI. |
 
 !!! note "Connection pool vs `CONN_MAX_AGE`"
 
     These are mutually exclusive. With `DJANGO_DB_POOL=True` (Postgres only), Django manages a pool and
-    `DJANGO_CONN_MAX_AGE` is ignored. The default keeps a single connection warm per worker for up to
-    `CONN_MAX_AGE` seconds, which works on any backend including SQLite.
+    `DJANGO_CONN_MAX_AGE` is ignored. Otherwise `DJANGO_CONN_MAX_AGE` applies, on any backend.
+
+!!! warning "Keep `DJANGO_CONN_MAX_AGE` at 0 under Daphne"
+
+    Django keeps a persistent connection per thread. Under Daphne (ASGI), the sync code of each request
+    runs in whichever executor thread is free, so the next request rarely finds the connection that the
+    last one left open. Each kept connection then sits idle until it expires, and under load they pile
+    up until PostgreSQL reaches `max_connections` and refuses new ones. With `0`, each request opens a
+    connection and closes it at the end. If the connect time ever matters, put PgBouncer in front of
+    PostgreSQL instead. A value above `0` is only safe under a WSGI server.
 
 ## Cache
 

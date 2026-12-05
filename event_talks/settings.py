@@ -105,8 +105,7 @@ DATABASES["default"]["CONN_HEALTH_CHECKS"] = env.bool("DJANGO_CONN_HEALTH_CHECKS
 #      per-worker pool of warm connections is reused across requests. Requires ``psycopg[pool]``.
 #      Not recommended under Daphne/ASGI: the in-process pool can exhaust its fixed connection slots
 #      and never free them, causing PoolTimeout 500s.
-#   2. ``DJANGO_DB_POOL=False`` (default) uses ``CONN_MAX_AGE`` to keep a single connection open
-#      for up to N seconds per worker. Works on any backend including SQLite.
+#   2. ``DJANGO_DB_POOL=False`` (default) uses ``CONN_MAX_AGE``. Works on any backend.
 # https://docs.djangoproject.com/en/dev/ref/settings/#std-setting-DATABASE-OPTIONS-postgresql
 _USE_DB_POOL = (
     env.bool("DJANGO_DB_POOL", default=False)
@@ -116,8 +115,13 @@ if _USE_DB_POOL:
     DATABASES["default"].setdefault("OPTIONS", {})
     DATABASES["default"]["OPTIONS"]["pool"] = True
 else:
+    # Default 0: open a connection per request and close it at the end. Django keeps a persistent
+    # connection per thread, and under Daphne/ASGI the sync code of each request runs in whichever
+    # thread of the executor is free, so a connection kept open in one thread is rarely reused by
+    # the next request and just sits idle until it expires. Under load these pile up until Postgres
+    # hits max_connections and refuses new ones. Raise it only under WSGI; use PgBouncer otherwise.
     # https://docs.djangoproject.com/en/dev/ref/settings/#conn-max-age
-    DATABASES["default"]["CONN_MAX_AGE"] = env.int("DJANGO_CONN_MAX_AGE", default=60)
+    DATABASES["default"]["CONN_MAX_AGE"] = env.int("DJANGO_CONN_MAX_AGE", default=0)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/dev/ref/settings/#default-auto-field
