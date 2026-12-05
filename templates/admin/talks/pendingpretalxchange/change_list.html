@@ -7,6 +7,10 @@
           action="{% url 'admin:talks_pendingpretalxchange_check_now' %}"
           style="display: inline">
       {% csrf_token %}
+      {# The filtered event, so the check runs for it and not only for DEFAULT_EVENT. #}
+      {% if cl.params.event__id__exact %}
+        <input type="hidden" name="event" value="{{ cl.params.event__id__exact }}">
+      {% endif %}
       <button type="submit"
               class="historylink"
               style="border: 0;

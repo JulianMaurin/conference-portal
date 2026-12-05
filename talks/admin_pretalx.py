@@ -11,13 +11,16 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.core.management import CommandError, call_command
+from django.db import transaction
 from django.http import HttpResponseNotAllowed, HttpResponseRedirect
 from django.urls import URLPattern, path, reverse
 from django.utils.translation import gettext_lazy as _
 
+from events.models import Event
 from talks.management.commands._pretalx.apply import apply_change
 from talks.models import PendingPretalxChange
 from utils.admin import LIST_AND_FORM
+from utils.params import parse_id
 
 
 if TYPE_CHECKING:
@@ -210,9 +213,27 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
             *urls,
         ]
 
+    @staticmethod
+    def _event_slug_to_check(request: HttpRequest) -> str:
+        """Return the slug of the event the changelist is filtered to, else ``DEFAULT_EVENT``."""
+        event_id = parse_id(request.POST.get("event"))
+        if event_id is not None:
+            slug = Event.objects.filter(pk=event_id).values_list("slug", flat=True).first()
+            if slug:
+                return str(slug)
+        return str(getattr(settings, "DEFAULT_EVENT", ""))
+
+    @transaction.non_atomic_requests
     def check_pretalx_now(self, request: HttpRequest) -> HttpResponse:
         """
-        Run the detect-only importer for the default event and return to the list.
+        Run the detect-only importer for the filtered event and return to the list.
+
+        The event is the one the changelist is filtered to, sent as the ``event`` form field. With
+        no filter it falls back to ``DEFAULT_EVENT``.
+
+        Not atomic: with ``ATOMIC_REQUESTS`` the whole run would sit in one database transaction
+        and hold its connection for the API calls, the backoff sleeps and the digest mail. The
+        importer commits per submission itself.
 
         POST-only: this mutates state (writes PendingPretalxChange rows, makes outbound API calls),
         so it must not be reachable via GET. ``admin_view`` already wraps it in ``csrf_protect``, so
@@ -231,7 +252,7 @@ class PendingPretalxChangeAdmin(admin.ModelAdmin[PendingPretalxChange]):
         if request.method != "POST":
             return HttpResponseNotAllowed(["POST"])
 
-        event_slug = getattr(settings, "DEFAULT_EVENT", "")
+        event_slug = self._event_slug_to_check(request)
         redirect_to = reverse("admin:talks_pendingpretalxchange_changelist")
         if not event_slug:
             self.message_user(

@@ -2,13 +2,15 @@
 
 # ruff: noqa: PLR2004
 
+from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
 from django.contrib.admin.sites import AdminSite
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.exceptions import PermissionDenied
-from django.test import RequestFactory
+from django.db import connection
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from model_bakery import baker
 
@@ -16,6 +18,10 @@ from events.models import Event
 from talks.admin_pretalx import PendingPretalxChangeAdmin
 from talks.models import PendingPretalxChange, Talk
 from users.models import CustomUser
+
+
+if TYPE_CHECKING:
+    from pytest_django import Settings
 
 
 site = AdminSite()
@@ -199,6 +205,63 @@ class TestCheckPretalxNow:
         assert args[0] == "import_pretalx_talks"
         assert "--detect-only" in args
         assert kwargs == {"verbosity": 1}
+
+    @patch("talks.admin_pretalx.call_command")
+    def test_view_checks_the_filtered_event(
+        self,
+        mock_call: Mock,
+        rf: RequestFactory,
+        admin_user: CustomUser,
+    ) -> None:
+        """The posted event id wins over DEFAULT_EVENT; a bad id falls back to it."""
+        other = Event.objects.create(slug="other-evt", name="Other", year=2098)
+        url = reverse("admin:talks_pendingpretalxchange_check_now")
+        model_admin = PendingPretalxChangeAdmin(PendingPretalxChange, site)
+
+        for posted, expected in ((str(other.pk), "other-evt"), ("junk", "evt"), ("999999", "evt")):
+            mock_call.reset_mock()
+            request = rf.post(url, {"event": posted})
+            request.user = admin_user
+            _attach_messages(request)
+            with patch("talks.admin_pretalx.settings", DEFAULT_EVENT="evt"):
+                model_admin.check_pretalx_now(request)
+            assert f"--event-slug={expected}" in mock_call.call_args.args
+
+    @pytest.mark.django_db(transaction=True)
+    def test_view_runs_outside_a_request_transaction(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        settings: Settings,
+    ) -> None:
+        """ATOMIC_REQUESTS must not wrap the importer: it would hold the connection for the run."""
+        settings.DEFAULT_EVENT = "evt"
+        seen: list[bool] = []
+
+        def _record(*_args: object, **_kwargs: object) -> None:
+            seen.append(connection.in_atomic_block)
+
+        client.force_login(admin_user)
+        with patch("talks.admin_pretalx.call_command", _record):
+            client.post(reverse("admin:talks_pendingpretalxchange_check_now"))
+
+        assert seen == [False]
+
+    def test_changelist_form_carries_the_event_filter(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+    ) -> None:
+        """The button's form posts the event the list is filtered to."""
+        event = Event.objects.create(slug="filtered", name="Filtered", year=2097)
+        client.force_login(admin_user)
+
+        url = reverse("admin:talks_pendingpretalxchange_changelist")
+        filtered = client.get(url, {"event__id__exact": event.pk}).content.decode()
+        unfiltered = client.get(url).content.decode()
+
+        assert f'name="event" value="{event.pk}"' in filtered
+        assert 'name="event"' not in unfiltered
 
     @patch("talks.admin_pretalx.call_command")
     def test_view_denies_staff_without_change_permission(
