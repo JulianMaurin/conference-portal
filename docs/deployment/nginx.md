@@ -83,11 +83,12 @@ widget cannot load, no token is sent, and every question is rejected. `script-sr
 Two zones are defined in the `http{}` context (they must live there, not inside `server{}`):
 
 ```nginx
-limit_req_zone $binary_remote_addr zone=general:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=general:10m rate=30r/s;
 limit_conn_zone $binary_remote_addr zone=conn:10m;
 ```
 
-The request-rate zone allows 10 requests per second per IP, with a per-location burst:
+The request-rate zone allows 30 requests per second per IP, with a per-location burst. It cannot be
+much lower, because many attendees share the venue's NAT IP address:
 
 | Location   | Burst              | Notes                                           |
 | ---------- | ------------------ | ----------------------------------------------- |

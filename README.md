@@ -277,7 +277,7 @@ An example Nginx configuration is in `nginx/talks.example.com`. It includes:
 - Headers for the files nginx serves itself (`nosniff`, a sandbox CSP for uploads). Django sets the
   security headers of the pages (CSP, HSTS, X-Frame-Options).
 - Gzip compression
-- Rate limiting (10 req/s with burst allowances)
+- Rate limiting (30 req/s per IP, with burst allowances)
 - Static file caching (30 days)
 
 ```bash
