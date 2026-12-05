@@ -426,6 +426,27 @@ def test_oauth2_token_fetch_failure_propagates(
     assert len(api_calls) == 0
 
 
+@pytest.mark.django_db
+def test_unreachable_token_endpoint_is_tried_three_times_not_nine(
+    adapter: AccountAdapter,
+    oauth2_settings: dict[str, str],
+    httpx2_mock: respx.Router,
+) -> None:
+    """
+    The token fetch retries on its own, so the validation retry must not repeat it.
+
+    Nested, the two retries made up to nine token attempts per login during an outage.
+    """
+    token_url = oauth2_settings["token_url"]
+    httpx2_mock.post(token_url).mock(side_effect=httpx2.ConnectError("down"))
+
+    assert adapter.is_email_authorized("user@example.com") is False
+
+    token_calls = [c for c in httpx2_mock.calls if str(c.request.url) == token_url]
+    # Three is the token fetch's own stop_after_attempt.
+    assert len(token_calls) == 3  # noqa: PLR2004
+
+
 # ---------------------------------------------------------------------------
 # 404 "not found" handling
 # ---------------------------------------------------------------------------

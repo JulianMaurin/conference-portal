@@ -79,6 +79,27 @@ def _fetch_oauth_token(client_id: str, client_secret: str, token_url: str) -> tu
     return access_token, ttl
 
 
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=10),
+    retry=retry_if_exception_type((httpx2.TimeoutException, httpx2.ConnectError)),
+    reraise=True,
+)
+def _post_validation_request(email: str, api_url: str, headers: dict[str, str]) -> dict[str, Any]:
+    """Send one validation request, retried on transient network errors only."""
+    response = httpx2.post(
+        api_url,
+        json={"email": email, "include": VALIDATION_API_INCLUDE},
+        headers=headers,
+        timeout=getattr(settings, "EMAIL_VALIDATION_API_TIMEOUT", 5),
+    )
+    # 404 means the email is not registered. Return early so tenacity does not retry.
+    if response.status_code == HTTPStatus.NOT_FOUND:
+        return {"valid": False}
+    response.raise_for_status()
+    return dict(response.json())
+
+
 def _whitelisted_emails() -> frozenset[str]:
     """
     Return ``AUTHORIZED_EMAILS_WHITELIST`` normalized for comparison.
@@ -370,12 +391,6 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         return is_valid
 
     @staticmethod
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=1, max=10),
-        retry=retry_if_exception_type((httpx2.TimeoutException, httpx2.ConnectError)),
-        reraise=True,
-    )
     def _call_validation_api(email: str, api_url: str) -> dict[str, Any]:
         """
         Call the validation API with retry and optional OAuth2 Bearer token.
@@ -383,6 +398,10 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         Returns ``{"valid": False}`` immediately when ``api_url`` is empty or when the API responds
         with 404 (meaning the email is not registered in the system). Only transient network
         failures (timeouts, connection errors) trigger a retry.
+
+        The token is fetched once, outside the retried request. The token fetch retries on its own,
+        so retrying both nested the two: up to nine token attempts of ten seconds each, plus
+        backoff, per login during an outage, all while holding a worker.
         """
         if not api_url:
             return {"valid": False}
@@ -391,18 +410,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         token = _get_oauth_token()
         if token:
             headers["Authorization"] = f"Bearer {token}"
-
-        response = httpx2.post(
-            api_url,
-            json={"email": email, "include": VALIDATION_API_INCLUDE},
-            headers=headers,
-            timeout=getattr(settings, "EMAIL_VALIDATION_API_TIMEOUT", 5),
-        )
-        # 404 means the email is not registered. Return early so tenacity does not retry.
-        if response.status_code == HTTPStatus.NOT_FOUND:
-            return {"valid": False}
-        response.raise_for_status()
-        return dict(response.json())
+        return _post_validation_request(email, api_url, headers)
 
     def can_login_by_email(self, email: str) -> bool:
         """
