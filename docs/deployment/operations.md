@@ -62,7 +62,6 @@ checks:
 
 - Cache
 - Database
-- Storage
 - Disk (psutil)
 - Memory (psutil)
 
@@ -70,6 +69,10 @@ The Mail check is deliberately **excluded**: it would open a real SMTP/Mailgun c
 hit, which would let anyone drive outbound mail-backend connections and would flip the container to
 "unhealthy" during an unrelated email-provider outage, triggering false deploy rollbacks. Monitor
 mail deliverability separately.
+
+The Storage check is excluded for a similar reason: it saves, reads, and deletes a test file on
+every hit, so anyone could drive storage writes. It runs at `/ht/storage/`, which adds it to the
+checks above and needs a staff login.
 
 ```bash
 curl -fsS "https://talks.pycon.de/ht/?format=json"

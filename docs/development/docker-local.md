@@ -171,6 +171,9 @@ The `/ht/` endpoint is the django-health-check status page; the container's own 
 the same URL, so `dcl ps` should show the `django` service as `healthy` after about a minute
 (`start_period` covers the entrypoint migrations).
 
+`/ht/` is public, so it leaves out the checks with side effects. Log in as staff and open
+`/ht/storage/` to run the same checks plus a storage write, read, and delete.
+
 ## 7. Running commands in the container
 
 From the `docker/` directory, prefix any management command with `dcl exec django`:

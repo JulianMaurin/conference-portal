@@ -1,14 +1,56 @@
 """URL configuration for event_talks project."""
 
+from functools import wraps
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.decorators import login_not_required
+from django.http import Http404, HttpRequest, HttpResponse
 from django.urls import include, path
 from django.views.generic import TemplateView
 from django.views.static import serve
 from health_check.views import HealthCheckView
 
 from users.views import set_language
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+#: Checks cheap enough for the public, constantly probed /ht/. Mail is left out: it opens a real
+#: SMTP or Mailgun connection on each hit, which would let anyone drive outbound mail-backend
+#: connections and would flip the container to "unhealthy" during an unrelated ESP outage,
+#: triggering false deploy rollbacks. Storage is left out too: it saves, reads and deletes a file
+#: on each hit, so anyone could drive storage writes. Mail is monitored separately, and storage
+#: has the staff-only /ht/storage/ below.
+_PUBLIC_HEALTH_CHECKS = [
+    "health_check.Cache",
+    "health_check.Database",
+    # 3rd party checks
+    "health_check.contrib.psutil.Disk",
+    "health_check.contrib.psutil.Memory",
+]
+
+
+def _staff_only_or_404(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """
+    Serve *view* to staff only, and answer 404 to everyone else.
+
+    Not ``staff_member_required``: it redirects a signed-in non-staff user to the admin login, and
+    that redirect gives away the admin path that DJANGO_ADMIN_URL exists to hide. A 404 also keeps
+    the endpoint itself out of sight.
+    """
+
+    @wraps(view)
+    def wrapper(request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
+        # An anonymous visitor's user object has is_staff too, but the type stubs do not say so.
+        if not getattr(request.user, "is_staff", False):
+            raise Http404
+        return view(request, *args, **kwargs)
+
+    return login_not_required(wrapper)
 
 
 urlpatterns = [
@@ -27,23 +69,13 @@ urlpatterns = [
     ),
     path(
         "ht/",
-        login_not_required(
-            HealthCheckView.as_view(
-                # This endpoint is unauthenticated and hit on every Docker/compose/deploy
-                # liveness probe, so it stays cheap and self-contained. The Mail check is
-                # deliberately excluded: it opens a real SMTP/Mailgun connection on each hit,
-                # which would (1) let anyone drive outbound mail-backend connections and
-                # (2) flip the container to "unhealthy" during an unrelated ESP outage,
-                # triggering false deploy rollbacks. Monitor mail deliverability separately.
-                checks=[
-                    "health_check.Cache",
-                    "health_check.Database",
-                    "health_check.Storage",
-                    # 3rd party checks
-                    "health_check.contrib.psutil.Disk",
-                    "health_check.contrib.psutil.Memory",
-                ],
-            ),
+        login_not_required(HealthCheckView.as_view(checks=_PUBLIC_HEALTH_CHECKS)),
+    ),
+    # The full set behind a staff login, so storage health is still one request away.
+    path(
+        "ht/storage/",
+        _staff_only_or_404(
+            HealthCheckView.as_view(checks=[*_PUBLIC_HEALTH_CHECKS, "health_check.Storage"]),
         ),
     ),
 ]
