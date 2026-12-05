@@ -8,6 +8,7 @@ import pytest
 from django.utils import timezone
 from model_bakery import baker
 
+from events.models import Event
 from staffing import allocation, preferences, services, solver
 from staffing.allocation import RunNotApplicableError
 from staffing.duties import Duty
@@ -21,6 +22,7 @@ from staffing.models import (
     TalkRoleSlots,
     Wish,
 )
+from talks.models import Room, Talk
 from users.models import CustomUser
 
 
@@ -29,10 +31,8 @@ if TYPE_CHECKING:
 
     from pytest_django import DjangoCaptureOnCommitCallbacks, Settings
 
-    from events.models import Event
     from staffing.tests._helpers import TalkFactory
     from staffing.tests.conftest import Declare
-    from talks.models import Room, Talk
 
 
 def _chair(event: Event) -> StaffRole:
@@ -1005,3 +1005,114 @@ def test_applying_a_plan_ends_the_note_for_a_slot_it_fills(
 
     assert [a.user for a in Assignment.objects.all()] == [other_moderator]
     assert not GivenUp.objects.exists()
+
+
+@pytest.mark.django_db
+class TestDutiesOutsideThePlan:
+    """A duty the run does not plan still keeps its holder busy, so nobody is in two places."""
+
+    def _placed(self, event: Event) -> set[tuple[int, int]]:
+        problem = allocation.build_problem(event, FULL)
+        return {(p.volunteer_id, p.talk_id) for p in solver.solve(problem, workers=1).placements}
+
+    def test_a_hidden_talk_blocks_an_overlapping_one(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        other_room: Room,
+        declare: Declare,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """Someone chairing a hidden talk is not also planned into a talk at the same time."""
+        hidden = make_talk("Hidden keynote", offset=24 * 60)
+        hidden.hide = True
+        hidden.save()
+        put(moderator, hidden)
+        visible = make_talk("Same time", room=other_room, offset=24 * 60)
+        declare(moderator, visible)
+
+        assert (moderator.pk, visible.pk) not in self._placed(event)
+
+    def test_another_events_duty_blocks_an_overlapping_one(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        declare: Declare,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """A co-located event's duty at the same time keeps the volunteer out of this one."""
+        talk = make_talk("Here", offset=24 * 60)
+        declare(moderator, talk)
+        other_event = Event.objects.create(slug="co-located", name="Co-located", year=2026)
+        other_role = StaffRole.objects.get(event=other_event)
+        other_talk = baker.make(
+            Talk,
+            event=other_event,
+            room=baker.make(Room, event=other_event, name="Their hall"),
+            start_time=talk.start_time,
+            duration=talk.duration,
+        )
+        put(moderator, other_talk, other_role)
+
+        assert (moderator.pk, talk.pk) not in self._placed(event)
+
+    def test_a_tight_change_after_a_duty_elsewhere_is_refused(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        other_room: Room,
+        declare: Declare,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """Ending a hidden duty in one room and starting at once in another is the tight rule."""
+        hidden = make_talk("Hidden", offset=24 * 60, minutes=30)
+        hidden.hide = True
+        hidden.save()
+        put(moderator, hidden)
+        right_after = make_talk("Right after", room=other_room, offset=24 * 60 + 30)
+        declare(moderator, right_after)
+
+        assert (moderator.pk, right_after.pk) not in self._placed(event)
+
+    def test_a_change_from_another_event_exactly_at_the_limit_is_seen(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        declare: Declare,
+        put: Callable[..., Assignment],
+    ) -> None:
+        """A duty elsewhere ending exactly the transition time before is still a tight change."""
+        talk = make_talk("Here", offset=24 * 60)
+        declare(moderator, talk)
+        other_event = Event.objects.create(slug="co-located", name="Co-located", year=2026)
+        minutes = services.transition_minutes(event)
+        other_talk = baker.make(
+            Talk,
+            event=other_event,
+            room=baker.make(Room, event=other_event, name="Their hall"),
+            start_time=talk.start_time - timedelta(minutes=30 + minutes),
+            duration=timedelta(minutes=30),
+        )
+        put(moderator, other_talk, StaffRole.objects.get(event=other_event))
+
+        problem = allocation.build_problem(event, FULL)
+
+        assert [b.volunteer_id for b in problem.busy] == [moderator.pk]
+        assert (moderator.pk, talk.pk) not in self._placed(event)
+
+    def test_without_a_duty_elsewhere_the_volunteer_is_planned(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        declare: Declare,
+    ) -> None:
+        """The control case: the same declaration with nothing elsewhere gets the slot."""
+        talk = make_talk("Here", offset=24 * 60)
+        declare(moderator, talk)
+
+        assert (moderator.pk, talk.pk) in self._placed(event)

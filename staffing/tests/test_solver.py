@@ -410,6 +410,18 @@ class TestRoomChanges:
         assert plan(allowed) == {(ANN, 2, CHAIR)}
         assert allowed.tight_changes == ((ANN, 1, 2),)
 
+    def test_tight_change_from_a_duty_elsewhere_costs_when_allowed(self) -> None:
+        """A duty this run does not plan weighs like a fixed one: someone else takes the talk."""
+        base = problem(
+            [talk(2, 35, room=ROOM_B)],
+            [CandidateIn(ANN, 2), CandidateIn(BOB, 2)],
+            busy=(BusyIn(ANN, 0, 30, ROOM_A),),
+            forbid_tight_changes=False,
+        )
+
+        assert plan(run(base)) == {(BOB, 2, CHAIR)}
+        assert plan(run(replace(base, busy=()))) == {(ANN, 2, CHAIR)}
+
 
 class TestWishes:
     """What the plan prefers when the hard rules leave a choice."""
@@ -727,6 +739,29 @@ class TestExplanations:
         short = {s.talk_id: dict(s.reasons) for s in explain_unfilled(prob, solution)}
 
         assert short == {2: {"tight": 1}, 4: {"limit": 1}}
+
+    def test_a_duty_elsewhere_is_named_as_the_reason(self) -> None:
+        """A duty this run does not plan explains the gap, not "fits better elsewhere"."""
+        talks = [talk(1, 0), talk(2, 60, room=ROOM_B)]
+        candidates = [CandidateIn(ANN, 1), CandidateIn(BOB, 2)]
+        busy = (BusyIn(ANN, 0, 30, ROOM_B), BusyIn(BOB, 30, 55, ROOM_A))
+        prob = problem(talks, candidates, busy=busy)
+        solution = run(prob)
+        assert plan(solution) == set()
+
+        short = {s.talk_id: dict(s.reasons) for s in explain_unfilled(prob, solution)}
+
+        assert short == {1: {"elsewhere": 1}, 2: {"tight": 1}}
+
+    def test_time_without_a_place_is_named_as_the_reason(self) -> None:
+        """A seat reserved in an audience during the talk explains the gap, without a room."""
+        prob = problem([talk(1, 0)], [CandidateIn(ANN, 1)], busy=(BusyIn(ANN, 10, 20),))
+        solution = run(prob)
+        assert plan(solution) == set()
+
+        short = {s.talk_id: dict(s.reasons) for s in explain_unfilled(prob, solution)}
+
+        assert short == {1: {"elsewhere": 1}}
 
     def test_same_talk_reason(self) -> None:
         """Someone already in the talk in a role that cannot be combined explains the gap."""

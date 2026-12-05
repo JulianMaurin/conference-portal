@@ -388,6 +388,7 @@ allocate(event, mode):
     open slots  = slots per role and duty (talk or shift), minus the fixed assignments
     candidates  = (person, duty) pairs: free for the whole duty and the place not "Never",
                   or wished for; minus reserved time, overlaps and tight changes with fixed duties
+                  and with duties the run does not plan (hidden talks, other events)
 
     for each day, in order:
         takes[person, duty, role] = yes or no, for each allowed choice

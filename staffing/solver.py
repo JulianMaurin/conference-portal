@@ -158,11 +158,17 @@ class FixedIn:
 
 @dataclass(frozen=True)
 class BusyIn:
-    """Time a volunteer reserved, for example to sit in the audience of a talk."""
+    """
+    Time a volunteer must be somewhere else: in an audience, or on a duty this run does not plan.
+
+    ``place_id`` is set for a duty elsewhere (a hidden talk, another event's talk or shift), so a
+    change of place right before or after it counts as tight, like one next to a fixed duty.
+    """
 
     volunteer_id: int
     start: int
     end: int
+    place_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -274,6 +280,8 @@ class _Prepared:
     candidates: dict[tuple[int, int], CandidateIn]
     # (volunteer, talk) -> role ids the volunteer may take there.
     choices: dict[tuple[int, int], list[int]]
+    # Time each volunteer has to be elsewhere: reserved, or a duty this run does not plan.
+    busy: dict[int, list[BusyIn]] = field(default_factory=dict)
 
 
 def _eligible_roles(
@@ -314,15 +322,32 @@ def _is_ruled_out(
     Return whether a volunteer cannot work in *talk* because of where they already have to be.
 
     That is the case during time they reserved, during another duty that stays, and, when tight room
-    changes are forbidden, right before or after a duty that stays in another room.
+    changes are forbidden, right before or after a duty in another place: one that stays, or one
+    this run does not plan at all.
     """
     if any(item.start < talk.end and talk.start < item.end for item in reserved):
         return True
     if any(_overlap(talk, other) for other in other_fixed):
         return True
     return problem.forbid_tight_changes and any(
-        _is_tight(talk, other, problem.transition_minutes) for other in other_fixed
+        _is_tight(talk, other, problem.transition_minutes)
+        for other in [*other_fixed, *_elsewhere(reserved)]
     )
+
+
+def _elsewhere(reserved: list[BusyIn]) -> list[TalkIn]:
+    """
+    Return the duties this run does not plan, as talks on the same clock.
+
+    That way the same tight-change rule applies to them as to a duty that stays. Id 0 is never a
+    talk id, so one never counts as the same talk. Time reserved for an audience has no place and is
+    left out.
+    """
+    return [
+        TalkIn(0, item.place_id, item.start, item.end, 0)
+        for item in reserved
+        if item.place_id is not None
+    ]
 
 
 def _prepare(problem: Problem) -> _Prepared:
@@ -372,6 +397,7 @@ def _prepare(problem: Problem) -> _Prepared:
         fixed_roles=fixed_roles,
         candidates=candidates,
         choices=choices,
+        busy=busy,
     )
 
 
@@ -632,6 +658,15 @@ class _DayModel:
                         volunteer_id,
                         talk.id,
                     ]
+        # A duty this run does not plan costs the same as one that stays. It has no talk id to
+        # report the change under, so it only weighs on the plan.
+        elsewhere = _elsewhere(self.prepared.busy.get(volunteer_id, []))
+        for talk in free:
+            hurried = sum(1 for other in elsewhere if _is_tight(talk, other, tolerance))
+            if hurried:
+                self.terms.append(
+                    -self.weights.tight_change * hurried * self.works[volunteer_id, talk.id],
+                )
 
     def _add_daily_limit(self, volunteer: VolunteerIn, free: list[TalkIn]) -> None:
         """Keep a volunteer within their daily limit, counting what is already assigned."""
@@ -857,6 +892,32 @@ def _working_talks(problem: Problem, solution: Solution) -> dict[int, set[int]]:
     return working
 
 
+def _place_conflict(
+    problem: Problem,
+    talk: TalkIn,
+    mine: list[TalkIn],
+    reserved: list[BusyIn],
+) -> tuple[str, int | None] | None:
+    """
+    Return why being somewhere else keeps a volunteer out of *talk*, or None if nothing does.
+
+    A duty this run does not plan keeps the volunteer out just the same, though it has no talk id to
+    name: its id is 0, given back as None.
+    """
+    nearby = [*mine, *_elsewhere(reserved)]
+    for other in nearby:
+        if _overlap(talk, other):
+            return "elsewhere", other.id or None
+    # Time with no place (a seat in an audience, a duty in a talk without a room) is left out of
+    # nearby, which is only right for the tight-change check. It still keeps the volunteer out.
+    if any(item.start < talk.end and talk.start < item.end for item in reserved):
+        return "elsewhere", None
+    for other in nearby:
+        if problem.forbid_tight_changes and _is_tight(talk, other, problem.transition_minutes):
+            return "tight", other.id or None
+    return None
+
+
 def _why_not(
     prepared: _Prepared,
     solution: Solution,
@@ -869,12 +930,9 @@ def _why_not(
     mine = [prepared.talks[talk_id] for talk_id in sorted(working.get(volunteer.id, ()))]
     if any(other.id == talk.id for other in mine):
         return "same_talk", talk.id
-    for other in mine:
-        if _overlap(talk, other):
-            return "elsewhere", other.id
-    for other in mine:
-        if problem.forbid_tight_changes and _is_tight(talk, other, problem.transition_minutes):
-            return "tight", other.id
+    blocked = _place_conflict(problem, talk, mine, prepared.busy.get(volunteer.id, []))
+    if blocked is not None:
+        return blocked
     if volunteer.max_minutes_per_day is not None:
         that_day = sum(other.minutes for other in mine if other.day == talk.day)
         if that_day + talk.minutes > volunteer.max_minutes_per_day:

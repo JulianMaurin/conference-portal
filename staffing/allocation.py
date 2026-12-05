@@ -28,7 +28,7 @@ from talks.models import Talk
 
 from . import preferences, services, solver
 from .access import volunteers_of
-from .duties import Duty, duty_of, sort_duties, with_duty
+from .duties import Duty, duty_of, overlapping, sort_duties, with_duty
 from .models import (
     AllocationRun,
     Assignment,
@@ -134,12 +134,15 @@ class _ProblemBuilder:
         self.roles = list(StaffRole.objects.filter(event=event))
         self.replaceable: list[Assignment] = []
         self.kept: list[Assignment] = []
+        # Assignments in this event's hidden talks: not planned here, but the person is busy then.
+        self.outside: list[Assignment] = []
         known = {d.key for d in self.duties}
         for assignment in with_duty(
             Assignment.objects.filter(Q(talk__event=event) | Q(shift__station__event=event)),
         ):
             key = duty_of(assignment).key
             if key not in known:
+                self.outside.append(assignment)
                 continue
             # Only automatic assignments that nobody locked or flagged, in "plan again" mode.
             may_replace = (
@@ -213,13 +216,44 @@ class _ProblemBuilder:
         return sorted(candidates, key=lambda c: (c.volunteer_id, c.talk_id))
 
     def _busy(self) -> list[solver.BusyIn]:
-        """Return the time each volunteer reserved to sit in the audience of a talk."""
+        """
+        Return the time each volunteer must be elsewhere.
+
+        That is time they reserved to sit in an audience, and every duty they hold that this run
+        does not plan: in a hidden talk of this event, or in another event (a co-located one, say).
+        Leaving those out let a run put someone in two places at once.
+        """
         busy = [
             solver.BusyIn(self.user_of[profile_id], _minute(start), _minute(end))
             for profile_id, times in self.known.attending.items()
             for start, end in times
         ]
-        return sorted(busy, key=lambda b: (b.volunteer_id, b.start, b.end))
+        pool = set(self.user_of.values())
+        busy.extend(
+            solver.BusyIn(a.user_id, _minute(duty.start), _minute(duty.end), _place_id(duty))
+            for a in [*self.outside, *self._assignments_in_other_events(pool)]
+            if a.user_id in pool
+            for duty in [duty_of(a)]
+        )
+        return sorted(busy, key=lambda b: (b.volunteer_id, b.start, b.end, b.place_id or 0))
+
+    def _assignments_in_other_events(self, pool: set[int]) -> list[Assignment]:
+        """Return the pool's assignments in other events, near enough in time to matter."""
+        if not pool or not self.coming:
+            return []
+        # ``overlapping`` has strict bounds, and the solver counts a gap of exactly the transition
+        # time as tight, so reach one minute further or that duty would be left out.
+        minutes = StaffingSettings.for_event(self.event).transition_minutes
+        reach = timedelta(minutes=minutes + 1)
+        start = min(d.start for d in self.coming) - reach
+        end = max(d.end for d in self.coming) + reach
+        return list(
+            with_duty(
+                Assignment.objects.filter(user_id__in=pool)
+                .exclude(Q(talk__event=self.event) | Q(shift__station__event=self.event))
+                .filter(overlapping(start, end)),
+            ),
+        )
 
     def _volunteer(self, rank: int, profile: VolunteerProfile) -> solver.VolunteerIn:
         """Return one volunteer as the solver sees them."""
