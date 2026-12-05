@@ -40,6 +40,11 @@ if READ_VARS_FILE:
     replaced in production. Real tokens (Pretalx, Vimeo, Mailgun, Discord) and the real secret key
     belong only in the deployment environment, never in a commit.
 
+    With `DJANGO_DEBUG` off, the system check `event_talks.E001` stops `migrate`, and so the container
+    start, when the key is the default, the `XXX_DJ_SECRET_XXX` placeholder, a `django-insecure-`
+    development key, or shorter than 50 characters. This also applies to a local Docker Compose run
+    built from `docker/.env`: set a real key there first.
+
 If a variable is unset, `settings.py` uses the value in the "Default" column of the tables below.
 The tables also note where the committed `django-vars.env` uses a different value for local
 development.
@@ -49,7 +54,7 @@ development.
 | Variable                 | Default             | Purpose                                                                           |
 | ------------------------ | ------------------- | --------------------------------------------------------------------------------- |
 | `DJANGO_DEBUG`           | `False`             | Debug mode. `django-vars.env` sets `True` for local development.                  |
-| `DJANGO_SECRET_KEY`      | `unsafe-secret-key` | Cryptographic signing key. Must be replaced in production.                        |
+| `DJANGO_SECRET_KEY`      | `unsafe-secret-key` | Cryptographic signing key. Must be replaced when `DJANGO_DEBUG` is off.           |
 | `DJANGO_ALLOWED_HOSTS`   | empty               | Comma-separated hosts Django will serve. Dev file sets `localhost,...`.           |
 | `SITE_ID`                | `1`                 | `django.contrib.sites` site id.                                                   |
 | `LANGUAGE_CODE`          | `en`                | Default/source language. One of `settings.LANGUAGES` (`en`, `pt-br`, `de`, `es`). |
