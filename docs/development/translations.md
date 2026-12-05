@@ -74,14 +74,19 @@ After changing or adding translatable strings, regenerate and compile the catalo
 
 ```bash
 # 1. Extract strings into locale/pt_BR/LC_MESSAGES/django.po (preserves existing translations)
-uv run python manage.py makemessages -l pt_BR \
-  --ignore=".venv/*" --ignore="staticfiles/*" --ignore="media/*" --ignore="docs/*"
+uv run python manage.py makemessages -l pt_BR
 
 # 2. Edit django.po and fill in the new msgstr entries
 
 # 3. Compile to django.mo (what Django reads at runtime)
 uv run python manage.py compilemessages -l pt_BR
 ```
+
+The project overrides `makemessages` (`talks/management/commands/makemessages.py`) with two
+defaults. The `.venv`, `staticfiles`, `media`, `docs`, and `site` trees are always ignored. A
+string's location comment names only its file, not its line: line numbers changed on every edit and
+filled each catalog diff with thousands of unrelated lines. To see the line numbers while you debug
+a string, pass `--add-location=full`.
 
 Both `django.po` (source) and `django.mo` (compiled) are committed. The Docker image copies the
 `locale/` directory into the final stage, so the compiled catalog ships with the app. **Re-run
