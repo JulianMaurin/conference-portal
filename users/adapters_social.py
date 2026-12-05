@@ -175,6 +175,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # logged-in user is connecting Discord: allauth attaches it to that user, and a match on
         # the Discord email would attach it to a different account behind their back.
         if sociallogin.state.get("process") != AuthProcess.CONNECT:
+            self._require_verified_email(sociallogin)
             self._connect_to_existing_account(request, sociallogin)
 
     @override
@@ -259,6 +260,20 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         )
         raise ImmediateHttpResponse(redirect("socialaccount_connections"))
 
+    @staticmethod
+    def _require_verified_email(sociallogin: SocialLogin) -> None:
+        """
+        Refuse a new Discord sign-in whose email Discord has not verified.
+
+        Email verification is mandatory, so allauth would create the account anyway and then send it
+        to its "verify your email" page, through a confirmation email linking to a page this project
+        does not route. Both ended in a server error. A Discord user can verify the address in
+        Discord, or sign in with an email code instead.
+        """
+        if not sociallogin.account.extra_data.get("verified", False):
+            logger.warning("Discord sign-in refused: email not verified by Discord")
+            raise ImmediateHttpResponse(redirect("/accounts/login/?error=email_unverified"))
+
     def _connect_to_existing_account(
         self,
         request: HttpRequest,
@@ -285,19 +300,26 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if not email:
             return
 
-        try:
-            existing_email = EmailAddress.objects.get(email__iexact=email)
-        except EmailAddress.DoesNotExist:
+        existing_email = self._address_to_connect(email)
+        if existing_email is None:
             return  # No existing account, so allauth will call save_user for a new signup
 
         existing_user = existing_email.user
 
-        # Do not link to (or grant permissions on) a deactivated account. allauth will reject the
-        # resulting login anyway; this prevents a banned user from regaining a Discord link or
-        # having is_staff/is_superuser flipped back on.
+        # Do not link to (or grant permissions on) a deactivated account, so a banned user cannot
+        # regain a Discord link or have is_staff/is_superuser flipped back on. Stop here rather
+        # than return: allauth would go on to sign up a second account with the same email, which
+        # the unique email refuses, and that ended in a server error.
         if not existing_user.is_active:
             logger.warning("Discord email matches an inactive account; not linking")
-            return
+            raise ImmediateHttpResponse(redirect("/accounts/login/?error=inactive"))
+
+        # An account the login form created whose code was never entered. Discord has verified the
+        # address, which proves ownership as well as the code would. Left unverified, allauth's
+        # mandatory verification sends the sign-in to pages this project does not route.
+        if not existing_email.verified:
+            existing_email.verified = True
+            existing_email.save(update_fields=["verified"])
 
         logger.info(
             "Connected Discord social account to existing email account",
@@ -307,6 +329,24 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # Grant Discord-role permissions (additive) before ``connect`` raises and exits.
         self._grant_role_permissions(existing_user, self._matched_roles(sociallogin))
         sociallogin.connect(request, existing_user)
+
+    @staticmethod
+    def _address_to_connect(email: str) -> EmailAddress | None:
+        """
+        Return the address a Discord sign-in with *email* should connect to, or None.
+
+        A verified address first. Only verified addresses are unique, so the same address can also
+        sit unverified on other accounts. Failing that, an unverified address that is the account's
+        own email: an account the login form created, whose code was never entered. Such an
+        account has no access yet (that waits for the code), so claiming it hands over nothing. An
+        unverified extra address of some other account is never matched, since its owner may not
+        hold that address at all.
+        """
+        addresses = EmailAddress.objects.filter(email__iexact=email).select_related("user")
+        verified = addresses.filter(verified=True).first()
+        if verified is not None:
+            return verified
+        return addresses.filter(user__email__iexact=email).first()
 
     def _match_allowed_roles(self, member_role_ids: set[str]) -> set[str]:
         """Return the subset of allowed role names the member actually holds."""

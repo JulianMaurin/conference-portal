@@ -162,10 +162,22 @@ already-linked account.
     the social account is reassigned, and the orphan user is deleted.
 - **Default event.** Discord logins are linked to `DEFAULT_EVENT` when it is configured.
 - **Inactive accounts.** Deactivated users never have permissions flipped or event links added via
-    Discord, mirroring the email-code path.
+    Discord, mirroring the email-code path. If the Discord email matches a deactivated account, the
+    sign-in stops with the `inactive` error.
+- **Unverified Discord email.** If Discord did not verify the account's email, a new Discord sign-in
+    stops with the `email_unverified` error. The person can verify the email in Discord, or sign in
+    with an email code.
 
-Failed Discord logins redirect back to the login page with an error query parameter: `missing_role`
-(no allowed role), `not_in_server` (not a guild member), or `discord_error` (Discord API failure).
+Failed Discord logins redirect back to the login page with an error query parameter, and the page
+shows a matching message:
+
+| Error              | Cause                                                      |
+| ------------------ | ---------------------------------------------------------- |
+| `missing_role`     | The member holds none of the allowed roles.                |
+| `not_in_server`    | The user is not a member of the Discord server (guild).    |
+| `discord_error`    | The Discord API failed or sent a malformed reply.          |
+| `email_unverified` | Discord did not verify the email of the Discord account.   |
+| `inactive`         | The account is deactivated. This also covers email logins. |
 
 ### Disconnecting Discord safely
 

@@ -1,18 +1,27 @@
 """Tests for the Discord social account adapter."""
 
+from http import HTTPStatus
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx2
 import pytest
+from allauth.account.models import EmailAddress
+from allauth.core.context import request_context
 from allauth.core.exceptions import ImmediateHttpResponse
-from allauth.socialaccount.models import SocialAccount
+from allauth.socialaccount.adapter import get_adapter as get_social_adapter
+from allauth.socialaccount.internal.flows.login import complete_login
+from allauth.socialaccount.models import SocialAccount, SocialLogin, SocialToken
+from allauth.socialaccount.providers.base.constants import AuthProcess
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.test import RequestFactory
 from model_bakery import baker
 
 from events.models import Event
+from users.adapters import AccountAdapter
 from users.adapters_social import SocialAccountAdapter, _DiscordNotInGuildError
 from users.models import EventAccessGrant
 
@@ -544,9 +553,9 @@ class TestPreSocialLogin:
         rf: RequestFactory,
         discord_settings: Any,
     ) -> None:
-        """A Discord account with unverified email can still log in (role is enough)."""
+        """A connected Discord account with an unverified email still logs in (role is enough)."""
         mock_fetch.return_value = {"111"}  # attendee
-        sl = _make_sociallogin(verified=False)
+        sl = _make_sociallogin(verified=False, is_existing=True, user=MagicMock())
         request = rf.get("/")
         adapter.pre_social_login(request, sl)  # Should not raise
         assert "matched_roles" in sl.account.extra_data
@@ -641,7 +650,8 @@ class TestConnectToExistingAccount:
             },
         )
         request = rf.get("/")
-        adapter._connect_to_existing_account(request, sl)
+        with pytest.raises(ImmediateHttpResponse):
+            adapter._connect_to_existing_account(request, sl)
         sl.connect.assert_not_called()
         user.refresh_from_db()
         assert user.is_superuser is False
@@ -1120,3 +1130,150 @@ class TestAddDefaultEvent:
         assert event in user.events.all()
         grant = EventAccessGrant.objects.get(user=user, event=event)
         assert grant.source == EventAccessGrant.Source.DISCORD_ROLE
+
+
+@pytest.mark.django_db
+class TestSignUpPathsEndOnTheLoginPage:
+    """Sign-ups that allauth sends to pages this project does not route end on the login page."""
+
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_unverified_discord_email_is_refused(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """Without a verified email, no account is created and the login page explains why."""
+        mock_fetch.return_value = {"111"}
+        sl = _make_sociallogin(email="new@example.com", verified=False)
+        request = rf.get("/")
+        with pytest.raises(ImmediateHttpResponse) as exc_info:
+            adapter.pre_social_login(request, sl)
+        assert "error=email_unverified" in exc_info.value.response.headers["Location"]
+        assert not user_model.objects.filter(email="new@example.com").exists()
+
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_email_of_a_deactivated_account_is_refused(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """A Discord email matching a deactivated account is neither linked nor signed up again."""
+        user_model.objects.create_user(email="gone@example.com", is_active=False)
+        mock_fetch.return_value = {"111"}
+        sl = _make_sociallogin(email="gone@example.com", verified=True)
+        request = rf.get("/")
+        with pytest.raises(ImmediateHttpResponse) as exc_info:
+            adapter.pre_social_login(request, sl)
+        assert "error=inactive" in exc_info.value.response.headers["Location"]
+        assert user_model.objects.filter(email="gone@example.com").count() == 1
+
+    def test_inactive_response_is_the_login_page(
+        self, rf: RequestFactory, user_model: type[Any]
+    ) -> None:
+        """Allauth's own inactive response points at a page that exists."""
+        user = user_model.objects.create_user(email="gone@example.com", is_active=False)
+        response = AccountAdapter().respond_user_inactive(rf.get("/"), user)
+        assert response["Location"] == "/accounts/login/?error=inactive"
+
+    @pytest.mark.parametrize("error", ["email_unverified", "inactive"])
+    def test_login_page_explains_the_error(self, client: Any, error: str) -> None:
+        """Each error code has its own message, not the generic one."""
+        page = client.get(f"/accounts/login/?error={error}").content.decode()
+        assert "An error occurred during login" not in page
+
+
+def _real_sociallogin(request: Any, email: str, *, uid: str = "4242") -> Any:
+    """Build an unsaved Discord ``SocialLogin`` as allauth's callback does, email verified."""
+    user = get_user_model()(email=email)
+    account = SocialAccount(
+        provider="discord", uid=uid, extra_data={"email": email, "verified": True}
+    )
+    sociallogin = SocialLogin(
+        user=user,
+        account=account,
+        token=SocialToken(account=account, token="fake-token"),
+        email_addresses=[EmailAddress(email=email, verified=True, primary=True)],
+        provider=get_social_adapter().get_provider(request, "discord"),
+    )
+    sociallogin.state = {"process": AuthProcess.LOGIN}
+    return sociallogin
+
+
+def _anonymous_request(rf: RequestFactory) -> Any:
+    """Return a request with a session, messages and an anonymous user, as allauth expects."""
+    request = rf.get("/accounts/discord/login/callback/")
+    _add_session(request)
+    request.user = AnonymousUser()
+    return request
+
+
+@pytest.mark.django_db
+class TestUnverifiedStub:
+    """
+    An account the login form created, whose code was never entered, meets a Discord sign-in.
+
+    The login form creates the account with an unverified email. Discord vouches for the same
+    address, so the sign-in claims that account instead of failing on allauth's mandatory email
+    verification, which redirects to pages this project does not route.
+    """
+
+    @patch.object(
+        SocialAccountAdapter, "_fetch_member_role_ids", new=staticmethod(lambda **_: {"111"})
+    )
+    def test_discord_sign_in_claims_the_stub(
+        self,
+        rf: RequestFactory,
+        discord_settings: Any,
+        user_model: type[Any],
+    ) -> None:
+        """The sign-in lands on the stub account and marks its email verified."""
+        stub = user_model.objects.create_user(email="stub@example.com", email_verified=False)
+        request = _anonymous_request(rf)
+
+        with request_context(request):
+            response = complete_login(request, _real_sociallogin(request, "stub@example.com"))
+
+        assert response is not None
+        assert response.status_code == HTTPStatus.FOUND
+        assert SocialAccount.objects.get(uid="4242").user == stub
+        assert EmailAddress.objects.get(email="stub@example.com").verified is True
+        assert user_model.objects.count() == 1
+
+    def test_verified_address_wins_over_an_unverified_one(
+        self,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        user_model: type[Any],
+    ) -> None:
+        """Two rows for one address (one verified) pick the verified owner, not an error."""
+        owner = user_model.objects.create_user(email="shared@example.com")
+        other = user_model.objects.create_user(email="other@example.com")
+        EmailAddress.objects.create(user=other, email="shared@example.com", verified=False)
+        sl = _make_sociallogin(email="shared@example.com", verified=True)
+        request = rf.get("/")
+
+        adapter._connect_to_existing_account(request, sl)
+
+        sl.connect.assert_called_once_with(request, owner)
+
+    def test_unverified_secondary_address_is_not_claimed(
+        self,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        user_model: type[Any],
+    ) -> None:
+        """An unproven extra address of another account does not hand that account over."""
+        other = user_model.objects.create_user(email="other@example.com")
+        EmailAddress.objects.create(user=other, email="extra@example.com", verified=False)
+        sl = _make_sociallogin(email="extra@example.com", verified=True)
+
+        adapter._connect_to_existing_account(rf.get("/"), sl)
+
+        sl.connect.assert_not_called()
+        assert EmailAddress.objects.get(email="extra@example.com").verified is False

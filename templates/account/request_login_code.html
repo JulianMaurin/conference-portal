@@ -20,6 +20,10 @@
             {% translate "Please register in the #registration channel on our Discord server to get access." %}
           {% elif request.GET.error == "discord_error" %}
             {% translate "An error occurred while verifying your Discord account. Please try again later." %}
+          {% elif request.GET.error == "email_unverified" %}
+            {% translate "Discord has not verified the email address of your Discord account. Verify it in Discord, or sign in with an email code below." %}
+          {% elif request.GET.error == "inactive" %}
+            {% translate "This account is deactivated. Please contact the organizers if you think this is a mistake." %}
           {% else %}
             {% translate "An error occurred during login. Please try again." %}
           {% endif %}

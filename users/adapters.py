@@ -18,6 +18,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import DatabaseError
+from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import translation
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy
@@ -31,6 +33,9 @@ from utils.email_utils import email_for_log
 
 
 if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
+    from django.http import HttpRequest, HttpResponse
+
     from users.models import CustomUser
 
 
@@ -177,6 +182,17 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
     _ticket: TicketDetails = TicketDetails()
     # How the last authorized email earned access to the selected event; "" when it needs none.
     _grant_source: str = ""
+
+    @override
+    def respond_user_inactive(self, request: HttpRequest, user: AbstractBaseUser) -> HttpResponse:
+        """
+        Send a deactivated account back to the login page, with an explanation.
+
+        allauth's default redirects to its "account inactive" page, which this project does not
+        route, so a deactivated user signing in with Discord got a server error instead.
+        """
+        del request, user
+        return redirect(f"{reverse('account_login')}?error=inactive")
 
     def set_selected_event(self, event: Event | None) -> None:
         """Store the event selected on the login page for use in authorization checks."""
