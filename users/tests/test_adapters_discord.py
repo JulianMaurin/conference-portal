@@ -127,6 +127,19 @@ class TestFetchMemberRoleIds:
         with pytest.raises(httpx2.HTTPStatusError):
             SocialAccountAdapter._fetch_member_role_ids("tok", "999")
 
+    @pytest.mark.parametrize("body", [b"<html>Bad gateway</html>", b'["111"]'])
+    @patch("users.adapters_social.httpx2.get")
+    def test_body_that_is_not_a_json_object_raises_value_error(
+        self, mock_get: MagicMock, body: bytes
+    ) -> None:
+        """An HTML error page or a JSON list is a bad reply, not a crash further down."""
+        mock_get.return_value = httpx2.Response(
+            200, content=body, request=httpx2.Request("GET", "http://x")
+        )
+        # JSONDecodeError for the HTML page, TypeError for the list.
+        with pytest.raises((ValueError, TypeError)):
+            SocialAccountAdapter._fetch_member_role_ids("tok", "999")
+
 
 # ---------------------------------------------------------------------------
 # _match_allowed_roles
@@ -323,6 +336,22 @@ class TestPreSocialLogin:
     ) -> None:
         """An HTTP error during the role check redirects with discord_error."""
         mock_fetch.side_effect = httpx2.HTTPError("fail")
+        sl = _make_sociallogin()
+        request = rf.get("/")
+        with pytest.raises(ImmediateHttpResponse) as exc_info:
+            adapter.pre_social_login(request, sl)
+        assert "discord_error" in exc_info.value.response.headers["Location"]
+
+    @patch.object(SocialAccountAdapter, "_fetch_member_role_ids")
+    def test_malformed_reply_rejected(
+        self,
+        mock_fetch: MagicMock,
+        adapter: SocialAccountAdapter,
+        rf: RequestFactory,
+        discord_settings: Any,
+    ) -> None:
+        """A reply that is not a JSON object shows the Discord error page, not a 500."""
+        mock_fetch.side_effect = ValueError("not JSON")
         sl = _make_sociallogin()
         request = rf.get("/")
         with pytest.raises(ImmediateHttpResponse) as exc_info:

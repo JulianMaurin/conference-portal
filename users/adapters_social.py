@@ -124,7 +124,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
             raise ImmediateHttpResponse(
                 redirect("/accounts/login/?error=not_in_server"),
             ) from None
-        except httpx2.HTTPError as exc:
+        except (httpx2.HTTPError, ValueError, TypeError) as exc:
             logger.warning("Discord API error during role check", error=str(exc))
             raise ImmediateHttpResponse(
                 redirect("/accounts/login/?error=discord_error"),
@@ -370,6 +370,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         Raises:
             _DiscordNotInGuildError: if the user is not a member of the guild.
             httpx2.HTTPError: on any other non-2xx response or network failure.
+            ValueError: when the body is not JSON, as an error page from a proxy is not.
+            TypeError: when the body is JSON but not an object.
         """
         response = httpx2.get(
             f"{_DISCORD_API}/users/@me/guilds/{guild_id}/member",
@@ -379,7 +381,11 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         if response.status_code == HTTPStatus.NOT_FOUND:
             raise _DiscordNotInGuildError
         response.raise_for_status()
-        return set(response.json().get("roles", []))
+        payload = response.json()  # ValueError (JSONDecodeError) when the body is not JSON
+        if not isinstance(payload, dict):
+            msg = "Discord member response is not a JSON object"
+            raise TypeError(msg)
+        return {str(role) for role in payload.get("roles", [])}
 
     # ------------------------------------------------------------------
     # Role name sets from settings (empty when not configured)
