@@ -1,6 +1,9 @@
 """Tests for users.forms covering all form classes."""
 
+from typing import TYPE_CHECKING
+
 import pytest
+from allauth.account.models import EmailAddress
 from model_bakery import baker
 
 from events.models import Event
@@ -12,6 +15,10 @@ from users.forms import (
     SuperUserCreationForm,
 )
 from users.models import CustomUser
+
+
+if TYPE_CHECKING:
+    from django import forms
 
 
 @pytest.mark.django_db
@@ -226,3 +233,49 @@ class TestProfileForm:
         assert form.is_valid()
         saved_user = form.save()
         assert saved_user.display_name == "Updated Name"
+
+
+@pytest.mark.django_db
+class TestVerifiedEmailOnAnotherAccount:
+    """An email another account verified is refused before it reaches allauth's constraint."""
+
+    @pytest.fixture
+    def holder(self) -> CustomUser:
+        """Return an account that holds taken@example.com as a verified secondary address."""
+        user = CustomUser.objects.create_user(email="holder@example.com")
+        EmailAddress.objects.create(user=user, email="taken@example.com", verified=True)
+        return user
+
+    @pytest.mark.parametrize(
+        ("form_class", "extra"),
+        [
+            (SuperUserCreationForm, {"password1": "securePass123!", "password2": "securePass123!"}),
+            (RegularUserCreationForm, {}),
+            (StaffUserCreationForm, {}),
+        ],
+    )
+    @pytest.mark.usefixtures("holder")
+    def test_creation_refuses_it(
+        self, form_class: type[forms.ModelForm[CustomUser]], extra: dict[str, str]
+    ) -> None:
+        """The admin sees a form error instead of a server error."""
+        form = form_class(data={"email": "TAKEN@example.com", "is_active": True, **extra})
+        assert not form.is_valid()
+        assert "email" in form.errors
+
+    @pytest.mark.usefixtures("holder")
+    def test_edit_refuses_it(self) -> None:
+        """Another user's email cannot be changed to it, so the two never disagree."""
+        other = CustomUser.objects.create_user(email="other@example.com")
+        form = CustomUserChangeForm(
+            data={"email": "taken@example.com", "is_active": True}, instance=other
+        )
+        assert not form.is_valid()
+        assert "email" in form.errors
+
+    def test_edit_accepts_the_users_own_verified_address(self, holder: CustomUser) -> None:
+        """Promoting one of the user's own addresses to their main email is fine."""
+        form = CustomUserChangeForm(
+            data={"email": "taken@example.com", "is_active": True}, instance=holder
+        )
+        assert form.is_valid(), form.errors

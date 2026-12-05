@@ -357,6 +357,7 @@ class EventAccessGrant(models.Model):
         OPEN_REGISTRATION = "open_registration", _("Open registration (public event, no check)")
         DISCORD_ROLE = "discord_role", _("Discord role")
         TRANSFER = "transfer", _("Transferred from a merged account")
+        PRIVILEGED = "privileged", _("Privileged access (superuser or whitelist)")
 
     user = models.ForeignKey(
         "users.CustomUser",

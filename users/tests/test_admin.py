@@ -672,3 +672,35 @@ class TestCustomUserAdminViews:
             f"Event queries scaled from {n_queries_with_5} to {n_queries_with_10} "
             f"when users doubled - likely N+1"
         )
+
+    def test_save_model_syncs_primary_email_on_edit(
+        self,
+        rf: RequestFactory,
+        superuser: CustomUser,
+    ) -> None:
+        """Changing user.email in admin promotes a matching verified EmailAddress."""
+        from types import SimpleNamespace
+
+        from django.contrib.messages.storage.fallback import FallbackStorage
+
+        user = baker.make(CustomUser, email="old@example.com")
+        old_ea = EmailAddress.objects.create(
+            user=user,
+            email="old@example.com",
+            verified=True,
+            primary=True,
+        )
+        user.email = "new@example.com"
+        request = rf.post("/")
+        request.user = superuser
+        request.session = "session"  # type: ignore[assignment]
+        request._messages = FallbackStorage(request)  # type: ignore[attr-defined]
+
+        admin = CustomUserAdmin(CustomUser, site)
+        admin.save_model(request, user, form=SimpleNamespace(changed_data=["email"]), change=True)
+
+        old_ea.refresh_from_db()
+        assert old_ea.primary is False
+        new_ea = EmailAddress.objects.get(user=user, email="new@example.com")
+        assert new_ea.primary is True
+        assert new_ea.verified is True

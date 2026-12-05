@@ -21,6 +21,7 @@ from django.shortcuts import redirect
 from django.utils.translation import gettext_lazy as _
 
 from events.models import Event
+from users.merge import move_owned_rows
 from users.models import EventAccessGrant, grant_event_access
 from users.pending_access import clear_login_access
 
@@ -224,7 +225,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         When a user with an API-validated email tries to link Discord but the
         Discord account already belongs to a different (orphan) user, this method:
         1. Verifies the current user has a validated email.
-        2. Transfers event associations from the orphan.
+        2. Transfers event associations and every row the orphan owns.
         3. Reassigns the SocialAccount to the current user.
         4. Deletes the orphan user.
         """
@@ -253,6 +254,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # Per-event staff roles move too, or merging would silently demote a moderator.
         current_user.staff_events.add(*orphan_user.staff_events.all())
 
+        # Tickets, ratings, Q&A, staffing and the rest would cascade away with the orphan.
+        move_owned_rows(orphan_user, current_user)
+
         # Move the SocialAccount to the current user.
         sociallogin.account.user = current_user
         sociallogin.account.save(update_fields=["user_id"])
@@ -261,7 +265,8 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         # Grant Discord-role permissions to the current user (additive only).
         self._grant_role_permissions(current_user, self._matched_roles(sociallogin))
 
-        # Delete the orphan user (cascades EmailAddress, Ticket, etc.).
+        # Delete the orphan user. What cascades now is its EmailAddress rows and the duplicates
+        # ``move_owned_rows`` left behind.
         orphan_pk = orphan_user.pk
         orphan_user.delete()
 
@@ -288,8 +293,9 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):  # type: ignore[misc]
         does not route. Both ended in a server error. A Discord user can verify the address in
         Discord, or sign in with an email code instead.
         """
-        if not sociallogin.account.extra_data.get("verified", False):
-            logger.warning("Discord sign-in refused: email not verified by Discord")
+        email = (sociallogin.account.extra_data.get("email") or "").strip()
+        if not email or not sociallogin.account.extra_data.get("verified", False):
+            logger.warning("Discord sign-in refused: email missing or not verified by Discord")
             raise ImmediateHttpResponse(redirect("/accounts/login/?error=email_unverified"))
 
     def _connect_to_existing_account(

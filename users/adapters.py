@@ -257,6 +257,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
 
         # The whitelist needs no database, so it is answered before anything can fail.
         if _is_whitelisted(email, email_hash):
+            self._grant_source = EventAccessGrant.Source.PRIVILEGED
             return True
 
         event = self._selected_event
@@ -274,6 +275,7 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         # admin site is not locked out of the site it administers by its own event configuration.
         if user is not None and user.is_superuser:
             logger.info("Admin authorized", email=email_hash)
+            self._grant_source = EventAccessGrant.Source.PRIVILEGED
             return True
 
         # A deactivated/banned account is never authorized. Deny up front so we neither call the

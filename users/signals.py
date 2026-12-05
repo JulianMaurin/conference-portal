@@ -6,6 +6,7 @@ configured via the "auth" logger. It also applies the event access a login earne
 completes, and what the Discord roles earn when a signed-in user connects Discord.
 """
 
+import ipaddress
 from typing import TYPE_CHECKING, Any, cast
 
 import structlog
@@ -50,9 +51,30 @@ def _client_ip(request: Any | None) -> str | None:
         return None
     trusted_proxies: int = getattr(settings, "ALLAUTH_TRUSTED_PROXY_COUNT", 0)
     forwarded = [ip.strip() for ip in str(request.META.get("HTTP_X_FORWARDED_FOR", "")).split(",")]
-    if trusted_proxies > 0 and len(forwarded) >= trusted_proxies and forwarded[-trusted_proxies]:
-        return forwarded[-trusted_proxies]
+    if trusted_proxies > 0 and len(forwarded) >= trusted_proxies:
+        candidate = _ip_without_port(forwarded[-trusted_proxies])
+        if candidate is not None:
+            return candidate
     return str(addr) if (addr := request.META.get("REMOTE_ADDR")) else None
+
+
+def _ip_without_port(value: str) -> str | None:
+    """
+    Return the IP address in a forwarded entry, or None if it holds none.
+
+    Some proxies write the client's port as well, as ``203.0.113.5:54321`` or ``[2001:db8::1]:443``.
+    allauth strips it before rate-limiting, so the log has to as well, or such an entry would fall
+    back to the proxy's own address.
+    """
+    host, separator, port = value.rpartition(":")
+    # A bare IPv6 address has colons too, so only a bracketed host or a dotted IPv4 one has a port.
+    if separator and port.isdigit() and (host.startswith("[") or "." in host):
+        value = host
+    value = value.removeprefix("[").removesuffix("]")
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
 
 
 @receiver(user_logged_in)

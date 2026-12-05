@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from allauth.account.models import EmailAddress
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Prefetch
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
@@ -472,17 +473,38 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
 
     @admin.action(description=_("Mark selected users' emails as verified"))
     def verify_email(self, request: HttpRequest, queryset: QuerySet[CustomUser]) -> None:
-        """Mark selected user emails as verified in a single UPDATE."""
-        count = EmailAddress.objects.filter(user__in=queryset, verified=False).update(
-            verified=True,
-        )
+        """Mark selected user emails as verified in one UPDATE, falling back per row on conflict."""
+        unverified = EmailAddress.objects.filter(user__in=queryset, verified=False)
+        verified_count = 0
+        skipped_count = 0
+        try:
+            with transaction.atomic():
+                verified_count = unverified.update(verified=True)
+        except IntegrityError:
+            for address in unverified:
+                try:
+                    with transaction.atomic():
+                        address.verified = True
+                        address.save(update_fields=["verified"])
+                except IntegrityError:
+                    skipped_count += 1
+                else:
+                    verified_count += 1
 
-        if count:
+        if verified_count:
             messages.success(
                 request,
-                _("Successfully verified %(count)d email addresses.") % {"count": count},
+                _("Successfully verified %(count)d email addresses.") % {"count": verified_count},
             )
-        else:
+        if skipped_count:
+            messages.warning(
+                request,
+                _(
+                    "Skipped %(count)d email address(es) already verified on another account.",
+                )
+                % {"count": skipped_count},
+            )
+        if not verified_count and not skipped_count:
             messages.info(request, _("No unverified email addresses found."))
 
     @admin.action(description=_("Activate selected users"))
@@ -554,12 +576,49 @@ class CustomUserAdmin(UserAdmin[CustomUser]):
 
         super().save_model(request, obj, form, change)
 
-        # Create verified email address for new users
+        # Create verified email address for new users, or keep EmailAddress in sync on email edit.
         if creating_new_user:
             EmailAddress.objects.get_or_create(
                 user=obj,
                 email=obj.email,
                 defaults={"primary": True, "verified": True},
+            )
+        elif form is not None and "email" in form.changed_data:
+            self._sync_primary_email_address(request, obj)
+
+    @staticmethod
+    def _sync_primary_email_address(request: HttpRequest, user: CustomUser) -> None:
+        """Keep allauth's primary EmailAddress aligned when an admin edits ``user.email``."""
+        if not user.email:
+            return
+        try:
+            with transaction.atomic():
+                EmailAddress.objects.filter(user=user, primary=True).exclude(
+                    email__iexact=user.email,
+                ).update(primary=False)
+                existing = EmailAddress.objects.filter(
+                    user=user,
+                    email__iexact=user.email,
+                ).first()
+                if existing is not None:
+                    existing.email = user.email
+                    existing.primary = True
+                    existing.verified = True
+                    existing.save(update_fields=["email", "primary", "verified"])
+                else:
+                    EmailAddress.objects.create(
+                        user=user,
+                        email=user.email,
+                        primary=True,
+                        verified=True,
+                    )
+        except IntegrityError:
+            messages.warning(
+                request,
+                _(
+                    "The user's email was saved, but its allauth EmailAddress could not be "
+                    "verified because another account already owns it.",
+                ),
             )
 
 

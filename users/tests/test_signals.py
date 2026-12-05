@@ -58,6 +58,25 @@ class TestClientIp:
         request.META = {"HTTP_X_FORWARDED_FOR": "6.6.6.6, 5.6.7.8", "REMOTE_ADDR": "10.0.0.1"}
         assert _client_ip(request) == "5.6.7.8"
 
+    @pytest.mark.parametrize(
+        ("entry", "expected"),
+        [
+            ("203.0.113.5:54321", "203.0.113.5"),
+            ("[2001:db8::1]:443", "2001:db8::1"),
+            ("[2001:db8::1]", "2001:db8::1"),
+            ("2001:db8::1", "2001:db8::1"),
+            ("2001:db8::1:443", "2001:db8::1:443"),
+        ],
+    )
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=1)
+    def test_xff_entry_with_a_port_keeps_the_client_address(
+        self, entry: str, expected: str
+    ) -> None:
+        """A port some proxies add is dropped, as allauth does, instead of logging the proxy."""
+        request = MagicMock()
+        request.META = {"HTTP_X_FORWARDED_FOR": entry, "REMOTE_ADDR": "10.0.0.1"}
+        assert _client_ip(request) == expected
+
     @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=2)
     def test_xff_counts_trusted_proxies_from_the_right(self) -> None:
         """Behind two proxies, the client is the second entry from the right."""
@@ -152,3 +171,13 @@ class TestSignalHandlers:
             request=None,
         )
         mock_logger.warning.assert_called_once()
+
+    @override_settings(ALLAUTH_TRUSTED_PROXY_COUNT=1)
+    def test_client_ip_rejects_malformed_forwarded_header(self) -> None:
+        """A non-IP X-Forwarded-For value falls back to REMOTE_ADDR."""
+        request = MagicMock()
+        request.META = {
+            "HTTP_X_FORWARDED_FOR": "not-an-ip-address",
+            "REMOTE_ADDR": "198.51.100.10",
+        }
+        assert _client_ip(request) == "198.51.100.10"

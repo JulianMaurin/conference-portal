@@ -27,7 +27,33 @@ if TYPE_CHECKING:
     from .adapters import AccountAdapter
 
 
-class SuperUserCreationForm(forms.ModelForm[CustomUser]):
+class _VerifiedEmailIsFreeMixin:
+    """
+    Refuse an email that another account holds as a verified ``EmailAddress``.
+
+    ``CustomUser.email`` is unique, which the model form checks, but an account can also hold
+    verified secondary addresses. allauth allows a verified address on one account only, so saving
+    such an email crashed user creation with a database error, and on an edit it left the user's
+    email pointing at an address their allauth record could not take.
+    """
+
+    instance: CustomUser
+    cleaned_data: dict[str, Any]
+
+    def clean_email(self) -> str:
+        """Return the email, or raise if another account already verified it."""
+        email: str = self.cleaned_data.get("email") or ""
+        taken = EmailAddress.objects.filter(email__iexact=email, verified=True)
+        if self.instance.pk is not None:
+            taken = taken.exclude(user_id=self.instance.pk)
+        if email and taken.exists():
+            raise forms.ValidationError(
+                _("Another account already has this email address as a verified address."),
+            )
+        return email
+
+
+class SuperUserCreationForm(_VerifiedEmailIsFreeMixin, forms.ModelForm[CustomUser]):
     """A form for creating new superusers with required password fields."""
 
     password1 = forms.CharField(
@@ -88,7 +114,7 @@ class SuperUserCreationForm(forms.ModelForm[CustomUser]):
         return user
 
 
-class RegularUserCreationForm(forms.ModelForm[CustomUser]):
+class RegularUserCreationForm(_VerifiedEmailIsFreeMixin, forms.ModelForm[CustomUser]):
     """A form for creating new regular users with no password fields."""
 
     class Meta:
@@ -137,7 +163,7 @@ class StaffUserCreationForm(RegularUserCreationForm):
         }
 
 
-class CustomUserChangeForm(forms.ModelForm[CustomUser]):
+class CustomUserChangeForm(_VerifiedEmailIsFreeMixin, forms.ModelForm[CustomUser]):
     """
     A form for updating users.
 

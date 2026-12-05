@@ -11,6 +11,7 @@ from django.test import RequestFactory
 from django.utils import timezone
 
 from events.models import Event
+from users.adapters import AccountAdapter
 from users.models import CustomUser, EventAccessGrant
 from users.pending_access import (
     LOGIN_SESSION_KEY,
@@ -208,3 +209,17 @@ class TestApplyPendingLoginAccess:
         pending.apply(user)
 
         assert user.events.filter(pk=event.pk).exists()
+
+    def test_whitelisted_login_records_privileged_grant_source(
+        self,
+        event: Event,
+        settings: Any,
+    ) -> None:
+        """Whitelisted logins record PRIVILEGED instead of mislabeling as TICKET."""
+        settings.AUTHORIZED_EMAILS_WHITELIST = ["vip@example.com"]
+        adapter = AccountAdapter()
+        adapter._selected_event = event
+
+        assert adapter.is_email_authorized("vip@example.com") is True
+        pending = adapter.pending_access()
+        assert pending.source == EventAccessGrant.Source.PRIVILEGED
