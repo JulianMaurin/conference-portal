@@ -632,6 +632,15 @@ class _DayModel:
 
     def _add_room_changes(self, volunteer_id: int, free: list[TalkIn]) -> None:
         """Forbid, or charge for, two duties in different rooms with too little time between."""
+        self._add_tight_pairs(volunteer_id, free)
+        if self.problem.forbid_tight_changes:
+            # Talks that would be a tight change from a fixed duty were already removed.
+            return
+        self._charge_tight_to_fixed(volunteer_id, free)
+        self._charge_tight_to_elsewhere(volunteer_id, free)
+
+    def _add_tight_pairs(self, volunteer_id: int, free: list[TalkIn]) -> None:
+        """Forbid, or mark for a charge, each tight pair among the duties this run can plan."""
         tolerance = self.problem.transition_minutes
         for first, second in combinations(sorted(free, key=lambda t: (t.start, t.id)), 2):
             if not _is_tight(first, second, tolerance):
@@ -643,9 +652,10 @@ class _DayModel:
                 hurried = self.model.new_bool_var(f"tight_{volunteer_id}_{first.id}_{second.id}")
                 self.model.add(hurried >= both[0] + both[1] - 1)
                 self.tight[volunteer_id, first.id, second.id] = hurried
-        if self.problem.forbid_tight_changes:
-            # Talks that would be a tight change from a fixed duty were already removed.
-            return
+
+    def _charge_tight_to_fixed(self, volunteer_id: int, free: list[TalkIn]) -> None:
+        """Mark each planned duty that is a tight change from one of the person's fixed duties."""
+        tolerance = self.problem.transition_minutes
         fixed_talks = [
             self.prepared.talks[talk_id]
             for talk_id in self.prepared.fixed_roles.get(volunteer_id, {})
@@ -658,8 +668,15 @@ class _DayModel:
                         volunteer_id,
                         talk.id,
                     ]
-        # A duty this run does not plan costs the same as one that stays. It has no talk id to
-        # report the change under, so it only weighs on the plan.
+
+    def _charge_tight_to_elsewhere(self, volunteer_id: int, free: list[TalkIn]) -> None:
+        """
+        Charge a planned duty for each tight change from a duty this run does not plan.
+
+        Such a duty costs the same as one that stays. It has no talk id to report the change under,
+        so it only weighs on the plan.
+        """
+        tolerance = self.problem.transition_minutes
         elsewhere = _elsewhere(self.prepared.busy.get(volunteer_id, []))
         for talk in free:
             hurried = sum(1 for other in elsewhere if _is_tight(talk, other, tolerance))
