@@ -85,8 +85,12 @@ workers never overwrite rotated archives.
 | `auth.log`   | Authentication events from the `auth` logger          | 90 daily files |
 
 Each request log line includes `request_id` and `user_id` so you can trace one request across log
-entries. Client IP addresses are omitted from general app logs. Keep `LOG_EMAIL_HASH=True` (the
-default) in production so log files store keyed HMAC hashes rather than clear-text email addresses.
+entries. Client IP addresses are omitted from general app logs. `auth.log` is the one exception, on
+purpose: each login, logout, and failed login records the client IP, and the file keeps 90 days.
+Finding and blocking a credential-stuffing or code-guessing attack needs the IP, which is a
+legitimate interest under GDPR Art. 6(1)(f). Name this in the privacy notice. Keep
+`LOG_EMAIL_HASH=True` (the default) in production so log files store keyed HMAC hashes rather than
+clear-text email addresses.
 
 The iCalendar feed URLs carry a secret token in the path. The app logs write `<token>` in its place,
 and so does the nginx access log. uvicorn writes no access log of its own (`--no-access-log`), so
