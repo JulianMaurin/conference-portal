@@ -1,6 +1,7 @@
 """Template filter to highlight matched search terms using the mark element."""
 
 import re
+from dataclasses import replace
 
 from django import template
 from django.utils.html import format_html
@@ -11,26 +12,6 @@ from talks.search import SearchOptions
 register = template.Library()
 
 
-def _compile_pattern(
-    terms: list[str],
-    *,
-    whole_word: bool = False,
-    case_sensitive: bool = False,
-) -> re.Pattern[str] | None:
-    words = [t for t in (term.strip() for term in terms) if t]
-    if not words:
-        return None
-    escaped = [re.escape(w) for w in words]
-    if whole_word:
-        # A lookbehind and a lookahead, not the alternation that ``search.whole_word_pattern``
-        # uses: this pattern only has to run in Python, and consuming the character next to the
-        # term would put that character inside the mark element.
-        escaped = [rf"(?<!\w){w}(?!\w)" for w in escaped]
-    pattern = r"(" + "|".join(escaped) + r")"
-    flags = re.NOFLAG if case_sensitive else re.IGNORECASE
-    return re.compile(pattern, flags=flags)
-
-
 @register.filter(name="highlight")
 def highlight(text: str, query: str | SearchOptions | None) -> str:
     """
@@ -38,17 +19,16 @@ def highlight(text: str, query: str | SearchOptions | None) -> str:
 
     Usage: {{ value|highlight:search_query }}, or pass the view's ``SearchOptions`` instead of the
     bare text to have the marks follow the whole-word and case switches.
+
+    The marks come from ``SearchOptions.pattern``, the same rules the search matched with. The
+    whole query is one term there, so a search for "deep learning" marks that phrase and not every
+    "deep" and "learning" in a title that matched for another reason.
     """
     options = query if isinstance(query, SearchOptions) else SearchOptions(query=query or "")
+    options = replace(options, query=options.query.strip())
     if not text or not options.query:
         return text or ""
-    pattern = _compile_pattern(
-        options.query.split(),
-        whole_word=options.whole_word,
-        case_sensitive=options.case_sensitive,
-    )
-    if not pattern:
-        return text
+    pattern = options.pattern()
 
     try:
         # Build a safe string by interleaving escaped text and formatted highlights

@@ -1,7 +1,5 @@
 """Tests for template tags: highlight, stat_tags, svg_tags, time_filters."""
 
-# ruff: noqa: PLR2004
-
 import re
 from pathlib import Path
 
@@ -9,7 +7,7 @@ from django.conf import settings
 from django.test import override_settings
 
 from talks.search import SearchOptions
-from talks.templatetags.highlight import _compile_pattern, highlight
+from talks.templatetags.highlight import highlight
 from talks.templatetags.stat_tags import stat_card
 from talks.templatetags.svg_tags import svg
 from talks.templatetags.time_filters import format_seconds
@@ -49,25 +47,23 @@ class TestHighlight:
         """Return the text unchanged when the query is None."""
         assert highlight("Hello", None) == "Hello"
 
-    def test_highlight_multiple_terms(self) -> None:
-        """Highlight each term independently when the query contains multiple words."""
-        result = highlight("foo bar baz", "foo baz")
-        assert result.count("<mark") == 2
+    def test_highlight_marks_the_whole_phrase(self) -> None:
+        """A query of several words is one term, as in the search, so only the phrase is marked."""
+        result = highlight("Deep learning, the deep end of learning", "deep learning")
+        assert result.count("<mark") == 1
+        assert ">Deep learning<" in result
+
+    def test_highlight_does_not_mark_words_of_a_phrase_on_their_own(self) -> None:
+        """A title that matched through another field gets no marks for the separate words."""
+        assert "<mark" not in highlight("A deep dive into learning", "deep learning")
 
     def test_highlight_whitespace_only_query(self) -> None:
         """Return the text as-is when all query terms are whitespace."""
         assert highlight("Hello", "   ") == "Hello"
 
-    def test_compile_pattern_empty(self) -> None:
-        """Return None when the term list is empty or contains only whitespace."""
-        assert _compile_pattern([]) is None
-        assert _compile_pattern(["", "  "]) is None
-
-    def test_compile_pattern_valid(self) -> None:
-        """Compile a regex that matches any of the given terms."""
-        pattern = _compile_pattern(["hello", "world"])
-        assert pattern is not None
-        assert pattern.search("hello world")
+    def test_highlight_strips_the_bare_query(self) -> None:
+        """Spaces around a bare query are not part of the term, as in ``SearchOptions``."""
+        assert highlight("Hello world", " world ").count("<mark") == 1
 
     def test_highlight_whole_word_skips_substrings(self) -> None:
         """With whole word on, only the standalone word is marked."""

@@ -62,18 +62,27 @@ class SearchOptions:
         pattern = whole_word_pattern(self.query) if self.whole_word else re.escape(self.query)
         return Q(**{f"{field}__{lookup}": pattern})
 
+    def pattern(self) -> re.Pattern[str]:
+        """
+        Return a compiled regex for the query, matching the same text as ``field_q``.
+
+        The whole query is one term, as it is in the database: "deep learning" finds that phrase,
+        not each word on its own. Whole word uses a lookbehind and a lookahead here rather than the
+        alternation of ``whole_word_pattern``. This pattern only runs in Python, and consuming the
+        character next to the term would put it inside the highlighted span.
+        """
+        term = re.escape(self.query)
+        if self.whole_word:
+            term = rf"(?<!\w){term}(?!\w)"
+        return re.compile(term, re.NOFLAG if self.case_sensitive else re.IGNORECASE)
+
     def matches(self, text: str) -> bool:
         """
         Return True if *text* matches the query, the in-memory counterpart of ``field_q``.
 
         The schedule holds its talks in a list by the time it filters them, so it cannot ask the
         database. Both paths have to agree or the same search would return different talks in the
-        list and the schedule.
+        list and the schedule. The highlighter marks what ``pattern`` finds, so using it here as
+        well keeps the marks on exactly the text that made a talk match.
         """
-        if not text:
-            return False
-        if not (self.whole_word or self.case_sensitive):
-            return self.query.lower() in text.lower()
-        pattern = whole_word_pattern(self.query) if self.whole_word else re.escape(self.query)
-        flags = re.NOFLAG if self.case_sensitive else re.IGNORECASE
-        return re.search(pattern, text, flags) is not None
+        return bool(text) and self.pattern().search(text) is not None

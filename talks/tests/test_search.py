@@ -1,8 +1,12 @@
 """Tests for SearchOptions: the whole-word and case-sensitive matching switches."""
 
+import re
+
 import pytest
 from django.test import RequestFactory
+from model_bakery import baker
 
+from talks.models import Talk
 from talks.search import SearchOptions, whole_word_pattern
 
 
@@ -97,3 +101,50 @@ def test_whole_word_pattern_avoids_the_escapes_postgres_reads_differently() -> N
     pattern = whole_word_pattern("ast")
     assert "\\b" not in pattern
     assert pattern == r"(^|[^\w])ast([^\w]|$)"
+
+
+TITLES = [
+    "Deep learning in production",
+    "A deep dive into learning",
+    "deep-learning tricks",
+    "Deep learners in the room",
+    "The AST module",
+    "Fast enough",
+]
+OPTIONS = [
+    SearchOptions(query=query, whole_word=whole_word, case_sensitive=case_sensitive)
+    for query in ("deep learning", "ast", "AST")
+    for whole_word in (False, True)
+    for case_sensitive in (False, True)
+]
+
+
+class TestPattern:
+    """``SearchOptions.pattern`` is what the highlighter marks, so it must find what matched."""
+
+    def test_a_phrase_is_one_term(self) -> None:
+        """Several words are searched as a phrase, not as separate words."""
+        found = SearchOptions(query="deep learning").pattern().findall("Deep learning, deep end")
+        assert found == ["Deep learning"]
+
+    @pytest.mark.parametrize("options", OPTIONS)
+    def test_whole_word_agrees_with_the_database_pattern(self, options: SearchOptions) -> None:
+        """The lookaround form finds a match exactly where the shared alternation form does."""
+        flags = re.NOFLAG if options.case_sensitive else re.IGNORECASE
+        shared = (
+            whole_word_pattern(options.query) if options.whole_word else re.escape(options.query)
+        )
+        for title in TITLES:
+            expected = re.search(shared, title, flags) is not None
+            assert (options.pattern().search(title) is not None) is expected, title
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("options", OPTIONS)
+    def test_agrees_with_the_database_search(self, options: SearchOptions) -> None:
+        """A title the database search finds is one the pattern finds, and the other way round."""
+        for title in TITLES:
+            baker.make(Talk, title=title)
+
+        found = set(Talk.objects.filter(options.field_q("title")).values_list("title", flat=True))
+
+        assert found == {title for title in TITLES if options.matches(title)}
