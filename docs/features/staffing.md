@@ -260,7 +260,8 @@ run.
 A run has two choices:
 
 - What the plan can change. "Plan again" replaces earlier automatic assignments that are not locked.
-    "Only fill empty slots" keeps every existing assignment.
+    It keeps them in duties that are running or start within the take window, because those people
+    are on their way. "Only fill empty slots" keeps every existing assignment.
 - How long to search: quick, normal, or thorough.
 
 The run is computed in the background. When the plan is ready, the page updates. The result is a
@@ -286,6 +287,8 @@ state can put a person in two places at once.
 - A spot a volunteer took themselves shortly before the start.
 - An automatic assignment that a superuser locked, with the "Lock" button on that assignment.
 - Any assignment in a duty that is already over.
+- Any assignment in a duty that is running or starts within the take window. Those people are on
+    their way. Empty slots in such a duty can still be filled.
 - Any talk that is hidden. A hidden talk is embargoed or cancelled, and volunteers cannot see it.
 
 ### Hard rules
@@ -377,7 +380,8 @@ change-of-place rule connects pairs of duties.
 
 ```text
 allocate(event, mode):
-    fixed       = assignments that stay (manual, taken, locked, flagged, in duties that are over)
+    fixed       = assignments that stay (manual, taken, locked, flagged, in duties that are over,
+                  running, or starting within the take window)
     replaceable = unlocked automatic assignments, in "plan again" mode
     open slots  = slots per role and duty (talk or shift), minus the fixed assignments
     candidates  = (person, duty) pairs: free for the whole duty and the place not "Never",

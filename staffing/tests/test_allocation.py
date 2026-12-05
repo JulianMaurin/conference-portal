@@ -308,6 +308,42 @@ class TestBuildProblem:
         assert [f.talk_id for f in problem.fixed] == [past.pk]
         assert problem.previous == frozenset()
 
+    @pytest.mark.parametrize(
+        ("minutes_before_start", "replaceable"),
+        [(-1, False), (0, False), ("window", False), (24 * 60, True)],
+    )
+    def test_nobody_is_moved_off_a_running_or_imminent_talk(
+        self,
+        event: Event,
+        moderator: CustomUser,
+        make_talk: TalkFactory,
+        declare: Declare,
+        put: Callable[..., Assignment],
+        minutes_before_start: int | str,
+        replaceable: bool,  # noqa: FBT001
+    ) -> None:
+        """
+        "Plan again" keeps the automatic chair of a talk that runs or starts within the take window.
+
+        A fresh ask outranks the keep bonus, so without this a re-run mid-conference could swap the
+        chair of a talk that had already begun.
+        """
+        talk = make_talk("Soon", offset=48 * 60)
+        declare(moderator, talk)
+        put(moderator, talk, source=Assignment.Source.AUTO)
+        before = (
+            services.take_window_minutes(event)
+            if minutes_before_start == "window"
+            else int(minutes_before_start)
+        )
+
+        problem = allocation.build_problem(
+            event, FULL, now=talk.start_time - timedelta(minutes=before)
+        )
+
+        assert (talk.pk in {f.talk_id for f in problem.fixed}) is not replaceable
+        assert bool(problem.previous) is replaceable
+
     def test_assignment_in_a_switched_off_role_still_takes_the_persons_time(
         self,
         event: Event,

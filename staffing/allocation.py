@@ -15,6 +15,7 @@ import json
 import threading
 from collections import defaultdict
 from dataclasses import asdict
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -125,6 +126,11 @@ class _ProblemBuilder:
         # Duties that already ended take part only as load: the past is not replanned.
         self.over = {d.key for d in self.duties if d.end <= now}
         self.coming = [d for d in self.duties if d.key not in self.over]
+        # Nobody is moved off a duty that is running, or close enough to its start that volunteers
+        # may already take open spots in it: the people there are on their way or at work. Such a
+        # duty can still get help for an empty slot.
+        soon = now + timedelta(minutes=services.take_window_minutes(event))
+        self.started = {d.key for d in self.coming if d.start <= soon}
         self.roles = list(StaffRole.objects.filter(event=event))
         self.replaceable: list[Assignment] = []
         self.kept: list[Assignment] = []
@@ -139,6 +145,7 @@ class _ProblemBuilder:
             may_replace = (
                 mode == AllocationRun.Mode.FULL
                 and key not in self.over
+                and key not in self.started
                 and not assignment.is_kept_on_rerun
                 and not assignment.flag
             )
