@@ -471,7 +471,11 @@ def _gap_reasons(slot: dict[str, Any]) -> list[str]:
             n,
         ),
     }
-    return [texts[code](count) % {"n": count} for code, count in slot["reasons"].items()]
+    # In the order of ``texts``, not the stored one: PostgreSQL's jsonb returns object keys sorted
+    # by length, so the stored order differs between databases. An unknown code from a newer run
+    # is left out rather than raising.
+    counts = slot["reasons"]
+    return [texts[code](counts[code]) % {"n": counts[code]} for code in texts if code in counts]
 
 
 def _lost_reason(lost: dict[str, Any], lookup: _Lookup) -> str:
