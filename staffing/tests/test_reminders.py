@@ -7,6 +7,8 @@ import pytest
 from django.core import mail
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from model_bakery import baker
 
@@ -213,3 +215,26 @@ class TestStaffingReminders:
 
         with pytest.raises(CommandError, match="No event with the slug"):
             call_command("send_staffing_reminders", event="missing-event")
+
+    def test_the_volunteer_check_costs_no_query_per_reminder(self) -> None:
+        """Whether each person may still volunteer is asked once per event, not per assignment."""
+        event = Event.objects.create(name="Count Rem", slug="count-rem", year=2099)
+        role = StaffRole.objects.get(event=event)
+        room = Room.objects.create(event=event, name="Room Q")
+        start = timezone.now() + timedelta(minutes=10)
+
+        def add_duty(number: int) -> None:
+            talk = baker.make(Talk, event=event, room=room, start_time=start)
+            user = baker.make(CustomUser, email=f"count-rem-{number}@example.com")
+            user.staff_events.add(event)
+            Assignment.objects.create(talk=talk, role=role, user=user)
+
+        add_duty(0)
+        with CaptureQueriesContext(connection) as one:
+            assert send_due_reminders(event_slug=event.slug, dry_run=True).sent == 1
+        for number in range(1, 4):
+            add_duty(number)
+        with CaptureQueriesContext(connection) as four:
+            assert send_due_reminders(event_slug=event.slug, dry_run=True).sent == 4  # noqa: PLR2004
+
+        assert len(four) == len(one)

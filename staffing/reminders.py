@@ -22,7 +22,7 @@ from django.utils.translation import gettext as _
 from events.models import Event
 from utils.email_utils import email_for_log
 
-from .access import is_volunteer_for
+from .access import volunteers_of
 from .duties import Duty, duty_of, with_duty
 from .models import Assignment, StaffingSettings
 
@@ -126,10 +126,12 @@ def send_due_reminders(
         if window <= 0:
             continue
         cutoff = moment + timedelta(minutes=window)
+        # Who may still volunteer, asked once per event rather than once per reminder.
+        volunteer_ids = {volunteer.pk for volunteer in volunteers_of(event.pk)}
         for assignment in _due_assignments(event, moment, cutoff):
             summary.checked += 1
             user = cast("CustomUser", assignment.user)
-            if not is_volunteer_for(user, event):
+            if user.pk not in volunteer_ids:
                 summary.skipped += 1
                 continue
             duty = duty_of(assignment)

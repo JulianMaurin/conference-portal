@@ -5,6 +5,8 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from icalendar import Calendar
 from model_bakery import baker
@@ -12,7 +14,7 @@ from model_bakery import baker
 from events.models import Event
 from staffing.models import Assignment, Shift, StaffRole, Station, VolunteerCalendarToken
 from staffing.views_ical import sign_calendar_token
-from talks.models import Room, Talk
+from talks.models import Room, Speaker, Talk
 from users.models import CustomUser
 
 
@@ -177,3 +179,41 @@ class TestVolunteerCalendarFeed:
         client.force_login(attendee)
         assert client.post(reverse("staffing_calendar_rotate")).status_code == HTTPStatus.FORBIDDEN
         assert client.post(reverse("staffing_calendar_revoke")).status_code == HTTPStatus.FORBIDDEN
+
+    def test_the_feed_query_count_does_not_grow_with_the_talks(
+        self,
+        client: Client,
+        staffed_event: Event,
+        volunteer: CustomUser,
+    ) -> None:
+        """Speaker names of every talk come from one prefetch, not a query per talk."""
+        role = StaffRole.objects.get(event=staffed_event)
+        room = Room.objects.create(event=staffed_event, name="Hall Q")
+        start = datetime(2026, 4, 15, 9, 0, tzinfo=UTC)
+        client.force_login(volunteer)
+        client.post(reverse("staffing_calendar_rotate"))
+        token = VolunteerCalendarToken.objects.get(user=volunteer)
+        url = reverse("staffing_calendar_feed", kwargs={"signed_token": sign_calendar_token(token)})
+        client.logout()
+
+        def add_talk(number: int) -> None:
+            talk = baker.make(
+                Talk,
+                event=staffed_event,
+                room=room,
+                title=f"Talk {number}",
+                start_time=start + timedelta(hours=number),
+                duration=timedelta(minutes=30),
+            )
+            talk.speakers.add(baker.make(Speaker, name=f"Speaker {number}"))
+            Assignment.objects.create(talk=talk, role=role, user=volunteer)
+
+        add_talk(0)
+        with CaptureQueriesContext(connection) as one:
+            client.get(url)
+        for number in range(1, 4):
+            add_talk(number)
+        with CaptureQueriesContext(connection) as four:
+            assert b"Speaker 3" in client.get(url).content
+
+        assert len(four) == len(one)

@@ -12,9 +12,11 @@ the same way.
 
 import hashlib
 import json
+import operator
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import timedelta
+from functools import reduce
 from typing import TYPE_CHECKING, Any, Self
 
 import structlog
@@ -736,14 +738,19 @@ def apply_run(run: AllocationRun, user: CustomUser | None) -> AllocationRun:
                 for item in proposal["add"]
             ],
         )
-        # A slot the plan fills is no longer a spot someone gave up.
-        for assignment in created:
-            GivenUp.objects.filter(
+        # A slot the plan fills is no longer a spot someone gave up. One delete for all of them,
+        # since this runs while the event lock is held.
+        filled = [
+            Q(
                 talk_id=assignment.talk_id,
                 shift_id=assignment.shift_id,
                 role_id=assignment.role_id,
                 slot_index=assignment.slot_index,
-            ).delete()
+            )
+            for assignment in created
+        ]
+        if filled:
+            GivenUp.objects.filter(reduce(operator.or_, filled)).delete()
         run.status = AllocationRun.Status.APPLIED
         run.applied_at = timezone.now()
         run.save(update_fields=["status", "applied_at"])

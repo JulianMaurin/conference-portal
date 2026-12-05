@@ -88,7 +88,7 @@ def calendar_feed_view(request: HttpRequest, signed_token: str) -> HttpResponse:
     assignments = with_duty(
         Assignment.objects.filter(user=user, talk__event__in=events)
         | Assignment.objects.filter(user=user, shift__station__event__in=events),
-    )
+    ).prefetch_related("talk__speakers")
 
     host = request.get_host().split(":", 1)[0] or "conference-portal"
     cal = new_calendar("Volunteer Duties")
