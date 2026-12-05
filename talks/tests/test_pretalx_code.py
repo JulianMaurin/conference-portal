@@ -7,7 +7,11 @@ from model_bakery import baker
 
 from events.models import Event
 from talks.models import Talk, pretalx_code_from_link
-from talks.pretalx_code_backfill import backfill_pretalx_codes, merge_duplicate_talks
+from talks.pretalx_code_backfill import (
+    backfill_pretalx_codes,
+    code_from_link,
+    merge_duplicate_talks,
+)
 from talks.utils import pretalx_code_q
 
 
@@ -24,12 +28,56 @@ LINK = "https://pretalx.com/pyconde-2026/talk/"
         ("https://pretalx.com/", ""),
         (f"{LINK}{'x' * 40}", ""),
         ("https://[::1/talk/ABC123", ""),
+        ("https://pretalx.com/pyconde-2026/schedule/", ""),
+        ("https://pretalx.com/pyconde-2026/speaker/ABC123/", ""),
+        ("https://example.com/open-space", ""),
+        ("talk/ABC123", "ABC123"),
+        (f"{LINK}ABC123.ics", ""),
+        (f"{LINK}", ""),
     ],
-    ids=["plain", "slash", "query-fragment", "empty", "no-path", "too-long", "malformed"],
+    ids=[
+        "plain",
+        "slash",
+        "query-fragment",
+        "empty",
+        "no-path",
+        "too-long",
+        "malformed",
+        "schedule-page",
+        "speaker-page",
+        "other-site",
+        "relative",
+        "file-name",
+        "no-code",
+    ],
 )
-def test_the_code_is_the_last_path_segment(link: str, code: str) -> None:
-    """The code is what a Pretalx talk URL ends in; anything else is no code."""
+def test_only_a_talk_page_link_has_a_code(link: str, code: str) -> None:
+    """
+    The code is what a Pretalx talk URL ends in; anything else is no code.
+
+    The frozen copy that migration 0042 uses agrees with the model's parser.
+    """
     assert pretalx_code_from_link(link) == code
+    assert code_from_link(link) == code
+
+
+@pytest.mark.django_db
+def test_hand_made_talks_sharing_a_page_link_are_not_merged() -> None:
+    """
+    Talks that all link to one non-talk page (a schedule, say) have no code and all survive.
+
+    The merge used to read the last path segment of any link as a code, so such talks looked like
+    copies of one submission and all but one were deleted.
+    """
+    event = baker.make(Event)
+    shared = "https://pretalx.com/pyconde-2026/schedule/"
+    talks = baker.make(Talk, event=event, pretalx_link=shared, _quantity=3)
+
+    backfill_pretalx_codes(Talk)
+    removed = merge_duplicate_talks(Talk, log=lambda _msg: None)
+
+    assert removed == 0
+    assert set(Talk.objects.filter(event=event)) == set(talks)
 
 
 @pytest.mark.django_db

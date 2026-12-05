@@ -5,6 +5,7 @@ This module provides the Talk model for storing and managing conference talks, i
 metadata, scheduling information, and video links.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 from enum import IntEnum
 from functools import cached_property
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 EMPTY_TRACK_NAME = "No track"
 LIGHTNING_TRACK_NAME = "Lightning Talks"
 FAR_FUTURE = datetime(2050, 1, 1, 0, 0, 0, tzinfo=UTC)
+#: What a Pretalx submission code looks like: letters, digits, hyphens and underscores.
+_PRETALX_CODE = re.compile(r"[A-Za-z0-9_-]+", re.ASCII)
 #: How close to its start a talk stops counting as upcoming, and how long after its end it still
 #: counts as current (``Talk.get_timing``).
 TIMING_MARGIN = timedelta(minutes=5)
@@ -634,17 +637,24 @@ class TalkQuerySet(models.QuerySet["Talk"]):  # type: ignore[call-arg]
 
 def pretalx_code_from_link(link: str) -> str:
     """
-    Return the Pretalx submission code in *link*: the last segment of its path.
+    Return the Pretalx submission code in *link*, or "" when *link* is not a Pretalx talk page.
 
-    A query string or fragment is ignored, as is a trailing slash. A segment longer than any code,
-    or a link that cannot be parsed, gives "": such a link is not a Pretalx talk page.
+    Pretalx talk pages live at ``<event url>/talk/<CODE>``, so the code is the last path segment and
+    only counts when the segment before it is ``talk``. A query string, a fragment and a trailing
+    slash are ignored. Any other link, such as a schedule page that several hand-made talks share,
+    has no code, so it can never make two different talks look like copies of one submission.
     """
     try:
         path = urlparse(link).path.rstrip("/")
     except ValueError:
         return ""
-    code = path.rsplit("/", maxsplit=1)[-1]
-    return code if len(code) <= MAX_PRETALX_CODE_LENGTH else ""
+    segments = path.split("/")
+    if len(segments) < 2 or segments[-2] != "talk":  # noqa: PLR2004 (code plus its "talk")
+        return ""
+    code = segments[-1]
+    if not _PRETALX_CODE.fullmatch(code) or len(code) > MAX_PRETALX_CODE_LENGTH:
+        return ""
+    return code
 
 
 class Talk(models.Model):

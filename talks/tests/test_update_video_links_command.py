@@ -163,8 +163,10 @@ class TestUpdateVideoLinks:
 
     def test_exact_code_match_avoids_prefix_collision(self, command: Command) -> None:
         """A short code must not clobber a talk whose code merely starts with it."""
-        short = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABC/", video_link="")
-        longer = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABCDEF/", video_link="orig")
+        short = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/ABC/", video_link="")
+        longer = baker.make(
+            Talk, pretalx_link="https://pretalx.com/t/talk/ABCDEF/", video_link="orig"
+        )
         command.update_video_links({"ABC-Talk": "https://vimeo.com/short"})
         short.refresh_from_db()
         longer.refresh_from_db()
@@ -180,8 +182,8 @@ class TestUpdateVideoLinks:
 
     def test_multiple_talks_updated(self, command: Command) -> None:
         """Update video links for multiple talks in a single batch."""
-        t1 = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABC123/", video_link="")
-        t2 = baker.make(Talk, pretalx_link="https://pretalx.com/t/DEF456/", video_link="")
+        t1 = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/ABC123/", video_link="")
+        t2 = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/DEF456/", video_link="")
         vimeo_data = {
             "ABC123-Talk 1": "https://vimeo.com/1",
             "DEF456-Talk 2": "https://vimeo.com/2",
@@ -196,7 +198,7 @@ class TestUpdateVideoLinks:
         """A talk that already has another link keeps it, since it may have been set by hand."""
         talk = baker.make(
             Talk,
-            pretalx_link="https://pretalx.com/t/ABC123/",
+            pretalx_link="https://pretalx.com/t/talk/ABC123/",
             video_link="https://vimeo.com/999",
             video_start_time=42,
         )
@@ -209,7 +211,7 @@ class TestUpdateVideoLinks:
         """With overwrite, the Vimeo link replaces whatever was there."""
         talk = baker.make(
             Talk,
-            pretalx_link="https://pretalx.com/t/ABC123/",
+            pretalx_link="https://pretalx.com/t/talk/ABC123/",
             video_link="https://vimeo.com/999",
         )
         command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"}, overwrite=True)
@@ -220,7 +222,7 @@ class TestUpdateVideoLinks:
         """A talk that already points at the video is left alone, offset included."""
         talk = baker.make(
             Talk,
-            pretalx_link="https://pretalx.com/t/ABC123/",
+            pretalx_link="https://pretalx.com/t/talk/ABC123/",
             video_link="https://vimeo.com/1",
             video_start_time=5,
         )
@@ -233,9 +235,9 @@ class TestUpdateVideoLinks:
         """The same Pretalx code in another event is neither updated nor counted as ambiguous."""
         wanted = baker.make(Event, slug="wanted")
         mine = baker.make(
-            Talk, event=wanted, pretalx_link="https://pretalx.com/t/ABC123/", video_link=""
+            Talk, event=wanted, pretalx_link="https://pretalx.com/t/talk/ABC123/", video_link=""
         )
-        theirs = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABC123/", video_link="")
+        theirs = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/ABC123/", video_link="")
         command.update_video_links({"ABC123-Talk": "https://vimeo.com/1"}, wanted)
         mine.refresh_from_db()
         theirs.refresh_from_db()
@@ -255,7 +257,7 @@ class TestHandleCommand:
         """Fetch from Vimeo and update matching talks' video links."""
         talk = baker.make(
             Talk,
-            pretalx_link="https://pretalx.com/t/ABC123/",
+            pretalx_link="https://pretalx.com/t/talk/ABC123/",
             video_link="",
         )
         mock_fetch.return_value = {"ABC123-Talk": "https://vimeo.com/1"}
@@ -277,7 +279,7 @@ class TestHandleCommand:
         """Leave the database unchanged when --dry-run is passed."""
         talk = baker.make(
             Talk,
-            pretalx_link="https://pretalx.com/t/ABC123/",
+            pretalx_link="https://pretalx.com/t/talk/ABC123/",
             video_link="",
         )
         mock_fetch.return_value = {"ABC123-Talk": "https://vimeo.com/1"}
@@ -317,8 +319,8 @@ class TestHandleCommand:
         """Without --event-slug, only talks of DEFAULT_EVENT are matched."""
         settings.DEFAULT_EVENT = "configured"
         event = baker.make(Event, slug="configured")
-        mine = baker.make(Talk, event=event, pretalx_link="https://pretalx.com/t/ABC/")
-        other = baker.make(Talk, pretalx_link="https://pretalx.com/t/DEF/", video_link="")
+        mine = baker.make(Talk, event=event, pretalx_link="https://pretalx.com/t/talk/ABC/")
+        other = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/DEF/", video_link="")
         mock_fetch.return_value = {
             "ABC-Talk": "https://vimeo.com/1",
             "DEF-x": "https://vimeo.com/2",
@@ -338,7 +340,7 @@ class TestHandleCommand:
     @patch.object(Command, "fetch_vimeo_data")
     def test_overwrite_flag(self, mock_fetch: MagicMock) -> None:
         """--overwrite replaces a link that is already set."""
-        talk = baker.make(Talk, pretalx_link="https://pretalx.com/t/ABC/", video_link="manual")
+        talk = baker.make(Talk, pretalx_link="https://pretalx.com/t/talk/ABC/", video_link="manual")
         mock_fetch.return_value = {"ABC-Talk": "https://vimeo.com/1"}
 
         call_command(

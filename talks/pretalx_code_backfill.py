@@ -6,13 +6,13 @@ can run it against the real models. The functions take the model class as an arg
 migration can pass its historical model.
 """
 
+import re
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.db.models.functions import Upper
-
-from talks.models import pretalx_code_from_link
 
 
 if TYPE_CHECKING:
@@ -21,13 +21,35 @@ if TYPE_CHECKING:
 
 #: Talks written per UPDATE while backfilling.
 _BATCH_SIZE = 500
+#: The column width of ``Talk.pretalx_code`` in migration 0042.
+_MAX_CODE_LENGTH = 32
+_CODE = re.compile(r"[A-Za-z0-9_-]+", re.ASCII)
+
+
+def code_from_link(link: str) -> str:
+    """
+    Return the submission code of a Pretalx talk link (``<event url>/talk/<CODE>``), else "".
+
+    A frozen copy of ``talks.models.pretalx_code_from_link`` as it was when migration 0042 was
+    written. The migration must give the same result on every database whatever the model code does
+    later, so do not change this to follow the model.
+    """
+    try:
+        path = urlparse(link).path.rstrip("/")
+    except ValueError:
+        return ""
+    segments = path.split("/")
+    if len(segments) < 2 or segments[-2] != "talk":  # noqa: PLR2004 (code plus its "talk")
+        return ""
+    code = segments[-1]
+    return code if _CODE.fullmatch(code) and len(code) <= _MAX_CODE_LENGTH else ""
 
 
 def backfill_pretalx_codes(talk_model: Any) -> None:
     """Set ``pretalx_code`` on every talk from its ``pretalx_link``, as ``Talk.save`` would."""
     batch = []
     for talk in talk_model.objects.only("pk", "pretalx_link").iterator():
-        talk.pretalx_code = pretalx_code_from_link(talk.pretalx_link)
+        talk.pretalx_code = code_from_link(talk.pretalx_link)
         batch.append(talk)
         if len(batch) >= _BATCH_SIZE:
             talk_model.objects.bulk_update(batch, ["pretalx_code"])

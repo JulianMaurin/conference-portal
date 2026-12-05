@@ -45,9 +45,9 @@ time.
 ## Change detection
 
 The importer matches each Pretalx submission to the local `Talk` in the same event whose
-`pretalx_code` equals the last path segment of `pretalx_link` (for example `ABC123`). Changing a
-Pretalx base URL or switching from HTTP to HTTPS updates existing talks in place instead of creating
-duplicates.
+`pretalx_code` equals the code at the end of `pretalx_link` (`ABC123` in `.../talk/ABC123/`). Only a
+link to a Pretalx talk page has a code. Changing a Pretalx base URL or switching from HTTP to HTTPS
+updates existing talks in place instead of creating duplicates.
 
 If two local talks already share the same code in one event, the importer syncs the exact URL match
 (or the oldest row) and logs a warning naming both rows so an admin can delete the duplicate.
