@@ -192,23 +192,56 @@ def _is_money_pitch(content: str, lowered: str) -> bool:
     return bool(_EARN_VERB_RE.search(content)) and any(term in lowered for term in _EARN_TERMS)
 
 
+#: Greek letters that pass for Latin ones. Only these make a homoglyph: a small beta, lambda or mu
+#: next to Latin letters (a beta-VAE, the lambda-calculus, 10 microseconds) is ordinary notation at
+#: a PyData talk. Built from names, since the letters themselves look identical in the source.
+_GREEK_TWINS_OF_LATIN = frozenset(
+    {
+        *(
+            unicodedata.lookup(f"GREEK CAPITAL LETTER {name}")
+            for name in (
+                "ALPHA",
+                "BETA",
+                "EPSILON",
+                "ZETA",
+                "ETA",
+                "IOTA",
+                "KAPPA",
+                "MU",
+                "NU",
+                "OMICRON",
+                "RHO",
+                "TAU",
+                "UPSILON",
+                "CHI",
+            )
+        ),
+        unicodedata.lookup("GREEK SMALL LETTER OMICRON"),
+    },
+)
+
+
+def _script_of(char: str) -> str | None:
+    """Return the script a letter counts as for the homoglyph check, or None to ignore it."""
+    name = unicodedata.name(char, "")
+    if "CYRILLIC" in name:
+        return "CYRILLIC"
+    if "GREEK" in name:
+        return "GREEK" if char in _GREEK_TWINS_OF_LATIN else None
+    return "LATIN" if "LATIN" in name else None
+
+
 def _has_mixed_script_word(content: str) -> bool:
     """
-    Return whether any single word mixes Latin letters with another alphabet.
+    Return whether any single word mixes Latin letters with their twins from another alphabet.
 
     That is what a homoglyph swap looks like: spelling "Contact" with a Cyrillic capital Es in place
     of the C reads as Latin to a person and slips every literal pattern here. A question quoting
     another script in its own words is fine, because the mixing has to happen inside a single word
-    to count.
+    to count, and so is Greek notation that no reader would take for Latin.
     """
     for word in re.split(r"\s+", content):
-        scripts = {
-            "CYRILLIC" if "CYRILLIC" in name else "GREEK" if "GREEK" in name else "LATIN"
-            for char in word
-            if char.isalpha()
-            for name in [unicodedata.name(char, "")]
-            if any(script in name for script in ("LATIN", "CYRILLIC", "GREEK"))
-        }
+        scripts = {_script_of(char) for char in word if char.isalpha()} - {None}
         if len(scripts) > 1:
             return True
     return False

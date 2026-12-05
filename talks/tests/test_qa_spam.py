@@ -99,6 +99,8 @@ SHOULD_FLAG = [
     ),
     # A homoglyph swap: Latin "ontact" behind a Cyrillic capital Es.
     pytest.param("\u0421ontact me for deals", "mixed_script", id="cyrillic-homoglyph"),
+    # Greek capitals that pass for Latin ones make a homoglyph too: Beta in place of the B.
+    pytest.param("\u0392uy this now", "mixed_script", id="greek-homoglyph"),
 ]
 
 SHOULD_NOT_FLAG = [
@@ -137,6 +139,10 @@ SHOULD_NOT_FLAG = [
         "Wie normalisiere ich \u041a\u0438\u0440\u0438\u043b\u043b\u0438\u0446\u0430 korrekt?",
         id="quoted-other-script",
     ),
+    # Greek notation inside a word is ordinary at a PyData talk, and no reader takes it for Latin.
+    pytest.param("How does your \u03b2-VAE compare to a plain VAE?", id="greek-beta-notation"),
+    pytest.param("Is the \u03bb-calculus framing needed here?", id="greek-lambda-notation"),
+    pytest.param("Latency went from 10\u03bcs to 40\u03bcs, why?", id="greek-mu-units"),
     # Numbers and "per week" appear in perfectly ordinary throughput questions.
     pytest.param("Does it scale to 5000 requests per second?", id="throughput-number"),
     pytest.param("Can I make 100 requests per week on the free tier?", id="rate-limit-question"),
