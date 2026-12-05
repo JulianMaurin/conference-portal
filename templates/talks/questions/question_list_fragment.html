@@ -145,15 +145,17 @@
                 {% endif %}
               {% endif %}
               {% if question.user_id == request.user.id %}
-                <button type="button"
-                        class="text-sm inline-flex items-center gap-1 badge badge-blue hover:bg-blue-200 px-2 py-1"
-                        hx-get="{% url 'question_edit' question.id %}"
-                        hx-vals='{"status_filter":"{{ status_filter }}"}'
-                        hx-target="#question-{{ question.id }}"
-                        hx-swap="outerHTML"
-                        title="{% translate "Edit" %}">
-                  {% svg 'pencil-square' "h-4 w-4" %} {% translate "Edit" %}
-                </button>
+                {% if question.status == "pending" or question.status == "approved" %}
+                  <button type="button"
+                          class="text-sm inline-flex items-center gap-1 badge badge-blue hover:bg-blue-200 px-2 py-1"
+                          hx-get="{% url 'question_edit' question.id %}"
+                          hx-vals='{"status_filter":"{{ status_filter }}"}'
+                          hx-target="#question-{{ question.id }}"
+                          hx-swap="outerHTML"
+                          title="{% translate "Edit" %}">
+                    {% svg 'pencil-square' "h-4 w-4" %} {% translate "Edit" %}
+                  </button>
+                {% endif %}
                 <button type="button"
                         class="text-sm inline-flex items-center gap-1 badge px-2 py-1 badge-red hover:bg-red-200"
                         hx-post="{% url 'question_delete' question.id %}"

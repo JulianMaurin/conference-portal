@@ -358,17 +358,17 @@ class TestSpamHeuristicsInTheViews:
         assert question.status == Question.Status.PENDING
         assert question.flag_reason == flagged_after
 
-    def test_editing_links_into_an_answered_question_sends_it_back(
+    def test_editing_an_answered_question_is_refused(
         self,
         client: Client,
         talk: Talk,
         asker: CustomUser,
     ) -> None:
         """
-        The same bypass, one status along.
+        Answered questions cannot be edited at all.
 
-        A question a moderator has marked answered is still shown to everyone, so gating the re-
-        check on APPROVED alone left this route open: get answered, then edit the links in.
+        A question a moderator has marked answered is part of the talk record, so editing it
+        (including to slip links in after the fact) is turned away with 409.
         """
         question = baker.make(
             Question,
@@ -379,14 +379,17 @@ class TestSpamHeuristicsInTheViews:
         )
         client.force_login(asker)
 
-        client.post(
+        response = client.post(
             reverse("question_edit", kwargs={"question_id": question.pk}),
             {"content": "Deals at buy-now.com and more at deals.xyz"},
+            headers={"HX-Request": "true"},
         )
 
+        assert response.status_code == HTTPStatus.CONFLICT
         question.refresh_from_db()
-        assert question.status == Question.Status.PENDING
-        assert question.flag_reason == "many_links"
+        assert question.status == Question.Status.ANSWERED
+        assert question.content == "Could you share the slides?"
+        assert question.flag_reason == ""
 
 
 def test_a_written_out_link_counts_once() -> None:

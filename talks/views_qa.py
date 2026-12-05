@@ -455,6 +455,9 @@ _PUBLIC_STATUSES = (Question.Status.APPROVED, Question.Status.ANSWERED)
 _AUTHOR_ONLY_STATUSES = (Question.Status.PENDING, Question.Status.REJECTED)
 # The matching filter values, for the two paths that narrow to one of those statuses.
 _AUTHOR_ONLY_FILTERS = ("pending", "rejected")
+# Statuses an author may still revise. Answered questions are part of the talk record and rejected
+# ones were already turned down by a moderator, so neither can be rewritten after the fact.
+_EDITABLE_STATUSES = (Question.Status.PENDING, Question.Status.APPROVED)
 
 
 def get_filtered_questions(
@@ -685,6 +688,13 @@ class QuestionUpdateView(
                     HTTPStatus.FORBIDDEN,
                     question.talk_id,
                 )
+            if question.status not in _EDITABLE_STATUSES:
+                return _qa_error_response(
+                    request,
+                    _("Answered or rejected questions cannot be edited."),
+                    HTTPStatus.CONFLICT,
+                    question.talk_id,
+                )
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self) -> QuestionQuerySet:
@@ -766,6 +776,25 @@ class QuestionUpdateView(
                 _get_status_filter(self.request),
             )
         return response
+
+    def form_invalid(self, form: forms.ModelForm[Question]) -> HttpResponse:
+        """
+        Report an invalid edit as an error, never by re-rendering the edit form.
+
+        For HTMX this is a 422 fragment, so ``#question-list`` is not wiped: the edit form sits
+        inside it, inherits its ``hx-select="#question-list"``, and a re-rendered form on a 200
+        would let HTMX select nothing and clear the whole list. A plain request gets the message
+        flashed and a redirect, like the create form. The edit template is a fragment without the
+        site layout or the form's errors, so re-rendering it showed a bare, unstyled form.
+        """
+        errors = [str(error) for field_errors in form.errors.values() for error in field_errors]
+        message = "; ".join(errors) if errors else str(_("Your question could not be updated."))
+        return _qa_error_response(
+            self.request,
+            message,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            self.object.talk_id,
+        )
 
     def get_success_url(self) -> str:
         """Redirect back to the talk's questions list after a successful update."""

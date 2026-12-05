@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.messages import get_messages
 from django.urls import reverse
 from model_bakery import baker
 
@@ -157,6 +158,74 @@ class TestQuestionUpdateView:
         url = reverse("question_edit", args=[question.pk]) + "?status_filter=approved"
         response = client.get(url)
         assert response.context["status_filter"] == "approved"
+
+    def test_invalid_status_filter_is_sanitized_in_edit_form(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+    ) -> None:
+        """Unknown status_filter values are not echoed raw into hx-vals."""
+        client.force_login(user)
+        url = reverse("question_edit", args=[question.pk]) + '?status_filter=bogus"injected'
+        response = client.get(url)
+        assert response.status_code == HTTPStatus.OK
+        assert response.context["status_filter"] == "all"
+        assert "bogus" not in response.content.decode()
+
+    @pytest.mark.parametrize("status", [Question.Status.ANSWERED, Question.Status.REJECTED])
+    def test_cannot_edit_answered_or_rejected_question(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+        status: str,
+    ) -> None:
+        """Answered and rejected questions cannot be edited and hide the Edit button."""
+        question.status = status
+        question.save(update_fields=["status"])
+        client.force_login(user)
+
+        edit_url = reverse("question_edit", args=[question.pk])
+        assert client.get(edit_url, HTTP_HX_REQUEST="true").status_code == HTTPStatus.CONFLICT
+        assert (
+            client.post(
+                edit_url,
+                {"content": "Trying to rewrite"},
+                HTTP_HX_REQUEST="true",
+            ).status_code
+            == HTTPStatus.CONFLICT
+        )
+
+        list_response = client.get(reverse("talk_questions", args=[question.talk_id]))
+        assert edit_url not in list_response.content.decode()
+
+    def test_invalid_htmx_edit_returns_422_error(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+    ) -> None:
+        """Invalid HTMX edit returns 422 instead of 200 form HTML that would wipe the list."""
+        client.force_login(user)
+        url = reverse("question_edit", args=[question.pk])
+        response = client.post(url, {"content": ""}, HTTP_HX_REQUEST="true")
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert "HX-Reswap" in response.headers
+
+    def test_invalid_plain_edit_flashes_the_error_and_redirects(
+        self,
+        client: Client,
+        user: CustomUser,
+        question: Question,
+    ) -> None:
+        """Without HTMX the error goes to the question page, not into a bare form fragment."""
+        client.force_login(user)
+        url = reverse("question_edit", args=[question.pk])
+        response = client.post(url, {"content": ""})
+        assert response.status_code == HTTPStatus.FOUND
+        assert response["Location"] == reverse("talk_questions", args=[question.talk_id])
+        assert [m.level_tag for m in get_messages(response.wsgi_request)] == ["error"]
 
 
 @pytest.mark.django_db
