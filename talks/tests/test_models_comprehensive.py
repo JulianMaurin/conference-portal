@@ -309,6 +309,23 @@ class TestTalkComprehensive:
         result = talk.get_video_start_time()
         assert result == pytest.approx(3600, abs=5)
 
+    def test_get_video_start_time_never_negative(self) -> None:
+        """A stream that starts just after the talk gives offset 0, not a negative jump."""
+        room = baker.make(Room)
+        now = timezone.now()
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=now + timedelta(seconds=30),
+            end_time=now + timedelta(hours=2),
+            video_link="https://youtube.com/live",
+        )
+        talk = baker.make(
+            Talk, room=room, start_time=now, duration=timedelta(minutes=30), video_start_time=None
+        )
+        assert talk.streaming is not None
+        assert talk.get_video_start_time() == 0
+
     def test_get_video_start_time_no_streaming(self) -> None:
         """Fall back to zero when no streaming exists and no explicit value is set."""
         talk = baker.make(Talk, video_start_time=None, room=None)

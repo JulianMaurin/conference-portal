@@ -899,7 +899,9 @@ class Talk(models.Model):
 
         # Calculate seconds between streaming start and talk start
         if streaming := self.streaming:
-            return int((self.start_time - streaming.start_time).total_seconds())
+            # A stream may start up to STREAMING_START_MARGIN after the talk, which would give a
+            # negative offset ("Jump to -0:30"). The talk is then at the very start of the video.
+            return max(0, int((self.start_time - streaming.start_time).total_seconds()))
         return 0
 
     def allow_videos_for(self, user: AbstractBaseUser | AnonymousUser | None) -> Self:

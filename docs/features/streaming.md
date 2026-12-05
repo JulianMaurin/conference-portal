@@ -46,8 +46,10 @@ and grid views pre-warm that cache in a single batch query with `with_streamings
 
 A streaming usually covers several back-to-back talks, so the talk does not start at second zero of
 the video. `get_video_start_time()` returns the talk's explicit `video_start_time` if set, otherwise
-the number of seconds between the streaming start and the talk start. The detail page uses this to
-offer a "Jump to" button (for recordings) or a manual-skip hint (for a still-live stream).
+the number of seconds between the streaming start and the talk start. The offset is never negative.
+A stream may start up to a minute after the talk (`STREAMING_START_MARGIN`), and then the talk is at
+the very start of the video. The detail page uses this to offer a "Jump to" button (for recordings)
+or a manual-skip hint (for a still-live stream).
 
 ## Provider detection and embedding
 
