@@ -109,3 +109,45 @@ class TestKioskViews:
         overview = client.get(reverse("kiosk"), {"event": "all"})
         assert overview.status_code == HTTPStatus.OK
         assert "Secret Talk" not in overview.content.decode()
+
+    @time_machine.travel(datetime(2026, 4, 15, 10, 15, tzinfo=UTC), tick=False)
+    def test_talks_beyond_the_lookahead_are_not_loaded(self, client: Client) -> None:
+        """
+        The board only reads talks that start within a day, so each 30-second poll stays small.
+
+        A room whose only talk is days away is not on the overview, and a focused room shows no "Up
+        Next" for it.
+        """
+        event = Event.objects.create(
+            name="Later Conf",
+            slug="later-conf",
+            is_active=True,
+            visibility=Event.Visibility.PUBLIC,
+        )
+        soon_room = baker.make(Room, name="Soon Hall", event=event)
+        later_room = baker.make(Room, name="Later Hall", event=event)
+        baker.make(
+            Talk,
+            event=event,
+            room=soon_room,
+            title="Tomorrow Morning",
+            start_time=datetime(2026, 4, 16, 9, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+        baker.make(
+            Talk,
+            event=event,
+            room=later_room,
+            title="Next Week",
+            start_time=datetime(2026, 4, 22, 9, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+
+        html = client.get(reverse("kiosk"), {"event": event.pk}).content.decode()
+        assert "Tomorrow Morning" in html
+        assert "Later Hall" not in html
+
+        room_url = reverse("kiosk_room", kwargs={"room_id": later_room.pk})
+        room_html = client.get(room_url).content.decode()
+        assert "Later Hall" in room_html
+        assert "Next Week" not in room_html

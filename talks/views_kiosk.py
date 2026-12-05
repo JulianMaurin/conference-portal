@@ -8,6 +8,7 @@ when the display tab is hidden. Access control mirrors the public schedule: ever
 """
 
 from dataclasses import dataclass
+from datetime import timedelta
 from math import ceil
 from typing import TYPE_CHECKING
 
@@ -25,6 +26,12 @@ from .utils import wants_htmx_fragment
 
 if TYPE_CHECKING:
     from datetime import datetime
+
+
+#: How far ahead the board looks for an "Up Next" talk. Each screen polls every 30 seconds, so
+#: loading every future talk of the event on each poll is wasted work; a day still covers the first
+#: talk of tomorrow morning on a screen left on overnight.
+KIOSK_LOOKAHEAD = timedelta(hours=24)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +96,11 @@ def kiosk_view(request: HttpRequest, room_id: int | None = None) -> HttpResponse
     talks_qs = (
         Talk.objects.scheduled()
         .accessible_to(request.user)
-        .filter(Q(end_time__gt=now) | Q(end_time__isnull=True), room__isnull=False)
+        .filter(
+            Q(end_time__gt=now) | Q(end_time__isnull=True),
+            room__isnull=False,
+            start_time__lt=now + KIOSK_LOOKAHEAD,
+        )
         .select_related("room", "event")
         .prefetch_related("speakers")
         .defer("description", "abstract")

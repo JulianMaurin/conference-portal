@@ -18,7 +18,8 @@ template
 The view is served at `/talks/schedule/`. Like the talk list, it is open without login for events
 whose visibility is `schedule_only` or `public`, and scopes every row through
 `Talk.objects.accessible_to(user)`. A chrome-free "Happening Now / Up Next" signage view for room
-monitors also lives at `/talks/kiosk/` and `/talks/kiosk/<room-id>/`.
+monitors also lives at `/talks/kiosk/` and `/talks/kiosk/<room-id>/`. It only looks 24 hours ahead,
+so a room whose next talk is later than that shows no "Up Next".
 
 ## How a day is chosen
 
