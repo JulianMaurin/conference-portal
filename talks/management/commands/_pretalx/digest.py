@@ -97,8 +97,7 @@ def _resolve_recipients() -> list[str]:
     configured = getattr(settings, "PRETALX_DIGEST_RECIPIENTS", None)
     if configured is not None:
         return list(configured)
-    admins = getattr(settings, "ADMINS", [])
-    return [addr for _, addr in admins]
+    return list(getattr(settings, "ADMINS", []))
 
 
 def _build_body(detected_changes: list[PendingPretalxChange], new_pks: set[int]) -> str:

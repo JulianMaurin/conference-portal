@@ -6,11 +6,14 @@ import logging
 import os
 import subprocess
 import sys
+import warnings
+from email.utils import formataddr, parseaddr
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from allauth.core.internal.ratelimit import parse_rates
 from django.conf import settings
+from django.core import mail
 from markdownify.templatetags.markdownify import markdownify
 
 
@@ -89,7 +92,25 @@ def test_admins_pairs_every_configured_email() -> None:
     PRETALX_DIGEST_RECIPIENTS, so a surplus address has to keep its slot with an empty name rather
     than be dropped.
     """
-    assert [email for _name, email in settings.ADMINS] == settings.ADMIN_EMAILS
+    assert [parseaddr(admin)[1] for admin in settings.ADMINS] == settings.ADMIN_EMAILS
+
+
+def test_admins_are_address_strings_django_accepts() -> None:
+    """Django 6.0 deprecated (name, address) pairs, and warns only when it actually mails admins."""
+    assert settings.ADMINS
+    with warnings.catch_warnings():
+        # Django's RemovedInDjango2028Warning is one of these; the type stubs do not name it yet.
+        warnings.simplefilter("error", DeprecationWarning)
+        warnings.simplefilter("error", PendingDeprecationWarning)
+        mail.mail_admins("Subject", "Body")
+    assert mail.outbox[-1].to == settings.ADMINS
+
+
+def test_admins_quote_a_name_with_a_comma() -> None:
+    """A comma in a display name would otherwise split one admin into two broken addresses."""
+    names, emails = ["Silva, Julio"], ["julio@example.com"]
+    admins = [formataddr(pair) for pair in zip(names, emails, strict=True)]
+    assert admins == ['"Silva, Julio" <julio@example.com>']
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,7 @@
 import logging
 import re
 import warnings
+from email.utils import formataddr
 from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -328,8 +329,12 @@ if len(ADMIN_NAMES) != len(ADMIN_EMAILS):
         "lists should be the same length.",
         stacklevel=1,
     )
+# Django 6.0 deprecated (name, address) pairs here. One "Name <address>" string per admin keeps the
+# display name, and formataddr() quotes a name that holds a comma or other special characters.
 ADMINS = [
-    (name, email) for name, email in zip_longest(ADMIN_NAMES, ADMIN_EMAILS, fillvalue="") if email
+    formataddr((name, email))
+    for name, email in zip_longest(ADMIN_NAMES, ADMIN_EMAILS, fillvalue="")
+    if email
 ]
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#managers

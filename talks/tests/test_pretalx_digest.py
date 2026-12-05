@@ -91,7 +91,7 @@ class TestDigest:
 
     @override_settings(
         PRETALX_DIGEST_RECIPIENTS=None,
-        ADMINS=[("Ops", "ops-fallback@example.com")],
+        ADMINS=["Ops <ops-fallback@example.com>"],
         DEFAULT_FROM_EMAIL="bot@example.com",
     )
     def test_falls_back_to_admins_when_setting_unset(self) -> None:
@@ -101,7 +101,7 @@ class TestDigest:
 
         maybe_send_digest(changes, _ctx(event=event))
 
-        assert mail.outbox[0].to == ["ops-fallback@example.com"]
+        assert mail.outbox[0].to == ["Ops <ops-fallback@example.com>"]
 
 
 class TestDigestOnlyForNewChanges:
