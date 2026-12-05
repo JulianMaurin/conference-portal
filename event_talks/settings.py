@@ -19,7 +19,10 @@ from django.utils.translation import gettext_lazy as _
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
-from event_talks.sentry_options import data_collection as sentry_data_collection
+from event_talks.sentry_options import (
+    data_collection as sentry_data_collection,
+    drop_feed_tokens as sentry_drop_feed_tokens,
+)
 from utils.log_files import fall_back_to_console
 from utils.log_processors import drop_feed_tokens, drop_request_query_string
 
@@ -1053,4 +1056,5 @@ if SENTRY_DSN:
         # Never include email/user identifiers unless explicitly opted in. Matches the
         # existing LOG_EMAIL_HASH policy elsewhere in the project.
         data_collection=sentry_data_collection(send_pii=SENTRY_SEND_DEFAULT_PII),
+        before_send=sentry_drop_feed_tokens,
     )
