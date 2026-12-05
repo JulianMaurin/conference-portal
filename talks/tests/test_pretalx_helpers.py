@@ -55,6 +55,7 @@ from talks.models import (
     Talk,
 )
 from talks.tests._pretalx_factory import DEFAULT_START, make_speaker, make_submission
+from users.models import CustomUser
 
 
 # ---------------------------------------------------------------------------
@@ -463,6 +464,27 @@ class TestSpeakerHelpers:
         )
         existing.refresh_from_db()
         assert existing.name == "Keep"
+
+    def test_maybe_update_speaker_keeps_a_linked_account(self) -> None:
+        """
+        An account an admin linked while the import ran survives the speaker's update.
+
+        The speaker row in hand was read before the link was saved, so a full save would write its
+        stale ``user`` back.
+        """
+        existing = Speaker.objects.create(name="Old", biography="", avatar="", pretalx_id="L1")
+        account = baker.make(CustomUser)
+        Speaker.objects.filter(pk=existing.pk).update(user=account)
+
+        maybe_update_speaker(
+            existing,
+            _mock_submission_speaker(code="L1", name="New"),
+            _ctx(),
+        )
+
+        refreshed = Speaker.objects.get(pk=existing.pk)
+        assert refreshed.name == "New"
+        assert refreshed.user == account
 
     def test_maybe_update_speaker_noop_when_unchanged(self) -> None:
         """Unchanged speakers never get a spurious UPDATE."""

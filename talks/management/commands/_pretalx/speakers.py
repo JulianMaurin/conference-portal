@@ -100,7 +100,9 @@ def maybe_update_speaker(
     """
     Update *existing* speaker when data differs and flags permit.
 
-    No-ops when ``--no-update`` or ``--dry-run`` is active, or when the fields already match.
+    No-ops when ``--no-update`` or ``--dry-run`` is active, or when the fields already match. Only
+    the fields Pretalx owns are written, so an account an admin linked to the speaker meanwhile
+    (``Speaker.user``) is kept, as the batch upsert keeps it.
     """
     if ctx.no_update:
         ctx.log(
@@ -122,7 +124,7 @@ def maybe_update_speaker(
     existing.name = name
     existing.biography = bio
     existing.avatar = avatar
-    existing.save()
+    existing.save(update_fields=["name", "biography", "avatar"])
     ctx.log(
         f"Updated speaker: {speaker_data.name}",
         VerbosityLevel.DETAILED,
