@@ -62,7 +62,6 @@ def maybe_send_digest(
         message=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=recipients,
-        fail_silently=False,
     )
     _mark_notified(detected_changes)
     return True
