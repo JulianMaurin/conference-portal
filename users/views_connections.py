@@ -23,7 +23,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -35,7 +35,7 @@ from django.views.decorators.http import require_http_methods
 
 from events.models import Event
 from users.adapters_social import DISCORD_PROVIDER
-from users.models import EventAccessGrant, grant_event_access
+from users.pending_access import PendingAccess
 from utils.email_utils import email_for_log, obfuscate_email
 from utils.ratelimit import RateLimit, claim, seconds_until_reset
 
@@ -237,6 +237,8 @@ def _start_email_verification(
         "expires": expires_at,
         "attempts": 0,
         "event_slug": event_slug,
+        # What the ticket answer earns, applied once the code proves the address belongs to them.
+        "access": adapter.pending_access().to_session(),
     }
     _send_add_email_code(email, code, event.name if event else "")
     logger.info("Add-email verification code sent", email=email_for_log(email))
@@ -338,15 +340,8 @@ def confirm_add_email_view(request: HttpRequest) -> HttpResponse:
             )
 
         # Code is valid: create the verified EmailAddress
-        _finalize_add_email(user, email, session_data.get("event_slug", ""))
         del request.session[_ADD_EMAIL_SESSION_KEY]
-
-        messages.success(
-            request,
-            _("Your email address has been verified successfully."),
-            extra_tags="connections",
-        )
-        return redirect("socialaccount_connections")
+        return _complete_add_email(request, user, email, session_data)
 
     return render(
         request,
@@ -356,6 +351,35 @@ def confirm_add_email_view(request: HttpRequest) -> HttpResponse:
             "error": error,
         },
     )
+
+
+def _complete_add_email(
+    request: HttpRequest,
+    user: CustomUser,
+    email: str,
+    session_data: dict[str, Any],
+) -> HttpResponse:
+    """Save the confirmed address and say how it went, then redirect."""
+    try:
+        _finalize_add_email(user, email, PendingAccess.from_session(session_data.get("access")))
+    except IntegrityError:
+        # Another account took the address after step one checked it was free, for example through
+        # the login form while this code was in the mail. The atomic block rolled this account
+        # back, so all that is left is to say why.
+        logger.warning("Add-email address taken meanwhile", email=email_for_log(email))
+        messages.error(
+            request,
+            _("This email address is already in use by another account."),
+            extra_tags="connections",
+        )
+        return redirect("add_email")
+
+    messages.success(
+        request,
+        _("Your email address has been verified successfully."),
+        extra_tags="connections",
+    )
+    return redirect("socialaccount_connections")
 
 
 def _send_add_email_code(email: str, code: str, event_name: str) -> None:
@@ -387,10 +411,14 @@ def _send_add_email_code(email: str, code: str, event_name: str) -> None:
 def _finalize_add_email(
     user: Any,
     email: str,
-    event_slug: str,
+    access: PendingAccess | None,
 ) -> None:
     """
-    Create verified EmailAddress, update user email if needed, link to event.
+    Create verified EmailAddress, update user email if needed, apply what the ticket earned.
+
+    The ticket answer carries more than access to the event: the name, the ticket id, and staff
+    rights. Only the event link used to be applied here, so connecting a ticket email gave none of
+    the rest, unlike logging in with that email.
 
     Atomic because the destructive step comes first: the account's existing primary address is
     demoted before either of the two writes that can fail on a uniqueness constraint. allauth has a
@@ -419,11 +447,7 @@ def _finalize_add_email(
         user.email = email
         user.save(update_fields=["email"])
 
-    # Associate with the selected event
-    if event_slug:
-        event = Event.objects.filter(slug=event_slug, is_active=True).first()
-        if event:
-            # This flow exists to connect a ticket email, so the ticket path is the source.
-            grant_event_access(user, event, EventAccessGrant.Source.TICKET)
+    if access is not None:
+        access.apply(user)
 
     logger.info("Email address verified and added", user_pk=user.pk, email=email_for_log(email))

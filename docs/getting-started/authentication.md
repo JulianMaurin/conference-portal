@@ -176,6 +176,8 @@ user has a verified email that is also recognized by the validation API (that is
 ticket). A Discord-only user can add and verify a ticket email first, through the connections page
 and the add-email flow in
 [`users/views_connections.py`](https://github.com/PioneersHub/conference-portal/blob/main/users/views_connections.py).
+The person then enters the code sent to the new email. At that point the app applies the same ticket
+details as a login with that email: the event link, the ticket id, the name, and staff rights.
 
 ## Admin login with a password
 

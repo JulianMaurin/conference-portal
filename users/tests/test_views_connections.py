@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
+from django.contrib.messages import get_messages
 from django.core import mail as django_mail
 from django.urls import reverse
 from django.utils import timezone
@@ -18,7 +19,9 @@ from model_bakery import baker
 from events.models import Event
 from users.adapters import AccountAdapter
 from users.adapters_social import SocialAccountAdapter
-from users.models import CustomUser
+from users.models import CustomUser, EventAccessGrant
+from users.pending_access import PendingAccess
+from users.ticket_details import TicketDetails
 from users.views_connections import _ADD_EMAIL_SESSION_KEY
 
 
@@ -494,6 +497,7 @@ class TestAddEmailView:
         """Authorized email should store session data and send code."""
         mock_adapter = mock_get_adapter.return_value
         mock_adapter.is_email_authorized.return_value = True
+        mock_adapter.pending_access.return_value = PendingAccess()
         client.force_login(discord_user)
         response = client.post(reverse("add_email"), {"email": "new@example.com"})
         assert response.status_code == HTTPStatus.FOUND
@@ -514,6 +518,7 @@ class TestAddEmailView:
         """The verification code email should include an HTML body with branding."""
         mock_adapter = mock_get_adapter.return_value
         mock_adapter.is_email_authorized.return_value = True
+        mock_adapter.pending_access.return_value = PendingAccess()
         client.force_login(discord_user)
         client.post(reverse("add_email"), {"email": "new@example.com"})
         assert len(django_mail.outbox) == 1
@@ -547,6 +552,7 @@ class TestAddEmailView:
         settings.ADD_EMAIL_RATE_WINDOW = 3600
         mock_adapter = mock_get_adapter.return_value
         mock_adapter.is_email_authorized.return_value = True
+        mock_adapter.pending_access.return_value = PendingAccess()
         client.force_login(discord_user)
 
         for attempt in range(settings.ADD_EMAIL_RATE_LIMIT):
@@ -710,8 +716,13 @@ class TestConfirmAddEmailView:
         client: Any,
         discord_user: CustomUser,
     ) -> None:
-        """If an event slug was stored, the user should be linked to the event."""
+        """The confirmed code applies everything the ticket earned, not just the event link."""
         event = baker.make(Event, slug="test-event", is_active=True)
+        access = PendingAccess(
+            event_id=event.pk,
+            source=EventAccessGrant.Source.TICKET,
+            ticket=TicketDetails(name="Ada Lovelace", ticket_id="T-1", moderates=True),
+        )
         client.force_login(discord_user)
         expires = timezone.now() + timedelta(minutes=5)
         session = client.session
@@ -721,10 +732,15 @@ class TestConfirmAddEmailView:
             "expires": expires.isoformat(),
             "attempts": 0,
             "event_slug": "test-event",
+            "access": access.to_session(),
         }
         session.save()
         client.post(reverse("confirm_add_email"), {"code": "123456"})
+        discord_user.refresh_from_db()
         assert discord_user.events.filter(pk=event.pk).exists()
+        assert list(discord_user.tickets.values_list("ticket_id", flat=True)) == ["T-1"]
+        assert set(discord_user.staff_events.values_list("pk", flat=True)) == {event.pk}
+        assert discord_user.display_name == "Ada Lovelace"
 
     def test_unauthenticated_redirect(self, client: Any) -> None:
         """Unauthenticated users are redirected."""
@@ -773,6 +789,32 @@ class TestConfirmAddEmailView:
         # Still exactly one record for this address (not duplicated).
         rows = EmailAddress.objects.filter(user=discord_user, email="reuse@example.com")
         assert rows.count() == 1
+
+    def test_email_taken_while_confirming(
+        self,
+        client: Any,
+        discord_user: CustomUser,
+    ) -> None:
+        """An account created for the address after the code went out is an error, not a 500."""
+        old = EmailAddress.objects.create(
+            user=discord_user, email=discord_user.email, verified=True, primary=True
+        )
+        client.force_login(discord_user)
+        self._set_session(client, email="race@example.com", code="555555")
+        # The login form creates this account while the user waits for the code.
+        CustomUser.objects.create_user(email="race@example.com", email_verified=False)
+
+        response = client.post(reverse("confirm_add_email"), {"code": "555555"})
+
+        assert response.status_code == HTTPStatus.FOUND
+        assert reverse("add_email") in response.url
+        assert _ADD_EMAIL_SESSION_KEY not in client.session
+        discord_user.refresh_from_db()
+        old.refresh_from_db()
+        assert discord_user.email == "discord-user@example.com"
+        assert old.primary is True
+        messages = [str(m) for m in get_messages(response.wsgi_request)]
+        assert any("already in use" in m for m in messages)
 
 
 # ---------------------------------------------------------------------------
