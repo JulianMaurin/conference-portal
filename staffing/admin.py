@@ -232,6 +232,37 @@ class StationAdmin(admin.ModelAdmin[Station]):
         )
         return [generate, *super().get_urls()]
 
+    @staticmethod
+    def _create_shifts(
+        station: Station,
+        form: ShiftGeneratorForm,
+        roles: list[StaffRole],
+    ) -> tuple[int, int]:
+        """
+        Create the form's shifts at *station* and return how many were new and how many existed.
+
+        A shift with the same start and end at this station is skipped, so a double-clicked submit
+        or a reload of the POST does not create every shift twice. The station row is locked first,
+        so two submits at the same moment cannot both see the shifts as missing.
+        """
+        created = existing = 0
+        with transaction.atomic():
+            Station.objects.select_for_update().filter(pk=station.pk).first()
+            for start, end in form.blocks():
+                if Shift.objects.filter(station=station, start=start, end=end).exists():
+                    existing += 1
+                    continue
+                shift = Shift.objects.create(station=station, start=start, end=end)
+                ShiftRoleSlots.objects.bulk_create(
+                    [
+                        ShiftRoleSlots(shift=shift, role=role, slots=count)
+                        for role in roles
+                        if (count := form.cleaned_data[f"role_{role.pk}"])
+                    ],
+                )
+                created += 1
+        return created, existing
+
     def generate_view(self, request: HttpRequest, station_id: int) -> HttpResponse:
         """Show the generator, and create the shifts it describes."""
         station = get_object_or_404(Station.objects.select_related("event"), pk=station_id)
@@ -247,22 +278,19 @@ class StationAdmin(admin.ModelAdmin[Station]):
         )
         form = ShiftGeneratorForm(request.POST or None, roles=roles)
         if request.method == "POST" and form.is_valid():
-            blocks = form.blocks()
-            with transaction.atomic():
-                for start, end in blocks:
-                    shift = Shift.objects.create(station=station, start=start, end=end)
-                    ShiftRoleSlots.objects.bulk_create(
-                        [
-                            ShiftRoleSlots(shift=shift, role=role, slots=count)
-                            for role in roles
-                            if (count := form.cleaned_data[f"role_{role.pk}"])
-                        ],
-                    )
+            created, existing = self._create_shifts(station, form, roles)
             self.message_user(
                 request,
-                _("%(count)s shifts created.") % {"count": len(blocks)},
+                _("%(count)s shifts created.") % {"count": created},
                 messages.SUCCESS,
             )
+            if existing:
+                self.message_user(
+                    request,
+                    _("%(count)s shifts already existed and were left as they are.")
+                    % {"count": existing},
+                    messages.INFO,
+                )
             return redirect("admin:staffing_station_change", station.pk)
         context = {
             **self.admin_site.each_context(request),

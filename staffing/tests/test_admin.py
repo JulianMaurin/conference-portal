@@ -204,6 +204,33 @@ class TestShiftGenerator:
             ("Badge check", 2)
         }
 
+    def test_a_second_submit_does_not_create_the_shifts_again(
+        self,
+        client: Client,
+        admin_user: CustomUser,
+        station: Station,
+        badge_role: StaffRole,
+    ) -> None:
+        """A double-clicked submit creates only the missing shifts and says the rest existed."""
+        client.force_login(admin_user)
+        url = reverse("admin:staffing_station_generate", args=[station.pk])
+        data = {
+            "date": "2099-05-04",
+            "start": "08:00",
+            "end": "12:00",
+            "block_minutes": "120",
+            f"role_{badge_role.pk}": "1",
+        }
+
+        client.post(url, data)
+        second = client.post(url, {**data, "end": "14:00"}, follow=True)
+
+        starts = Shift.objects.filter(station=station).values_list("start__hour", flat=True)
+        assert sorted(starts) == [8, 10, 12]
+        assert ShiftRoleSlots.objects.count() == len(starts)
+        assert b"1 shifts created." in second.content
+        assert b"2 shifts already existed and were left as they are." in second.content
+
     def test_refuses_a_bad_form(
         self,
         client: Client,
