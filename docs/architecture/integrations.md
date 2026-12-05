@@ -23,8 +23,10 @@ and is built on `httpx2` and `pydantic`:
     validated) and `event()` (a single object). Requests carry the API token (`PRETALX_API_TOKEN`)
     and a `Pretalx-Version` header.
 - Requests are throttled with a simple monotonic-clock rate limiter (default 2 calls per second)
-    because Pretalx rate-limits aggressively. The live fetch is wrapped in exponential-backoff retry
-    (via `tenacity`) for transient transport and HTTP-status errors.
+    because Pretalx rate-limits aggressively. Each request is retried on its own (via `tenacity`)
+    for a network error, a 429, or a 5xx, so a failure on a late page does not fetch the earlier
+    pages again. A 429 waits as long as its `Retry-After` header asks, at most 60 seconds; other
+    errors back off exponentially. All requests share one connection pool.
 - A submission that fails schema validation is skipped with a warning instead of aborting the whole
     import, so one malformed record cannot block a sync.
 - A dev-only on-disk cache (`PICKLE_PRETALX_TALKS`) short-circuits the network call when enabled, so

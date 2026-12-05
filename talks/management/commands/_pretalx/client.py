@@ -12,17 +12,21 @@ import logging
 import pickle  # nosec: B403  # dev-only cache of our own API responses
 import threading
 import time
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import httpx2
 from django.conf import settings
 from pydantic import ValidationError
 from tenacity import (
-    retry,
+    RetryCallState,
+    Retrying,
     retry_if_exception,
     stop_after_attempt,
+    stop_after_delay,
     wait_exponential,
 )
 
@@ -32,6 +36,7 @@ from talks.management.commands._pretalx.types import UNKNOWN_CODE, VerbosityLeve
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from types import TracebackType
 
     from talks.management.commands._pretalx.context import ImportContext
 
@@ -47,6 +52,27 @@ SUBMISSION_EXPAND = "slots,slots.room,speakers,submission_type,track"
 
 #: Filename of the dev-only fetch cache (written under ``settings.BASE_DIR``).
 CACHE_FILENAME = ".pretalx_cache"
+
+#: Seconds before a request to Pretalx gives up. A large event's submissions page can be slow.
+REQUEST_TIMEOUT_SECONDS = 60.0
+
+#: Longest pause before a retry, whatever the backoff or a Retry-After header asks for. The admin's
+#: "Check Pretalx now" button waits for the import, so a retry must not hold it for minutes.
+MAX_RETRY_WAIT_SECONDS = 60
+
+#: Time after which a failing request is not tried again, however many attempts are left. Without
+#: it one page could hold the admin's request for minutes: three timeouts plus two waits.
+RETRY_BUDGET_SECONDS = 120
+
+#: Most pages one fetch follows. A large event fills a few dozen; more means a broken API.
+MAX_PAGES = 500
+
+
+class PaginationError(RuntimeError):
+    """Pretalx sent a ``next`` link that repeats a page, or more pages than any event fills."""
+
+
+_backoff = wait_exponential(multiplier=1, min=1, max=MAX_RETRY_WAIT_SECONDS)
 
 
 def throttle[**P, R](calls: int, seconds: int = 1) -> Callable[[Callable[P, R]], Callable[P, R]]:
@@ -87,21 +113,26 @@ class PretalxClient:
     and :meth:`event` (a single object). Requests carry the API token and version headers and are
     throttled. Submissions that fail validation are skipped with a warning rather than aborting the
     whole fetch, so one malformed record cannot block an import.
+
+    Each request is retried on its own (see :func:`_is_transient`), so a 429 on a late page does not
+    fetch the earlier pages again. All requests share one connection pool; use the client as a
+    context manager, or call :meth:`close`, to release it.
     """
 
     def __init__(
         self,
         api_token: str,
         api_base_url: str = "https://pretalx.com/",
-        timeout: int | None = None,
         *,
         api_version: str = "v1",
         calls_per_second: int = 2,
+        max_retries: int = 3,
     ) -> None:
         self._api_token = api_token
         self._api_base_url = api_base_url if api_base_url.endswith("/") else api_base_url + "/"
         self._api_version = api_version
-        self._timeout = timeout or 60.0
+        self._max_retries = max_retries
+        self._http = httpx2.Client(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=True)
         # ``set_throttling`` is what actually binds ``_get_throttled``; declare the type here.
         self._get_throttled: Callable[..., httpx2.Response]
         #: Codes of the submissions the last :meth:`submissions` call skipped as unparsable
@@ -110,6 +141,21 @@ class PretalxClient:
         #: longer has this talk" apart from "the talk came back but could not be read".
         self.unparsable_codes: list[str] | None = None
         self.set_throttling(calls=calls_per_second, seconds=1)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the shared connection pool."""
+        self._http.close()
 
     def set_throttling(self, calls: int, seconds: int) -> None:
         """Limit outgoing requests to *calls* per *seconds*."""
@@ -127,23 +173,46 @@ class PretalxClient:
 
         url = httpx2.URL(self._api_base_url).join(endpoint).copy_merge_params(params or {})
         logger.debug("GET %s", url)
-        return httpx2.get(url, timeout=self._timeout, headers=headers, follow_redirects=True)
+        return self._http.get(url, headers=headers)
 
     def _get_json(
         self,
         endpoint: str,
         params: httpx2.QueryParams | dict[str, Any] | None = None,
     ) -> JSONDict:
-        """GET *endpoint* through the throttle and return the parsed JSON body."""
-        resp = self._get_throttled(endpoint, params)
-        resp.raise_for_status()
+        """
+        GET *endpoint* through the throttle and return the parsed JSON body.
+
+        A transient failure is retried up to the client's attempt limit, and the last error is
+        raised once that is used up.
+        """
+        for attempt in Retrying(
+            stop=stop_after_attempt(self._max_retries) | stop_after_delay(RETRY_BUDGET_SECONDS),
+            wait=_retry_wait,
+            sleep=_sleep_before_retry,
+            retry=retry_if_exception(_is_transient),
+            reraise=True,
+        ):
+            with attempt:
+                resp = self._get_throttled(endpoint, params)
+                resp.raise_for_status()
         return cast("JSONDict", resp.json())
 
     def _paginate(self, first_page: JSONDict) -> Iterator[JSONDict]:
-        """Yield every result dict across all pages, following ``next`` links."""
+        """
+        Yield every result dict across all pages, following ``next`` links.
+
+        Raises :class:`PaginationError` when a ``next`` link repeats a page or the page count passes
+        ``MAX_PAGES``: a broken API must not keep the import, or the admin's request, going forever.
+        """
         page = first_page
         yield from page["results"]
+        seen: set[str] = set()
         while (next_url := page.get("next")) is not None:
+            if next_url in seen or len(seen) >= MAX_PAGES:
+                msg = f"Pretalx pagination stopped at {next_url}: repeated page or too many pages."
+                raise PaginationError(msg)
+            seen.add(next_url)
             url = httpx2.URL(next_url)
             page = self._get_json(url.path, url.params)
             yield from page["results"]
@@ -201,9 +270,9 @@ def fetch_submissions(
     """
     Return all submissions for *event_slug*, using the dev cache when enabled.
 
-    A cache hit short-circuits before any network call; only the live fetch is wrapped in the
-    exponential-backoff retry (transient transport/HTTP-status errors only). Per-submission schema
-    failures are swallowed inside :meth:`PretalxClient.submissions`, so they are never retried.
+    A cache hit short-circuits before any network call. The client retries each request of the live
+    fetch on its own. Per-submission schema failures are swallowed inside
+    :meth:`PretalxClient.submissions`, so they are never retried.
     """
     cache_file = _cache_path(event_slug) if ctx.use_cache else None
     if cache_file is not None:
@@ -211,7 +280,7 @@ def fetch_submissions(
         if cached is not None:
             return cached
 
-    submissions = _fetch_with_retry(client, event_slug, ctx)
+    submissions = client.submissions(event_slug)
 
     if cache_file is not None:
         _write_cache(cache_file, submissions, ctx)
@@ -234,23 +303,43 @@ def _is_transient(exc: BaseException) -> bool:
     return False
 
 
-def _fetch_with_retry(
-    client: PretalxClient,
-    event_slug: str,
-    ctx: ImportContext,
-) -> list[Submission]:
-    """Fetch with exponential-backoff retry; the original error is re-raised once exhausted."""
+def _sleep_before_retry(seconds: float) -> None:
+    """
+    Pause before a retry.
 
-    @retry(
-        stop=stop_after_attempt(ctx.max_retries),
-        wait=wait_exponential(multiplier=1, min=1, max=60),
-        retry=retry_if_exception(_is_transient),
-        reraise=True,
-    )
-    def _fetch() -> list[Submission]:
-        return client.submissions(event_slug)
+    Separate from the throttle's sleep, so a test can record each one.
+    """
+    time.sleep(seconds)
 
-    return _fetch()
+
+def _retry_wait(retry_state: RetryCallState) -> float:
+    """Wait as long as a 429's Retry-After header asks, or else back off exponentially."""
+    exc = retry_state.outcome.exception() if retry_state.outcome is not None else None
+    if isinstance(exc, httpx2.HTTPStatusError):
+        delay = _retry_after_seconds(exc.response)
+        if delay is not None:
+            return min(delay, MAX_RETRY_WAIT_SECONDS)
+    return _backoff(retry_state)
+
+
+def _retry_after_seconds(response: httpx2.Response) -> float | None:
+    """
+    Return the delay a Retry-After header asks for, or None when it has none we can read.
+
+    The header holds either a number of seconds or an HTTP date. A date in the past means no wait.
+    str.isdigit() also accepts Unicode digits such as a superscript two, which float() rejects, so
+    only ASCII counts as a number.
+    """
+    value = response.headers.get("Retry-After", "").strip()
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        when = parsedate_to_datetime(value)
+    except TypeError, ValueError:
+        return None
+    if when.tzinfo is None:
+        return None
+    return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
 def _cache_path(event_slug: str) -> Path:

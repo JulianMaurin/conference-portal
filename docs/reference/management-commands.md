@@ -88,7 +88,7 @@ When `--api-token` is omitted it uses `PRETALX_API_TOKEN`. The event URL falls b
 | `--no-update`                    | off                              | Skip updating existing talks and speakers. New rows are still created.                                 |
 | `--dry-run`                      | off                              | Simulate the import without saving to the database.                                                    |
 | `--detect-only`                  | off                              | Record diffs as `PendingPretalxChange` rows for admin review without mutating live data.               |
-| `--max-retries`                  | `3`                              | Retries for a network error, a 429, or a 5xx. A 401, 403, or 404 fails at once.                        |
+| `--max-retries`                  | `3`                              | Tries per request (first included) on a network error, a 429, or a 5xx. A 401, 403, or 404 fails.      |
 | `--skip-images`                  | off                              | Skip generating or updating talk social cards. Wins when combined with `--force-images`.               |
 | `--force-images`                 | off                              | Regenerate every existing talk's social card, even when nothing changed. Ignored with `--skip-images`. |
 | `--no-avatars`                   | off                              | Skip downloading and pasting speaker avatars onto social cards.                                        |

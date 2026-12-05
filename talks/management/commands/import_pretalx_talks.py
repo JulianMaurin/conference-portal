@@ -159,25 +159,25 @@ class Command(ProcessingMixin, BaseCommand):
         pretalx_base_url, pretalx_event_slug = split_pretalx_url(pretalx_event_url)
 
         try:
-            pretalx_client = PretalxClient(
+            with PretalxClient(
                 api_token=options["api_token"],
                 api_base_url=pretalx_base_url,
-            )
+                max_retries=ctx.max_retries,
+            ) as pretalx_client:
+                if not ctx.event_name:
+                    maybe_update_event_name(
+                        pretalx_client,
+                        pretalx_event_slug,
+                        event_obj,
+                        ctx,
+                        created=created,
+                    )
 
-            if not ctx.event_name:
-                maybe_update_event_name(
+                submissions = self._fetch_submissions(
                     pretalx_client,
                     pretalx_event_slug,
-                    event_obj,
                     ctx,
-                    created=created,
                 )
-
-            submissions = self._fetch_submissions(
-                pretalx_client,
-                pretalx_event_slug,
-                ctx,
-            )
             # Hand over the client's skipped codes so the vanished-talk check knows this is the
             # full live list. It stays None when the dev cache answered, which skips the check.
             stats = self._process_submissions(

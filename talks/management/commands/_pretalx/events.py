@@ -116,8 +116,8 @@ def maybe_update_event_name(
     Fetch the event name from the API and update the ``Event`` row when freshly created.
 
     Returns the fetched event name (may be empty if unavailable). An existing event keeps its name,
-    so it is not fetched at all: the request has no retry, and a short network error there aborted
-    the whole import over a name it would not have used.
+    so it is not fetched at all: a network error that outlasts the retries there would abort the
+    whole import over a name it would not use.
     """
     if not created:
         return ""
