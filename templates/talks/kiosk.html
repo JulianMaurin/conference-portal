@@ -1,0 +1,125 @@
+{% load static %}
+{% load i18n %}
+{% load svg_tags %}
+{% get_current_language as LANGUAGE_CODE %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="{{ brand_theme_color }}" />
+    <link rel="stylesheet" href="{% static 'css/tailwind.min.css' %}" />
+    <title>
+      {% if focused_room %}
+        {{ focused_room.name }} | {{ brand_title }}
+      {% else %}
+        {% trans "Room Signage" %} | {{ brand_title }}
+      {% endif %}
+    </title>
+    <script src="{% static 'django_htmx/htmx-4.min.js' %}" defer></script>
+    <script src="{% static 'js/site.js' %}" defer></script>
+  </head>
+  <body class="min-h-screen bg-gray-950 text-gray-100 antialiased">
+    <main class="max-w-7xl mx-auto p-6 md:p-10">
+      <div id="kiosk-board"
+           hx-get="{{ request.get_full_path }}"
+           hx-trigger="every 30s, poll-now"
+           hx-swap="innerHTML"
+           data-poll-when-visible>
+        {% partialdef kiosk-board inline %}
+          <header class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-800 pb-6 mb-8">
+            <div>
+              <p class="text-sm uppercase tracking-widest text-blue-400 font-semibold">{{ brand_title }}</p>
+              <h1 class="text-3xl md:text-5xl font-bold text-white mt-1">
+                {% if focused_room %}
+                  {{ focused_room.name }}
+                {% else %}
+                  {% trans "Happening Now & Up Next" %}
+                {% endif %}
+              </h1>
+            </div>
+            <div class="text-right">
+              <p class="text-3xl md:text-4xl font-mono font-bold text-white">{{ kiosk_now|date:"H:i" }}</p>
+              <p class="text-sm text-gray-400">{{ kiosk_now|date:"l, M j" }}</p>
+            </div>
+          </header>
+          {% if room_cards %}
+            <div class="grid gap-6 {% if focused_room %}grid-cols-1{% else %}grid-cols-1 lg:grid-cols-2{% endif %}">
+              {% for card in room_cards %}
+                <section class="rounded-2xl border border-gray-800 bg-gray-900 p-6 md:p-8 flex flex-col gap-6">
+                  {% if not focused_room %}
+                    <div class="flex items-center justify-between gap-3 border-b border-gray-800 pb-4">
+                      <h2 class="text-2xl font-bold text-white">{{ card.room.name }}</h2>
+                      <a href="{% url 'kiosk_room' card.room.pk %}"
+                         class="text-sm text-blue-400 hover:underline">{% trans "Single room view" %}</a>
+                    </div>
+                  {% endif %}
+                  <div>
+                    <div class="flex flex-wrap items-center gap-3 mb-2">
+                      <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider bg-orange-500/20 text-orange-300 border border-orange-500/40">
+                        {% svg 'clock' "h-4 w-4" %}
+                        {% trans "Happening Now" %}
+                      </span>
+                      {% if card.remaining_minutes %}
+                        <span class="text-sm text-orange-300 font-medium">
+                          {% blocktrans count minutes=card.remaining_minutes %}{{ minutes }} min left{% plural %}{{ minutes }} min left{% endblocktrans %}
+                        </span>
+                      {% endif %}
+                    </div>
+                    {% if card.current_talk %}
+                      <p class="{% if focused_room %}text-3xl md:text-5xl{% else %}text-2xl{% endif %} font-bold text-white leading-tight">
+                        {{ card.current_talk.title }}
+                      </p>
+                      {% if card.current_talk.speaker_names %}
+                        <p class="{% if focused_room %}text-xl md:text-2xl{% else %}text-base{% endif %} text-gray-300 mt-2">
+                          {{ card.current_talk.speaker_names }}
+                        </p>
+                      {% endif %}
+                      <p class="text-sm text-gray-400 mt-2">
+                        {{ card.current_talk.start_time|date:"H:i" }} - {{ card.current_talk.end_time|date:"H:i" }}
+                        {% if card.current_talk.track %}| {{ card.current_talk.track }}{% endif %}
+                      </p>
+                    {% else %}
+                      <p class="text-lg text-gray-400">{% trans "No session currently in progress." %}</p>
+                    {% endif %}
+                  </div>
+                  <div class="border-t border-gray-800 pt-5">
+                    <div class="flex flex-wrap items-center gap-3 mb-2">
+                      <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider bg-blue-500/20 text-blue-300 border border-blue-500/40">
+                        {% svg 'calendar' "h-4 w-4" %}
+                        {% trans "Up Next" %}
+                      </span>
+                      {% if card.starts_in_minutes %}
+                        <span class="text-sm text-blue-300 font-medium">
+                          {% blocktrans count minutes=card.starts_in_minutes %}Starts in {{ minutes }} min{% plural %}Starts in {{ minutes }} min{% endblocktrans %}
+                        </span>
+                      {% endif %}
+                    </div>
+                    {% if card.next_talk %}
+                      <p class="{% if focused_room %}text-2xl md:text-3xl{% else %}text-xl{% endif %} font-semibold text-gray-100 leading-snug">
+                        {{ card.next_talk.title }}
+                      </p>
+                      {% if card.next_talk.speaker_names %}
+                        <p class="text-base text-gray-300 mt-1">{{ card.next_talk.speaker_names }}</p>
+                      {% endif %}
+                      <p class="text-sm text-gray-400 mt-1">
+                        {{ card.next_talk.start_time|date:"H:i" }}
+                        {% if card.next_talk.track %}| {{ card.next_talk.track }}{% endif %}
+                      </p>
+                    {% else %}
+                      <p class="text-base text-gray-400">{% trans "No further sessions scheduled." %}</p>
+                    {% endif %}
+                  </div>
+                </section>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="rounded-2xl border border-gray-800 bg-gray-900 p-10 text-center text-gray-400 text-xl">
+              {% trans "No scheduled rooms are available right now." %}
+            </div>
+          {% endif %}
+        {% endpartialdef kiosk-board %}
+      </div>
+    </main>
+  </body>
+</html>

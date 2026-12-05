@@ -16,7 +16,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import Talk
+from talks.models import Room, Talk
 from talks.models_qa import Question
 from talks.models_rating import AttendeeCalendarToken
 from talks.views_ical import sign_saved_calendar_token
@@ -56,6 +56,8 @@ CLOSED_ENDPOINTS = [
 OPEN_ENDPOINTS = [
     ("talk_list", "none"),
     ("schedule", "none"),
+    ("kiosk", "none"),
+    ("kiosk_room", "room"),
     ("upcoming_talks", "none"),
     ("dashboard_stats", "none"),
     ("talk_detail", "pk"),
@@ -75,7 +77,14 @@ def public_talk() -> Talk:
         slug="public-event",
         visibility=Event.Visibility.PUBLIC,
     )
-    return baker.make(Talk, event=event, title="A public talk", start_time=timezone.now())
+    room = baker.make(Room, name="Public Room", event=event)
+    return baker.make(
+        Talk,
+        event=event,
+        room=room,
+        title="A public talk",
+        start_time=timezone.now(),
+    )
 
 
 @pytest.mark.django_db
@@ -127,6 +136,9 @@ def test_endpoint_is_open_to_anonymous(
         url = reverse(url_name, kwargs={"pk": public_talk.pk})
     elif kwarg_kind == "talk":
         url = reverse(url_name, kwargs={"talk_id": public_talk.pk})
+    elif kwarg_kind == "room":
+        assert public_talk.room is not None
+        url = reverse(url_name, kwargs={"room_id": public_talk.room.pk})
     elif kwarg_kind == "signed_token":
         subscriber = baker.make(CustomUser, email="subscriber@example.com", is_active=True)
         token_row = AttendeeCalendarToken.objects.create(user=subscriber)

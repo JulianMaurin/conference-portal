@@ -29,6 +29,7 @@ from .views_ical import (
     saved_talks_ical_view,
     talk_ical_view,
 )
+from .views_kiosk import kiosk_view
 from .views_qa import (
     QuestionCreateView,
     QuestionListView,
@@ -49,6 +50,8 @@ from .views_schedule import schedule_view
 urlpatterns = [
     path("", login_not_required(TalkListView.as_view()), name="talk_list"),
     path("schedule/", login_not_required(schedule_view), name="schedule"),
+    path("kiosk/", login_not_required(kiosk_view), name="kiosk"),
+    path("kiosk/<int:room_id>/", login_not_required(kiosk_view), name="kiosk_room"),
     # The staffing grid lived here when the only role was the session chair. Listed before the
     # talk routes, which would otherwise read "chairs" as a Pretalx code.
     path("chairs/", legacy_chair_grid_redirect, name="chair_grid"),
