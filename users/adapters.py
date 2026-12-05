@@ -54,6 +54,8 @@ _TOKEN_DEFAULT_TTL = 300
 # Versioned cache key so a future change to the stored payload format does not collide with stale
 # values that may still be in Redis from the previous deploy.
 OAUTH_BEARER_CACHE_KEY = "users.adapters.oauth_bearer:v1"
+# Request attribute that carries the login page's event between adapter instances.
+_REQUEST_EVENT_ATTR = "_login_selected_event"
 
 
 @retry(
@@ -216,8 +218,31 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
         return redirect(f"{reverse('account_login')}?error=inactive")
 
     def set_selected_event(self, event: Event | None) -> None:
-        """Store the event selected on the login page for use in authorization checks."""
+        """
+        Store the event selected on the login page for use in authorization checks and mail.
+
+        allauth builds a new adapter for each ``get_adapter()`` call, so an attribute on this
+        instance is gone by the time allauth sends the login-code mail. Every adapter shares the
+        request, so the event is kept there too.
+        """
         self._selected_event = event
+        if self.request is not None:
+            setattr(self.request, _REQUEST_EVENT_ATTR, event)
+
+    def _event_for_mail(self) -> Event | None:
+        """
+        Return the event whose branding the mail should carry, or None for neutral branding.
+
+        This instance first, then the request, where a sibling adapter in the same request set it.
+        Nothing else: the session's event slug outlives the login, so it could brand a mail for an
+        event the user did not pick this time.
+        """
+        if self._selected_event is not None:
+            return self._selected_event
+        if self.request is None:
+            return None
+        event: Event | None = getattr(self.request, _REQUEST_EVENT_ATTR, None)
+        return event
 
     def pending_access(self) -> PendingAccess:
         """
@@ -559,9 +584,9 @@ class AccountAdapter(DefaultAccountAdapter):  # type: ignore[misc]
             int(timeout_minutes) if timeout_minutes.is_integer() else round(timeout_minutes, 1)
         )
         # Inject branding variables from the selected event
-        event = self._selected_event
+        event = self._event_for_mail()
         event_name = event.name if event else ""
-        event_year = str(event.year) if event else ""
+        event_year = str(event.year) if event is not None and event.year is not None else ""
         prefix = f"{event_name} " if event_name else ""
         context.update(
             {
