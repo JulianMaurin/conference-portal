@@ -510,6 +510,11 @@ def assign(
 # --------------------------------------------------------------------------------------------------
 # A volunteer's own duties
 # --------------------------------------------------------------------------------------------------
+def _over_already() -> str:
+    """Return the refusal for a change to a duty that has ended, in the active language."""
+    return _("This is over already.")
+
+
 def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
     """
     Give up one of *user*'s spots because they cannot make it.
@@ -522,7 +527,7 @@ def give_up(user: CustomUser, assignment: Assignment, reason: str) -> Outcome:
         raise PermissionDenied
     duty = duty_of(assignment)
     if duty.end <= timezone.now():
-        return Outcome(error=_("This is over already."))
+        return Outcome(error=_over_already())
     done = Outcome(
         warning=_("Your spot is free again. The organizers will see that you gave it up."),
     )
@@ -618,32 +623,14 @@ def open_now(user: CustomUser, event_id: int | None) -> list[OpenSpot]:
     there already, and not a role that cannot be combined with the one they hold there. A fixed
     number of queries, however many duties are in the window.
     """
-    events = staffing_events(user)
-    if event_id:
-        events = events.filter(pk=event_id)
-    windows = take_windows(events.values_list("pk", flat=True))
-    if not any(windows.values()):
-        return []
-    now = timezone.now()
-    reach = now + timedelta(minutes=max(windows.values()))
-    talks = (
-        staffable_talks(user)
-        .filter(event_id__in=windows, room__isnull=False, start_time__lte=reach, end_time__gt=now)
-        .scheduled()
-        .select_related("room", "event")
-    )
-    shifts = (
-        staffable_shifts(user)
-        .filter(station__event_id__in=windows, start__lte=reach, end__gt=now)
-        .select_related("station__event")
-    )
-    soon = [*(Duty(talk) for talk in talks), *(Duty(shift) for shift in shifts)]
-    duties = [duty for duty in soon if can_take_now(duty, windows[duty.event_id])]
+    duties = _duties_in_take_window(user, event_id)
     if not duties:
         return []
     profiles = {
         profile.event_id: profile
-        for profile in VolunteerProfile.objects.filter(user=user, event_id__in=windows)
+        for profile in VolunteerProfile.objects.filter(
+            user=user, event_id__in={d.event_id for d in duties}
+        )
     }
     known = preferences.declarations(profiles.values(), duties)
     staffing = staffing_for(duties)
@@ -664,16 +651,57 @@ def open_now(user: CustomUser, event_id: int | None) -> list[OpenSpot]:
         fit = known.fit(profile.pk, duty)
         rows = staffing[duty.key]
         held = [row.role for row in rows if row.held_by(user.pk)]
-        for row in rows:
-            role = row.role
-            if row.first_open is None or role in held or not fit.is_candidate_for(role.pk):
-                continue
-            if held and (not role.combinable or any(not h.combinable for h in held)):
-                continue
-            if fit.choice(role.pk) is None and known.role_level(profile.pk, role.pk) == Level.NEVER:
-                continue
-            found.append(OpenSpot(duty, role, row.first_open))
+        found.extend(
+            OpenSpot(duty, row.role, row.first_open)
+            for row in rows
+            if row.first_open is not None
+            and _could_take(row.role, held, fit, known.role_level(profile.pk, row.role.pk))
+        )
     return found
+
+
+def _duties_in_take_window(user: CustomUser, event_id: int | None) -> list[Duty]:
+    """Return the duties *user* may see that are inside their event's take window right now."""
+    events = staffing_events(user)
+    if event_id:
+        events = events.filter(pk=event_id)
+    windows = take_windows(events.values_list("pk", flat=True))
+    if not any(windows.values()):
+        return []
+    now = timezone.now()
+    reach = now + timedelta(minutes=max(windows.values()))
+    talks = (
+        staffable_talks(user)
+        .filter(event_id__in=windows, room__isnull=False, start_time__lte=reach, end_time__gt=now)
+        .scheduled()
+        .select_related("room", "event")
+    )
+    shifts = (
+        staffable_shifts(user)
+        .filter(station__event_id__in=windows, start__lte=reach, end__gt=now)
+        .select_related("station__event")
+    )
+    soon = [*(Duty(talk) for talk in talks), *(Duty(shift) for shift in shifts)]
+    return [duty for duty in soon if can_take_now(duty, windows[duty.event_id])]
+
+
+def _could_take(
+    role: StaffRole,
+    held: list[StaffRole],
+    fit: preferences.Fit,
+    role_level: int,
+) -> bool:
+    """
+    Return whether a volunteer could take an open slot of *role* in a duty.
+
+    Not a role they hold there already, nor one their declarations rule out, nor one that cannot be
+    combined with what they hold there, nor a role they marked "Never" unless they asked for it.
+    """
+    if role in held or not fit.is_candidate_for(role.pk):
+        return False
+    if held and (not role.combinable or any(not h.combinable for h in held)):
+        return False
+    return not (fit.choice(role.pk) is None and role_level == Level.NEVER)
 
 
 def wish_conflict(user: CustomUser, duty: Duty) -> str | None:
@@ -707,7 +735,7 @@ def _replaced_warning(replaced: list[Duty]) -> str | None:
 def _ask_refusal(user: CustomUser, duty: Duty, role: StaffRole | None) -> str | None:
     """Return why *user* cannot ask for *duty* (in *role*) or plan to watch it, or None."""
     if duty.end <= timezone.now():
-        return _("This is over already.")
+        return _over_already()
     if (
         role is not None
         and Assignment.objects.filter(
@@ -781,7 +809,7 @@ def choose(user: CustomUser, duty: Duty, choice: str) -> Outcome:
         profile = preferences.get_or_create_profile(user, duty.event)
         return Outcome(warning=_replaced_warning(preferences.set_wish(profile, duty, AUDIENCE)))
     if duty.end <= timezone.now():
-        return Outcome(error=_("This is over already."))
+        return Outcome(error=_over_already())
     profile = preferences.get_or_create_profile(user, duty.event)
     level = int(choice) if choice else None
     if preferences.set_duty_level(profile, duty, level):
