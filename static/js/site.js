@@ -120,15 +120,19 @@
   });
 
   // ── HTMX error fragments ────────────────────────────────────────────────────────────────────
-  // HTMX discards the body of a 4xx response by default, so a server-rendered error message never
-  // reaches the page and the form appears to do nothing. Swap the ones that carry a fragment meant
-  // for the page. Keyed on the header rather than on the status code: keyed on the code, every
-  // htmx control would swap whatever a 4xx returned (Django's full 404 page into a bookmark
-  // button, the CSRF failure page into the rating widget). Only views that send this header built
-  // a body worth showing, and they send HX-Retarget/HX-Reswap/HX-Reselect with it.
+  // HTMX discards the body of a 4xx or 5xx response by default, so a server-rendered error message
+  // never reaches the page and the form appears to do nothing. Swap the ones that carry a fragment
+  // meant for the page. Keyed on the header rather than on the status code: keyed on the code,
+  // every htmx control would swap whatever an error returned (Django's full 404 page into a
+  // bookmark button, the CSRF failure page into the rating widget). Only views that send this
+  // header built a body worth showing, and they send HX-Retarget/HX-Reswap/HX-Reselect with it.
+  // Any error status counts, because a view may report its own failure as a 500 (a rating that
+  // could not be saved), and that message has to show up too.
   document.body.addEventListener('htmx:beforeSwap', function (event) {
     var xhr = event.detail.xhr;
-    if (xhr.status >= 400 && xhr.status < 500 && xhr.getResponseHeader('HX-Qa-Error')) {
+    var hasErrorFragment =
+      xhr.getResponseHeader('HX-Qa-Error') || xhr.getResponseHeader('HX-Error-Fragment');
+    if (xhr.status >= 400 && hasErrorFragment) {
       event.detail.shouldSwap = true;
       event.detail.isError = false;
     }
@@ -193,7 +197,8 @@
   // Highlight every cell of a block while any of its talks is hovered.
   function setBlockHover(block, on) {
     if (!block) { return; }
-    document.querySelectorAll('.chair-cell[data-block="' + block + '"]').forEach(function (cell) {
+    var safeBlock = globalThis.CSS && globalThis.CSS.escape ? globalThis.CSS.escape(block) : block;
+    document.querySelectorAll('.chair-cell[data-block="' + safeBlock + '"]').forEach(function (cell) {
       cell.classList.toggle('chair-block-hover', on);
     });
   }

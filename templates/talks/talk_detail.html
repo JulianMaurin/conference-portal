@@ -299,13 +299,26 @@
         hint.hidden = false;
       }
 
+      let liveTimer = null;
+
       function showLivePosition() {
+        if (!document.body.contains(iframe)) {
+          if (liveTimer !== null) {
+            clearInterval(liveTimer);
+            liveTimer = null;
+          }
+          return;
+        }
         player.getSeekable().then(function(ranges) {
           if (!ranges.length) {
             return;
           }
           // Each range is a [start, end] pair; the last end is the live edge.
           const liveEdge = ranges[ranges.length - 1][1];
+          if (liveEdge <= offset) {
+            // The live stream has not reached this talk's offset yet; keep the initial hint.
+            return;
+          }
           const position = formatBack(liveEdge - offset);
           hint.textContent = hint.dataset.liveTemplate.replace('__POS__', position);
         }).catch(function() {
@@ -325,7 +338,7 @@
         }
         showHint();
         showLivePosition();
-        setInterval(showLivePosition, 1000);
+        liveTimer = setInterval(showLivePosition, 1000);
       }).catch(function() {
         // Without a duration the page cannot tell live from recorded, so it leaves the button.
       });

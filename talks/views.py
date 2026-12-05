@@ -384,12 +384,14 @@ class TalkListView(ListView[Talk]):
             else set()
         )
 
-        # Determine whether rating summaries are visible to this user
+        # Rating summary visibility: overall for the selected event, and per talk for ?event=all.
         selected_event = self._resolve_selected_event()
         context["show_rating_summary"] = _can_see_rating_summary(
             self.request.user,
             selected_event,
         )
+        for talk in context["talks"]:
+            talk.show_rating_summary = _can_see_rating_summary(self.request.user, talk.event)
         context["is_htmx_request"] = is_htmx_request(self.request)
 
         # Cache streamings for the rows actually rendered to dodge per-row queries

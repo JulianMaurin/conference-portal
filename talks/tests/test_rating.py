@@ -983,6 +983,48 @@ class TestRatingVisibilityListView:
         response = client.get(url)
         assert response.context["show_rating_summary"] is True
 
+    def test_all_events_evaluates_rating_summary_per_talk(
+        self,
+        client: Client,
+        user: CustomUser,
+        event_hidden_ratings: Event,
+        event_visible_ratings: Event,
+    ) -> None:
+        """With ?event=all, talks from visible events show ratings while hidden ones stay hidden."""
+        hidden_talk = baker.make(Talk, event=event_hidden_ratings, start_time=timezone.now())
+        visible_talk = baker.make(Talk, event=event_visible_ratings, start_time=timezone.now())
+        user.events.add(event_hidden_ratings, event_visible_ratings)
+        client.force_login(user)
+
+        response = client.get(reverse("talk_list"), {"event": "all"})
+        by_pk = {t.pk: t.show_rating_summary for t in response.context["talks"]}
+        assert by_pk[visible_talk.pk] is True
+        assert by_pk[hidden_talk.pk] is False
+
+    def test_htmx_rating_error_sets_swap_headers(
+        self,
+        client: Client,
+        user: CustomUser,
+        event_visible_ratings: Event,
+    ) -> None:
+        """Invalid HTMX ratings send HX-Error-Fragment and retarget to #rating-error."""
+        talk = baker.make(
+            Talk,
+            event=event_visible_ratings,
+            start_time=timezone.now() - timedelta(hours=1),
+        )
+        user.events.add(event_visible_ratings)
+        client.force_login(user)
+
+        response = client.post(
+            reverse("rate_talk", args=[talk.pk]),
+            {"score": "99"},
+            headers={"HX-Request": "true"},
+        )
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert response.headers["HX-Error-Fragment"] == "1"
+        assert response.headers["HX-Retarget"] == "#rating-error"
+
 
 @pytest.mark.django_db
 class TestRatingVisibilityStatsEndpoint:

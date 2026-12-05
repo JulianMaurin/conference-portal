@@ -202,7 +202,7 @@
                 {{ talk.title|highlight:search_options }}
               </a>
               <p class="text-muted text-sm">{{ talk.speaker_names|highlight:search_options }}</p>
-              {% if show_rating_summary %}
+              {% if talk.show_rating_summary %}
                 <div class="mt-1">{% star_rating talk.average_rating talk.rating_count %}</div>
               {% endif %}
               <div class="mt-2 flex flex-wrap gap-2 text-sm">

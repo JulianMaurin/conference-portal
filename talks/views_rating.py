@@ -18,6 +18,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
@@ -47,7 +48,14 @@ def _rating_error_response(
 ) -> HttpResponse:
     """Return an error response for rating operations (HTMX fragment or redirect)."""
     if is_htmx:
-        return HttpResponse(message, status=status)
+        response = HttpResponse(
+            format_html('<p class="alert-error text-sm mt-2">{}</p>', message),
+            status=status,
+        )
+        response["HX-Error-Fragment"] = "1"
+        response["HX-Retarget"] = "#rating-error"
+        response["HX-Reswap"] = "innerHTML"
+        return response
     messages.error(request, message)
     return redirect("talk_detail", pk=talk_id)
 
