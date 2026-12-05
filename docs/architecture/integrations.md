@@ -149,5 +149,6 @@ loggers (`event_talks`, `users`, `talks`, `auth`) have their levels controlled b
 Email addresses are never logged in clear text. `utils/email_utils.py` provides `hash_email()` (a
 SHA-256 hex digest) and `obfuscate_email()` (a masked form for display), and `LOG_EMAIL_HASH`
 (default on) keeps log records using the hashed form. The same privacy stance carries over to
-Sentry: when `SENTRY_DSN` is set, `send_default_pii` defaults to off so user identifiers are not
-sent unless explicitly opted in.
+Sentry: when `SENTRY_DSN` is set, `SENTRY_SEND_DEFAULT_PII` defaults to off. The SDK's
+`data_collection` option then sends no user identity, no cookies, and no request bodies
+(`event_talks/sentry_options.py`), unless explicitly opted in.

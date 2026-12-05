@@ -204,8 +204,8 @@ Attendee emails are personal data, so the project avoids writing them in the cle
 - **Masked in public output.** Where an email might be shown to other users (for example a Q&A
     author line falling back to the email), `obfuscate_email()` masks it, turning
     `john.doe@example.com` into `j***e@e***e.com`.
-- **Sentry.** `SENTRY_SEND_DEFAULT_PII` defaults to `False`, so user identifiers are not sent to
-    Sentry unless explicitly enabled.
+- **Sentry.** `SENTRY_SEND_DEFAULT_PII` defaults to `False`, so user identifiers, cookies, and
+    request bodies are not sent to Sentry unless explicitly enabled.
 
 ## Test users in development
 

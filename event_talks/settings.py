@@ -16,6 +16,8 @@ from django.utils.translation import gettext_lazy as _
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
+from event_talks.sentry_options import data_collection as sentry_data_collection
+
 
 # Monkeypatch Django classes to support generic type parameters at runtime
 # (e.g., ModelForm[CustomUser], QuerySet[CustomUser]). Required for django-stubs.
@@ -939,5 +941,5 @@ if SENTRY_DSN:
         ],
         # Never include email/user identifiers unless explicitly opted in. Matches the
         # existing LOG_EMAIL_HASH policy elsewhere in the project.
-        send_default_pii=SENTRY_SEND_DEFAULT_PII,
+        data_collection=sentry_data_collection(send_pii=SENTRY_SEND_DEFAULT_PII),
     )

@@ -299,12 +299,12 @@ The app renders talk social cards with a font that you can change.
 
 If no DSN is set, the app does not start Sentry, so development and test runs send nothing.
 
-| Variable                    | Default                                   | Purpose                                                       |
-| --------------------------- | ----------------------------------------- | ------------------------------------------------------------- |
-| `SENTRY_DSN`                | empty                                     | Sentry project DSN. Leave blank to disable Sentry.            |
-| `SENTRY_ENVIRONMENT`        | `production`, `development` in debug mode | Environment tag reported to Sentry.                           |
-| `SENTRY_TRACES_SAMPLE_RATE` | `0.0`                                     | Performance trace sampling rate (errors are always captured). |
-| `SENTRY_SEND_DEFAULT_PII`   | `False`                                   | Whether to send user identifiers. Off by default for privacy. |
+| Variable                    | Default                                   | Purpose                                                                                    |
+| --------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `SENTRY_DSN`                | empty                                     | Sentry project DSN. Leave blank to disable Sentry.                                         |
+| `SENTRY_ENVIRONMENT`        | `production`, `development` in debug mode | Environment tag reported to Sentry.                                                        |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0.0`                                     | Performance trace sampling rate (errors are always captured).                              |
+| `SENTRY_SEND_DEFAULT_PII`   | `False`                                   | Whether to send user identifiers, cookies, and request bodies. Off by default for privacy. |
 
 ## Security and cookies
 
