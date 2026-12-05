@@ -30,7 +30,7 @@ services:
     # Shared cache. The Q&A rate limiter counts per account here, and the allauth OAuth bearer
     # token is cached here too; both need a backend common to every worker, which the default
     # per-process local memory cache is not.
-    image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     container_name: ${CONTAINER_PREFIX}-redis
     restart: unless-stopped
     # Cache-only, so persistence is off: losing the contents on restart costs at most a reset
