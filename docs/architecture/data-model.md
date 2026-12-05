@@ -263,7 +263,8 @@ Key fields:
 - `talk` - the local talk it targets (`on_delete=SET_NULL`, null for a CREATE).
 - `kind` - `create`, `update`, or `delete`.
 - `field_diffs` - per-field `{field: {old, new}}` JSON; empty for create/delete.
-- `speaker_diffs` - speaker many-to-many JSON `{added: [...], removed: [...]}`.
+- `speaker_diffs` - speaker JSON `{added: [...], removed: [...], updated: [...]}`. `updated` lists
+    the speakers on both sides whose name, biography, or avatar changed, with old and new values.
 - `pretalx_payload` - a self-contained snapshot of the new values, so applying does not need a fresh
     Pretalx fetch.
 - `first_detected_at`, `last_detected_at`, `applied_at`/`applied_by`, `dismissed_at`/`dismissed_by`.

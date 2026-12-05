@@ -191,26 +191,25 @@ def _sync_speakers(
     speaker_diffs: dict[str, list[dict[str, Any]]],
     payload: dict[str, Any],
 ) -> None:
-    """Add new speakers (creating them on the fly if needed) and remove dropped ones."""
+    """
+    Add new speakers, remove dropped ones, and bring changed speaker profiles up to date.
+
+    The profile comes from the payload snapshot, so it matches what was detected even if Pretalx has
+    moved on since.
+    """
     added = speaker_diffs.get("added", [])
     removed = speaker_diffs.get("removed", [])
-    if not added and not removed:
+    updated = speaker_diffs.get("updated", [])
+    if not added and not removed and not updated:
         return
 
     speakers_lookup = {sp["code"]: sp for sp in payload.get("speakers", []) if "code" in sp}
 
     for sp in added:
-        code = sp["code"]
-        snapshot = speakers_lookup.get(code, sp)
-        speaker, _ = Speaker.objects.get_or_create(
-            pretalx_id=code,
-            defaults={
-                "name": snapshot.get("name", ""),
-                "biography": snapshot.get("biography") or "",
-                "avatar": snapshot.get("avatar_url") or "",
-            },
-        )
-        talk.speakers.add(speaker)
+        talk.speakers.add(_upsert_speaker(speakers_lookup.get(sp["code"], sp)))
+
+    for sp in updated:
+        _upsert_speaker(speakers_lookup.get(sp["code"], sp))
 
     if removed:
         codes_to_remove = [sp["code"] for sp in removed if "code" in sp]
@@ -221,18 +220,26 @@ def _sync_speakers(
 def _attach_speakers(talk: Talk, speakers: list[dict[str, Any]]) -> None:
     """Resolve or create each speaker in *speakers* and attach to *talk*."""
     for sp in speakers:
-        code = sp.get("code")
-        if not code:
-            continue
-        speaker, _ = Speaker.objects.get_or_create(
-            pretalx_id=code,
-            defaults={
-                "name": sp.get("name", ""),
-                "biography": sp.get("biography") or "",
-                "avatar": sp.get("avatar_url") or "",
-            },
-        )
-        talk.speakers.add(speaker)
+        if sp.get("code"):
+            talk.speakers.add(_upsert_speaker(sp))
+
+
+def _upsert_speaker(snapshot: dict[str, Any]) -> Speaker:
+    """
+    Return the speaker for *snapshot*, created or brought up to date from it.
+
+    Updating an existing speaker matches the direct import, which writes the profile on every run.
+    ``get_or_create`` here left a speaker who already existed with an old name or photo.
+    """
+    speaker, _ = Speaker.objects.update_or_create(
+        pretalx_id=snapshot["code"],
+        defaults={
+            "name": snapshot.get("name", ""),
+            "biography": snapshot.get("biography") or "",
+            "avatar": snapshot.get("avatar_url") or "",
+        },
+    )
+    return speaker
 
 
 # ------------------------------------------------------------------

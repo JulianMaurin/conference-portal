@@ -1192,8 +1192,18 @@ class TestDetectOnlyMode:
         mock_submission.state = State.confirmed
         pretalx_url = "https://pretalx.com/evt"
         room = Room.objects.create(name="Main Hall", event=event)
-        speaker1 = Speaker.objects.create(name="John Cleese", pretalx_id="SPK001")
-        speaker2 = Speaker.objects.create(name="Eric Idle", pretalx_id="SPK002")
+        speaker1 = Speaker.objects.create(
+            name="John Cleese",
+            pretalx_id="SPK001",
+            biography="Speaker bio",
+            avatar="https://example.com/avatar.jpg",
+        )
+        speaker2 = Speaker.objects.create(
+            name="Eric Idle",
+            pretalx_id="SPK002",
+            biography="Another bio",
+            avatar="https://example.com/avatar2.jpg",
+        )
 
         # Build a Talk that matches the mock_submission exactly.
         talk = Talk.objects.create(
@@ -1584,8 +1594,18 @@ class TestObsoletePendingChangesAreClosed:
             event=event,
         )
         talk.speakers.add(
-            Speaker.objects.create(name="John Cleese", pretalx_id="SPK001"),
-            Speaker.objects.create(name="Eric Idle", pretalx_id="SPK002"),
+            Speaker.objects.create(
+                name="John Cleese",
+                pretalx_id="SPK001",
+                biography="Speaker bio",
+                avatar="https://example.com/avatar.jpg",
+            ),
+            Speaker.objects.create(
+                name="Eric Idle",
+                pretalx_id="SPK002",
+                biography="Another bio",
+                avatar="https://example.com/avatar2.jpg",
+            ),
         )
         return talk
 

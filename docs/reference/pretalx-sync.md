@@ -159,7 +159,9 @@ Each row carries:
 - `event`, `pretalx_code`, `kind` (`create` / `update` / `delete`).
 - `talk` FK (`null` for `create`, set to `null` on `delete`).
 - `field_diffs` - `{field: {"old": ..., "new": ...}}` for update.
-- `speaker_diffs` - `{"added": [...], "removed": [...]}`.
+- `speaker_diffs` - `{"added": [...], "removed": [...], "updated": [...]}`. "updated" lists the
+    speakers on both sides whose name, biography, or avatar changed, with the old and new values.
+    Applying the row writes the new profile, as a direct import does on every run.
 - `pretalx_payload` - a snapshot rich enough to apply later without going back to Pretalx.
 - `first_detected_at`, `last_detected_at`, `applied_at`, `applied_by`, `dismissed_at`,
     `dismissed_by`.

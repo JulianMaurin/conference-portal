@@ -7,7 +7,9 @@ from model_bakery import baker
 
 from events.models import Event
 from talks.management.commands._pretalx.apply import apply_change
+from talks.management.commands._pretalx.pending import diff_speakers
 from talks.models import PendingPretalxChange, Room, Speaker, Talk
+from talks.tests._pretalx_factory import make_speaker
 
 
 pytestmark = pytest.mark.django_db
@@ -304,3 +306,104 @@ class TestApplyCreateRefusesDuplicates:
         change.refresh_from_db()
         assert change.is_pending
         assert Talk.objects.filter(event=event).count() == 1
+
+
+class TestSpeakerProfileChanges:
+    """Detect-only mode carries speaker renames, biographies and photos through to apply."""
+
+    def _talk_with_speaker(self) -> tuple[Talk, Speaker]:
+        talk = baker.make(Talk, event=_make_event())
+        speaker = Speaker.objects.create(
+            pretalx_id="SPK1", name="Old Name", biography="Old bio", avatar="https://a/old.jpg"
+        )
+        talk.speakers.add(speaker)
+        return talk, speaker
+
+    def test_detect_reports_a_changed_profile(self) -> None:
+        """A speaker on both sides with a new name and photo shows up under "updated"."""
+        talk, _ = self._talk_with_speaker()
+        fresh = make_speaker("SPK1", "New Name", "Old bio", "https://a/new.jpg")
+
+        diffs = diff_speakers(talk, [fresh])
+
+        assert diffs["added"] == diffs["removed"] == []
+        assert diffs["updated"] == [
+            {
+                "code": "SPK1",
+                "name": "New Name",
+                "fields": {
+                    "name": {"old": "Old Name", "new": "New Name"},
+                    "avatar": {"old": "https://a/old.jpg", "new": "https://a/new.jpg"},
+                },
+            },
+        ]
+
+    def test_unchanged_profile_reports_nothing(self) -> None:
+        """The same profile is not a change, so no pending row is written for it."""
+        talk, _ = self._talk_with_speaker()
+        same = make_speaker("SPK1", "Old Name", "Old bio", "https://a/old.jpg")
+
+        assert diff_speakers(talk, [same]) == {"added": [], "removed": [], "updated": []}
+
+    def test_apply_updates_the_profile_and_says_so(self) -> None:
+        """Applying the row writes the new profile; the summary names the change."""
+        talk, speaker = self._talk_with_speaker()
+        change = PendingPretalxChange.objects.create(
+            event=talk.event,
+            pretalx_code="UPD-SPK",
+            talk=talk,
+            kind=PendingPretalxChange.Kind.UPDATE,
+            field_diffs={},
+            speaker_diffs={
+                "added": [],
+                "removed": [],
+                "updated": [{"code": "SPK1", "name": "New Name", "fields": {}}],
+            },
+            pretalx_payload={
+                "speakers": [
+                    {
+                        "code": "SPK1",
+                        "name": "New Name",
+                        "biography": "New bio",
+                        "avatar_url": "https://a/new.jpg",
+                    },
+                ],
+            },
+        )
+        assert "~1 speaker profile(s)" in change.summarize()
+
+        apply_change(change)
+
+        speaker.refresh_from_db()
+        assert (speaker.name, speaker.biography, speaker.avatar) == (
+            "New Name",
+            "New bio",
+            "https://a/new.jpg",
+        )
+
+    def test_create_refreshes_an_existing_speaker(self) -> None:
+        """A new talk by a known speaker brings their profile up to date, like a direct import."""
+        _, speaker = self._talk_with_speaker()
+        change = PendingPretalxChange.objects.create(
+            event=_make_event_two(),
+            pretalx_code="NEW-SPK",
+            kind=PendingPretalxChange.Kind.CREATE,
+            pretalx_payload={
+                "title": "Second talk",
+                "start_time": datetime(2026, 4, 29, 10, 0, tzinfo=UTC).isoformat(),
+                "pretalx_link": "https://pretalx/talk/NEW-SPK",
+                "speakers": [
+                    {"code": "SPK1", "name": "New Name", "biography": "", "avatar_url": ""}
+                ],
+            },
+        )
+
+        apply_change(change)
+
+        speaker.refresh_from_db()
+        assert speaker.name == "New Name"
+
+
+def _make_event_two() -> Event:
+    """Return a second event, for a change that must not collide with the first one's talks."""
+    return Event.objects.create(slug="evt2", name="Evt2", year=2099)

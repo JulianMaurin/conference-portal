@@ -29,26 +29,63 @@ if TYPE_CHECKING:
 # ------------------------------------------------------------------
 
 
+#: Speaker fields a detect run compares, as (model field, ``SubmissionSpeaker`` attribute). The same
+#: three that a direct import writes in ``batch_create_or_update_speakers``.
+_SPEAKER_PROFILE_FIELDS: tuple[tuple[str, str], ...] = (
+    ("name", "name"),
+    ("biography", "biography"),
+    ("avatar", "avatar_url"),
+)
+
+
 def diff_speakers(
     talk: Talk | None,
     submission_speakers: list[SubmissionSpeaker],
-) -> dict[str, list[dict[str, str]]]:
+) -> dict[str, list[dict[str, Any]]]:
     """
-    Return the symmetric difference between *talk*'s speakers and *submission_speakers*.
+    Return how *talk*'s speakers differ from *submission_speakers*.
 
-    Read-only: never touches the database. Output shape is
-    ``{"added": [{"code", "name"}, ...], "removed": [{"code", "name"}, ...]}``, with empty lists
-    when nothing changed. *talk* may be ``None`` for the CREATE case (every speaker counts as
-    "added").
+    Read-only: never touches the database. Output shape is ``{"added": [{"code", "name"}, ...],
+    "removed": [{"code", "name"}, ...], "updated": [{"code", "name", "fields"}, ...]}``, with empty
+    lists when nothing changed. "updated" holds the speakers on both sides whose profile changed,
+    with ``fields`` as ``{field: {"old", "new"}}``; without it, a detect-only deployment never saw a
+    speaker rename, a new biography or a new photo. *talk* may be ``None`` for the CREATE case
+    (every speaker counts as "added").
     """
-    current: dict[str, str] = {}
+    current: dict[str, dict[str, str]] = {}
     if talk is not None and talk.pk is not None:
-        current = dict(talk.speakers.values_list("pretalx_id", "name"))
+        for pretalx_id, *values in talk.speakers.values_list(
+            "pretalx_id", *(field for field, _ in _SPEAKER_PROFILE_FIELDS)
+        ):
+            current[pretalx_id] = dict(
+                zip((field for field, _ in _SPEAKER_PROFILE_FIELDS), values, strict=True)
+            )
     new: dict[str, str] = {sp.code: sp.name for sp in submission_speakers}
 
     added = [{"code": code, "name": name} for code, name in new.items() if code not in current]
-    removed = [{"code": code, "name": name} for code, name in current.items() if code not in new]
-    return {"added": added, "removed": removed}
+    removed = [
+        {"code": code, "name": stored["name"]}
+        for code, stored in current.items()
+        if code not in new
+    ]
+    updated = [
+        {"code": sp.code, "name": sp.name, "fields": changes}
+        for sp in submission_speakers
+        if sp.code in current and (changes := _speaker_changes(current[sp.code], sp))
+    ]
+    return {"added": added, "removed": removed, "updated": updated}
+
+
+def _speaker_changes(
+    stored: dict[str, str], speaker: SubmissionSpeaker
+) -> dict[str, dict[str, str]]:
+    """Return ``{field: {"old", "new"}}`` for each profile field Pretalx changed."""
+    changes: dict[str, dict[str, str]] = {}
+    for field, attribute in _SPEAKER_PROFILE_FIELDS:
+        fresh = getattr(speaker, attribute, "") or ""
+        if (stored[field] or "") != fresh:
+            changes[field] = {"old": stored[field] or "", "new": fresh}
+    return changes
 
 
 def serialize_field_diffs(
@@ -193,7 +230,7 @@ def record_pending_change(  # noqa: PLR0913
     kind: str,
     talk: Talk | None,
     field_diffs: dict[str, dict[str, Any]],
-    speaker_diffs: dict[str, list[dict[str, str]]],
+    speaker_diffs: dict[str, list[dict[str, Any]]],
     pretalx_payload: dict[str, Any],
 ) -> tuple[PendingPretalxChange, bool]:
     """

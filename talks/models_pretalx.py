@@ -205,10 +205,13 @@ class PendingPretalxChange(models.Model):
         speaker_bits: list[str] = []
         added: list[dict[str, Any]] = self.speaker_diffs.get("added", [])
         removed: list[dict[str, Any]] = self.speaker_diffs.get("removed", [])
+        updated: list[dict[str, Any]] = self.speaker_diffs.get("updated", [])
         if added:
             speaker_bits.append(f"+{len(added)} speaker(s)")
         if removed:
             speaker_bits.append(f"-{len(removed)} speaker(s)")
+        if updated:
+            speaker_bits.append(f"~{len(updated)} speaker profile(s)")
         change_bits = [*fields, *speaker_bits]
         joined = ", ".join(change_bits) if change_bits else "no field changes"
         talk_title = self.talk.title if self.talk else self.pretalx_code

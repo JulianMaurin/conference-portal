@@ -372,7 +372,7 @@ class ProcessingMixin(LoggingMixin):
                 kind=PendingPretalxChange.Kind.DELETE,
                 talk=existing_talk,
                 field_diffs={},
-                speaker_diffs={"added": [], "removed": []},
+                speaker_diffs={"added": [], "removed": [], "updated": []},
                 pretalx_payload={"pretalx_link": data.pretalx_link, "title": data.title},
             )
             self._detected_changes.append(change)
@@ -453,7 +453,7 @@ class ProcessingMixin(LoggingMixin):
         """
         field_diffs = serialize_field_diffs(existing_talk, data, ctx)
         speaker_diffs = diff_speakers(existing_talk, speakers)
-        if not field_diffs and not speaker_diffs["added"] and not speaker_diffs["removed"]:
+        if not field_diffs and not any(speaker_diffs.values()):
             ctx.log(
                 f"No changes for existing talk: {data.title}",
                 VerbosityLevel.DETAILED,
