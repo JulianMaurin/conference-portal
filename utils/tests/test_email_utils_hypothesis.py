@@ -4,6 +4,7 @@ import hashlib
 from typing import TYPE_CHECKING
 
 from hypothesis import (
+    assume,
     given,
     strategies as st,
 )
@@ -40,12 +41,11 @@ class TestMaskTokenProperties:
         assert result[0] == token[0]
         assert result[-1] == token[-1]
 
-    @given(st.text(min_size=1, max_size=200))
+    @given(st.text(min_size=3, max_size=200))
     def test_never_leaks_middle_chars(self, token: str) -> None:
         """No character from positions 1..-2 appears in the output."""
         stripped = token.strip()
-        if len(stripped) <= 2:  # noqa: PLR2004
-            return  # first/last overlap, nothing to check
+        assume(len(stripped) > 2)  # noqa: PLR2004
         result = _mask_token(token)
         visible_middle = result[1:-1]
         assert all(ch == "*" for ch in visible_middle)
@@ -87,21 +87,21 @@ class TestObfuscateEmailProperties:
     def test_local_part_not_readable(self, email: str) -> None:
         """The full local part (>2 chars) must not appear verbatim in the output."""
         local = email.split("@", maxsplit=1)[0]
+        assume(len(local) > 2)  # noqa: PLR2004
         result = obfuscate_email(email)
         masked_local = result.split("@")[0]
-        if len(local) > 2:  # noqa: PLR2004
-            assert masked_local != local
+        assert masked_local != local
 
     @given(_email_strategy)
     def test_domain_part_not_readable(self, email: str) -> None:
         """The SLD must not appear verbatim in the output."""
         domain = email.split("@")[1]
         sld = domain.split(".")[-2]
+        assume(len(sld) > 2)  # noqa: PLR2004
         result = obfuscate_email(email)
         masked_domain = result.split("@")[1]
         masked_sld = masked_domain.rsplit(".", maxsplit=1)[0].split(".")[-1]
-        if len(sld) > 2:  # noqa: PLR2004
-            assert masked_sld != sld
+        assert masked_sld != sld
 
 
 # ---------------------------------------------------------------------------
@@ -129,8 +129,8 @@ class TestHashEmailProperties:
     @given(st.emails(), st.emails())
     def test_different_inputs_different_hashes(self, email_a: str, email_b: str) -> None:
         """Different emails produce different hashes (collision-free for practical purposes)."""
-        if email_a.strip().lower() != email_b.strip().lower():
-            assert hash_email(email_a) != hash_email(email_b)
+        assume(email_a.strip().lower() != email_b.strip().lower())
+        assert hash_email(email_a) != hash_email(email_b)
 
 
 class TestHashEmailIsKeyed:

@@ -202,6 +202,9 @@ wrap-summaries = 100
 wrap-descriptions = 100
 pre-summary-newline = true
 
+[tool.inline-snapshot]
+format-command = "ruff format --stdin-filename {filename}"
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "event_talks.settings"
 python_files = ["test_*.py"]

@@ -1,17 +1,26 @@
-"""Project-wide pytest fixtures."""
+"""Project-wide pytest fixtures and Hypothesis profiles."""
 
+import os
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 from django.core.cache import cache
 from django.utils import translation
+from hypothesis import settings as hypothesis_settings
 
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
     from pytest_django import Settings
+
+
+# cspell:words derandomize
+hypothesis_settings.register_profile("ci", max_examples=100, derandomize=True, deadline=None)
+hypothesis_settings.register_profile("dev", max_examples=50, deadline=None)
+_default_profile = "ci" if os.environ.get("CI") else "dev"
+hypothesis_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", _default_profile))
 
 
 @pytest.fixture(autouse=True)

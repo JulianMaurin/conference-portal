@@ -8,6 +8,7 @@ import pytest
 from django.core import mail
 from django.test import override_settings
 from django.utils import timezone
+from inline_snapshot import snapshot
 
 from events.models import Event
 from talks.management.commands._pretalx.context import ImportContext
@@ -73,10 +74,23 @@ class TestDigest:
         assert len(mail.outbox) == 1
         msg = mail.outbox[0]
         assert msg.to == ["ops@example.com"]
-        assert "evt" in msg.subject
-        assert "2 new Pretalx change(s) detected" in msg.subject
-        assert "First New Talk" in msg.body
-        assert "Second New Talk" in msg.body
+        assert msg.subject == snapshot(
+            "[PyConDE/PyData] 2 new Pretalx change(s) detected for evt",
+        )
+        assert msg.body.splitlines() == snapshot(
+            [
+                "Hi,",
+                "",
+                "2 new Pretalx change(s) detected, 2 pending in total need review:",
+                "",
+                "  - [NEW] NEW talk 'First New Talk' (AAA)",
+                "  - [NEW] NEW talk 'Second New Talk' (BBB)",
+                "",
+                "Review them at: /admin/talks/pendingpretalxchange/",
+                "",
+                "- The Pretalx importer",
+            ],
+        )
 
     @override_settings(PRETALX_DIGEST_RECIPIENTS=[])
     def test_no_recipients_skips_send(self) -> None:

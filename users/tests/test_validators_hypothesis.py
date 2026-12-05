@@ -5,6 +5,7 @@ import unicodedata
 import pytest
 from django.core.exceptions import ValidationError
 from hypothesis import (
+    assume,
     given,
     strategies as st,
 )
@@ -31,8 +32,7 @@ class TestDisplayNameProperties:
     @given(st.text(min_size=MIN_DISPLAY_NAME_LENGTH, max_size=100, alphabet=_visible_chars))
     def test_visible_text_with_letter_always_valid(self, name: str) -> None:
         """A string of visible chars with at least one letter/digit never raises."""
-        if not any(ch.isalnum() for ch in name):
-            return  # skip pure-punctuation; that's the "no_content" path
+        assume(any(ch.isalnum() for ch in name))
         validate_display_name(name)  # should not raise
 
     @given(st.text(alphabet=st.characters(whitelist_categories=["Cf", "Cc"])))
@@ -58,11 +58,10 @@ class TestDisplayNameProperties:
                 validate_display_name(tainted)
             assert exc_info.value.code == "invisible_chars"
 
-    @given(st.text(max_size=1, alphabet=_visible_chars))
+    @given(st.text(min_size=1, max_size=1, alphabet=_visible_chars))
     def test_single_visible_char_rejected(self, ch: str) -> None:
         """A single visible character is below MIN_DISPLAY_NAME_LENGTH."""
-        if not ch.strip():
-            return  # blank is valid
+        assume(bool(ch.strip()))
         with pytest.raises(ValidationError) as exc_info:
             validate_display_name(ch)
         assert exc_info.value.code == "min_length"
@@ -70,8 +69,7 @@ class TestDisplayNameProperties:
     @given(st.text(min_size=2, max_size=20, alphabet=_punctuation_only))
     def test_punctuation_only_rejected(self, name: str) -> None:
         """Strings of only punctuation/symbols are rejected as no_content."""
-        if not name.strip():
-            return
+        assume(bool(name.strip()))
         with pytest.raises(ValidationError) as exc_info:
             validate_display_name(name)
         assert exc_info.value.code == "no_content"
