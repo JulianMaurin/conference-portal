@@ -15,6 +15,9 @@ YOUTUBE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 YOUTUBE_ID_PATH_PREFIXES = ("embed", "shorts", "live", "v")
 
 YOUTUBE_EMBED_URL = "https://www.youtube.com/embed/{video_id}"
+# A youtube-nocookie.com embed stays on that host: an organizer who chose it chose not to set
+# YouTube's tracking cookies until the visitor presses play.
+YOUTUBE_NOCOOKIE_EMBED_URL = "https://www.youtube-nocookie.com/embed/{video_id}"
 
 # Query parameters that must not be carried over into the embed URL: ``v`` and ``t`` are
 # translated, the rest are link-sharing noise that means nothing to the embedded player.
@@ -100,19 +103,22 @@ def youtube_video_id(url: str) -> str:
 
     Every shape a YouTube link reaches us in is accepted: the short ``youtu.be/<id>`` form, the
     ``watch?v=<id>`` form a human copies from the address bar, and the ``embed`` / ``shorts`` /
-    ``live`` / ``v`` paths. The ID has to look like an ID, so an unrelated youtube.com URL (a
-    channel page, say) reads as "no video" instead of yielding a nonsense ID.
+    ``live`` / ``v`` paths. The mobile site (``m.youtube.com``) and ``youtube-nocookie.com`` embeds
+    count too. The ID has to look like an ID, so an unrelated youtube.com URL (a channel page, say)
+    reads as "no video" instead of yielding a nonsense ID.
     """
     if not url:
         return ""
 
     parsed = furl(url)  # type: ignore[operator]
-    host = (parsed.host or "").lower().removeprefix("www.")
+    host = _youtube_host(parsed.host)
     segments = [segment for segment in parsed.path.segments if segment]
 
     match host, segments:
         case "youtu.be", [short_id, *_]:
             candidate = short_id
+        case "youtube-nocookie.com", ["embed", path_id, *_]:
+            candidate = path_id
         case "youtube.com", [prefix, path_id, *_] if prefix in YOUTUBE_ID_PATH_PREFIXES:
             candidate = path_id
         case "youtube.com", _:
@@ -121,6 +127,14 @@ def youtube_video_id(url: str) -> str:
             return ""
 
     return candidate if YOUTUBE_ID_PATTERN.match(candidate) else ""
+
+
+def _youtube_host(host: str | None) -> str:
+    """Return *host* in lowercase, without the ``www.`` or mobile ``m.`` prefix."""
+    host = (host or "").lower()
+    for prefix in ("www.", "m."):
+        host = host.removeprefix(prefix)
+    return host
 
 
 def youtube_embed_url(url: str) -> str:
@@ -145,8 +159,10 @@ def youtube_embed_url(url: str) -> str:
     if not video_id:
         return url
 
-    embed = furl(YOUTUBE_EMBED_URL.format(video_id=video_id))  # type: ignore[operator]
     original = furl(url)  # type: ignore[operator]
+    nocookie = _youtube_host(original.host) == "youtube-nocookie.com"
+    template = YOUTUBE_NOCOOKIE_EMBED_URL if nocookie else YOUTUBE_EMBED_URL
+    embed = furl(template.format(video_id=video_id))  # type: ignore[operator]
     embed.args = {
         key: value for key, value in original.args.items() if key not in YOUTUBE_DROPPED_PARAMS
     }

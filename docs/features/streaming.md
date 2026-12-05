@@ -74,6 +74,8 @@ pages with `X-Frame-Options: SAMEORIGIN`, so dropping one into the iframe shows 
 | Stored (a person's link)                          | Rendered (framable)                           |
 | ------------------------------------------------- | --------------------------------------------- |
 | `youtu.be/<id>`, `watch?v=<id>`, `shorts`, `live` | `https://www.youtube.com/embed/<id>`          |
+| `m.youtube.com/watch?v=<id>`                      | `https://www.youtube.com/embed/<id>`          |
+| `youtube-nocookie.com/embed/<id>`                 | `https://www.youtube-nocookie.com/embed/<id>` |
 | `vimeo.com/<id>`, `vimeo.com/<id>/<hash>`         | `https://player.vimeo.com/video/<id>[?h=...]` |
 | `vimeo.com/event/<id>[/<hash>]`                   | `https://vimeo.com/event/<id>/embed[/<hash>]` |
 

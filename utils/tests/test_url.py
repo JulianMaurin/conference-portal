@@ -59,6 +59,8 @@ class TestYoutubeVideoId:
             f"https://www.youtube.com/shorts/{VIDEO_ID}",
             f"https://www.youtube.com/live/{VIDEO_ID}",
             f"https://www.youtube.com/v/{VIDEO_ID}",
+            f"https://m.youtube.com/watch?v={VIDEO_ID}",
+            f"https://www.youtube-nocookie.com/embed/{VIDEO_ID}",
         ],
         ids=[
             "short",
@@ -71,6 +73,8 @@ class TestYoutubeVideoId:
             "shorts",
             "live",
             "legacy-v",
+            "mobile",
+            "nocookie",
         ],
     )
     def test_supported_forms(self, url: str) -> None:
@@ -126,6 +130,16 @@ class TestYoutubeEmbedUrl:
         """Carry over parameters the player understands, without doubling enablejsapi."""
         assert youtube_embed_url(f"https://youtu.be/{VIDEO_ID}?enablejsapi=1&cc_load_policy=1") == (
             f"{EMBED_URL}?enablejsapi=1&cc_load_policy=1"
+        )
+
+    def test_mobile_link_becomes_the_embed(self) -> None:
+        """A link copied on a phone points at m.youtube.com, which refuses to be framed too."""
+        assert youtube_embed_url(f"https://m.youtube.com/watch?v={VIDEO_ID}") == PLAYER_URL
+
+    def test_nocookie_embed_stays_on_its_host(self) -> None:
+        """Keep a youtube-nocookie.com embed there, since that host was chosen for privacy."""
+        assert youtube_embed_url(f"https://www.youtube-nocookie.com/embed/{VIDEO_ID}") == (
+            f"https://www.youtube-nocookie.com/embed/{VIDEO_ID}?enablejsapi=1"
         )
 
     def test_always_enables_the_js_api(self) -> None:
