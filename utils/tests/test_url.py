@@ -9,6 +9,8 @@ import pytest
 from utils.url import (
     add_query_param,
     embeddable_video_url,
+    is_vimeo_url,
+    is_youtube_url,
     vimeo_embed_url,
     vimeo_event_embed_url,
     youtube_embed_url,
@@ -263,3 +265,56 @@ def test_vimeo_event_page_becomes_its_embed(url: str, expected: str) -> None:
     """The event page Vimeo shares refuses to be framed; its embed form does not."""
     assert vimeo_event_embed_url(url) == expected
     assert embeddable_video_url(url) == expected
+
+
+class TestProviderHosts:
+    """The provider of a link is decided by its parsed host, never by a substring of the URL."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://youtube.com/watch?v=x",
+            "https://www.youtube.com/embed/x",
+            "https://m.youtube.com/watch?v=x",
+            "https://youtu.be/x",
+            "https://www.youtube-nocookie.com/embed/x",
+            "https://WWW.YouTube.com:443/watch?v=x",
+        ],
+    )
+    def test_youtube_hosts(self, url: str) -> None:
+        """The provider's own hosts and their subdomains are YouTube."""
+        assert is_youtube_url(url)
+        assert not is_vimeo_url(url)
+
+    @pytest.mark.parametrize(
+        "url",
+        ["https://vimeo.com/1", "https://player.vimeo.com/video/1", "https://www.vimeo.com/1"],
+    )
+    def test_vimeo_hosts(self, url: str) -> None:
+        """The provider's own hosts and their subdomains are Vimeo."""
+        assert is_vimeo_url(url)
+        assert not is_youtube_url(url)
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://evil.example/youtube.com",
+            "https://evil.example/?next=youtu.be",
+            "https://notyoutube.com/watch?v=x",
+            "https://youtube.com.evil.example/watch?v=x",
+            "https://evil.example\\.youtube.com/",
+            "https://evil%.youtube.com/",
+            "https://evil.example/vimeo.com/1",
+            "https://notvimeo.com/1",
+            # The right host behind a scheme that is not a web page.
+            "javascript://youtube.com/%0A;alert(1)",
+            "ftp://vimeo.com/1",
+            "http://[::1",
+            "not a url",
+            "",
+        ],
+    )
+    def test_lookalikes_are_neither(self, url: str) -> None:
+        """A provider name in the path, query, or a longer host does not make a provider link."""
+        assert not is_youtube_url(url)
+        assert not is_vimeo_url(url)

@@ -53,9 +53,11 @@ how it behaves during a live stream.
 
 ## Provider detection and embedding
 
-The embed is provider-aware. `Talk.video_provider` inspects the resolved link and returns `Youtube`
-(for both `youtube.com` and `youtu.be`) or `Vimeo`. The detail template then loads the matching
-player script (the Vimeo or YouTube iframe API) so the "Jump to" button can seek the player.
+The embed is provider-aware. `Talk.video_provider` reads the host of the resolved link and returns
+`Youtube` (for `youtube.com`, `youtu.be` and `youtube-nocookie.com`) or `Vimeo` (for `vimeo.com`).
+Subdomains such as `www.` count. A link that only names a provider in its path does not. The detail
+template then loads the matching player script (the Vimeo or YouTube iframe API) so the "Jump to"
+button can seek the player.
 
 YouTube links get `enablejsapi=1` appended automatically when the talk is saved
 (`_enrich_video_link`), which the player API needs to accept seek commands. The step is idempotent,

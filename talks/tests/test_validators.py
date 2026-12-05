@@ -21,6 +21,27 @@ class TestValidateVideoLink:
         """Accept a valid Vimeo URL."""
         validate_video_link("https://vimeo.com/12345")
 
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://www.youtube-nocookie.com/embed/Z7Xlj2eG8sc",
+            "https://m.youtube.com/watch?v=Z7Xlj2eG8sc",
+            "https://player.vimeo.com/video/123",
+        ],
+    )
+    def test_every_domain_the_player_handles_is_valid(self, url: str) -> None:
+        """Accept every domain utils.url plays, youtube-nocookie.com included, as the CSP does."""
+        validate_video_link(url)
+
+    @pytest.mark.parametrize(
+        "url",
+        ["javascript://youtube.com/%0A;alert(1)", "ftp://youtube.com/video", "data://youtube.com/"],
+    )
+    def test_non_web_schemes_are_rejected(self, url: str) -> None:
+        """Reject a link whose host names a provider but whose scheme is not http or https."""
+        with pytest.raises(ValidationError, match="Invalid URL format"):
+            validate_video_link(url)
+
     def test_youtu_be_link_valid(self) -> None:
         """Accept a shortened youtu.be URL."""
         validate_video_link("https://youtu.be/abc")

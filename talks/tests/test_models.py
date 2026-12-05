@@ -147,6 +147,7 @@ class TestTalkModel:
             ("https://youtube.com/watch?v=test", VideoProvider.Youtube.name),
             ("https://youtu.be/test", VideoProvider.Youtube.name),
             ("https://vimeo.com/test", VideoProvider.Vimeo.name),
+            ("https://player.vimeo.com/video/1", VideoProvider.Vimeo.name),
             ("", ""),
         ],
     )
@@ -162,6 +163,17 @@ class TestTalkModel:
         talk.save()
 
         assert talk.video_provider == expected_provider
+
+    @pytest.mark.parametrize(
+        "video_link",
+        ["https://evil.example/youtube.com", "https://evil.example/vimeo.com/1"],
+    )
+    def test_video_provider_reads_the_host_not_the_path(self, video_link: str) -> None:
+        """A link that only names a provider in its path gets no provider controls."""
+        talk = baker.prepare(Talk, event=baker.make(Event), video_link=video_link)
+
+        assert talk.video_provider == ""
+        assert talk._enrich_video_link() == video_link
 
     def test_video_provider_ignores_the_viewer_gate(self) -> None:
         """

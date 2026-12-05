@@ -2,6 +2,7 @@
 
 import re
 from typing import cast
+from urllib.parse import urlparse
 
 from furl import furl
 
@@ -28,12 +29,69 @@ VIMEO_EMBED_URL = "https://player.vimeo.com/video/{video_id}"
 # without this check a "hash" of ..%2F.. or %23 would walk up the path or start a fragment.
 VIMEO_HASH_PATTERN = re.compile(r"^[A-Za-z0-9]+$")
 
+# The domains each provider serves videos from. A host matches when it is one of these or a
+# subdomain of one (www.youtube.com, m.youtube.com, player.vimeo.com).
+YOUTUBE_DOMAINS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+VIMEO_DOMAINS = ("vimeo.com",)
+VIDEO_DOMAINS = YOUTUBE_DOMAINS + VIMEO_DOMAINS
+
+# A link with any other scheme is not a web page on that host, whatever its host part says.
+# ``javascript://youtube.com/%0A;alert(1)`` parses with hostname "youtube.com".
+WEB_SCHEMES = ("http", "https")
+
+# A plain DNS hostname: dot-separated labels of letters, digits and hyphens. Every provider domain
+# looks like this, so anything else is rejected before the suffix comparison rather than being
+# compared as a string.
+#
+# The point is not tidiness. Python's urlsplit and a browser disagree about where a host ends, and
+# every character this excludes is one of the places they disagree. The host urlsplit reports for
+# each of these ends in ".youtube.com", so a bare suffix test would accept it:
+#
+#   https://evil.example\.youtube.com/  -> "evil.example\.youtube.com"  (a browser: evil.example)
+#   https://evil%.youtube.com/          -> "evil%.youtube.com"          (a browser: evil.example)
+#   https://[::1%.youtube.com]/         -> "::1%.youtube.com"           (an IPv6 zone id)
+#
+# Requiring a hostname to actually look like a hostname settles all three without having to model
+# each disagreement.
+DNS_HOSTNAME_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
 
 def add_query_param(url: str, key: str, value: str) -> str:
     """Enrich the URL adding a new query param and return the new url."""
     f = furl(url)  # type: ignore[operator]
     f.add({key: value})
     return cast("str", f.url)
+
+
+def is_on_domain(url: str, domains: tuple[str, ...]) -> bool:
+    """
+    Return whether the host of *url* is one of *domains* or a subdomain of one.
+
+    Compares the parsed hostname, never the whole URL. A substring test would take a page on
+    evil.example with "youtube.com" in its path for a YouTube link, and so would a host that only
+    ends in the same letters without a dot before them. Only http and https URLs count.
+    """
+    try:
+        parsed = urlparse(url)
+        # ``hostname`` drops the port and any userinfo, and is already lowercased.
+        hostname = parsed.hostname or ""
+    except ValueError:
+        return False
+    if parsed.scheme.lower() not in WEB_SCHEMES:
+        return False
+    if not DNS_HOSTNAME_RE.fullmatch(hostname):
+        return False
+    return any(hostname == domain or hostname.endswith(f".{domain}") for domain in domains)
+
+
+def is_youtube_url(url: str) -> bool:
+    """Return whether *url* points at a YouTube host."""
+    return is_on_domain(url, YOUTUBE_DOMAINS)
+
+
+def is_vimeo_url(url: str) -> bool:
+    """Return whether *url* points at a Vimeo host."""
+    return is_on_domain(url, VIMEO_DOMAINS)
 
 
 def youtube_video_id(url: str) -> str:

@@ -21,7 +21,7 @@ from django.utils.translation import gettext_lazy as _
 from events.models import PUBLICLY_LISTED_VISIBILITIES, Event
 from talks.types import RatingStats, VideoProvider
 from talks.validators import validate_video_link
-from utils.url import add_query_param, embeddable_video_url
+from utils.url import add_query_param, embeddable_video_url, is_vimeo_url, is_youtube_url
 
 
 if TYPE_CHECKING:
@@ -870,12 +870,7 @@ class Talk(models.Model):
         if not self.video_link:
             return ""
 
-        link_lower = self.video_link.lower()
-        is_youtube = any(
-            provider.value in link_lower
-            for provider in (VideoProvider.Youtube, VideoProvider.YoutubeShort)
-        )
-        if is_youtube and "enablejsapi=1" not in link_lower:
+        if is_youtube_url(self.video_link) and "enablejsapi=1" not in self.video_link.lower():
             return add_query_param(self.video_link, "enablejsapi", "1")
         return self.video_link
 
@@ -991,8 +986,9 @@ class Talk(models.Model):
         """
         Return the canonical video provider name for the talk's video link.
 
-        Returns "Youtube" for both youtube.com and youtu.be links. Returns "Vimeo" for vimeo.com
-        links. Returns an empty string when no video link is available.
+        Returns "Youtube" for youtube.com, youtu.be and youtube-nocookie.com links, "Vimeo" for
+        vimeo.com links (subdomains included), and an empty string for anything else. The host is
+        parsed, so a URL that only mentions a provider in its path is not taken for one.
 
         Reads the stored link, and the covering streaming's as a fallback, rather than going through
         ``get_video_link``. Who hosts a recording does not depend on who is asking, and routing
@@ -1002,13 +998,12 @@ class Talk(models.Model):
         ``get_video_link`` anyway, which is what actually withholds a recording.
         """
         video_link = self.video_link or (self.streaming.video_link if self.streaming else "")
-        for provider in VideoProvider:
-            if provider in video_link:
-                # Normalize the short YouTube URL variant to the same name as the
-                # full one so templates only need to check for "Youtube".
-                if provider == VideoProvider.YoutubeShort:
-                    return VideoProvider.Youtube.name
-                return provider.name
+        # Every YouTube host (youtu.be included) gives the same name, so templates only need to
+        # check for "Youtube".
+        if is_youtube_url(video_link):
+            return VideoProvider.Youtube.name
+        if is_vimeo_url(video_link):
+            return VideoProvider.Vimeo.name
         return ""
 
     @cached_property
