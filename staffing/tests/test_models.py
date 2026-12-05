@@ -222,10 +222,13 @@ class TestStationsAndShifts:
         other = Event.objects.create(slug="other", name="Other")
         foreign = StaffRole.objects.create(event=other, name="Desk", scope=StaffRole.Scope.SHIFTS)
 
+        talk_role_slots = ShiftRoleSlots(shift=shift, role=chair_role, slots=1)
+        foreign_role_slots = ShiftRoleSlots(shift=shift, role=foreign, slots=1)
+
         with pytest.raises(ValidationError, match="Only shift roles"):
-            ShiftRoleSlots(shift=shift, role=chair_role, slots=1).full_clean()
+            talk_role_slots.full_clean()
         with pytest.raises(ValidationError, match="different event"):
-            ShiftRoleSlots(shift=shift, role=foreign, slots=1).full_clean()
+            foreign_role_slots.full_clean()
 
     def test_an_assignment_is_for_exactly_one_duty(
         self,
@@ -250,9 +253,10 @@ class TestStationsAndShifts:
     ) -> None:
         """Sitting in the audience is about talks; a shift has none."""
         profile = preferences.get_or_create_profile(moderator, event)
+        shift = make_shift()
 
         with pytest.raises(IntegrityError), transaction.atomic():
-            Wish.objects.create(profile=profile, shift=make_shift(), kind=Wish.Kind.ATTEND)
+            Wish.objects.create(profile=profile, shift=shift, kind=Wish.Kind.ATTEND)
 
     def test_a_shift_ends_after_it_starts(self, station: Station) -> None:
         """The database refuses a shift of no length."""
