@@ -39,7 +39,7 @@ from .models import (
     user_can_rate,
 )
 from .search import SearchOptions
-from .utils import get_talk_by_id_or_pretalx, is_htmx_request, parse_iso_date, pretalx_code_q
+from .utils import get_talk_by_id_or_pretalx, parse_iso_date, pretalx_code_q, wants_htmx_fragment
 from .views_qa import is_moderator
 
 
@@ -180,7 +180,7 @@ class TalkListView(ListView[Talk]):
 
         Return a partial fragment for HTMX requests.
         """
-        if is_htmx_request(self.request):
+        if wants_htmx_fragment(self.request):
             return ["talks/talk_list.html#talk-list"]
         return [cast("str", self.template_name)]  # type: ignore[redundant-cast]
 
@@ -392,7 +392,7 @@ class TalkListView(ListView[Talk]):
         )
         for talk in context["talks"]:
             talk.show_rating_summary = _can_see_rating_summary(self.request.user, talk.event)
-        context["is_htmx_request"] = is_htmx_request(self.request)
+        context["wants_htmx_fragment"] = wants_htmx_fragment(self.request)
 
         # Cache streamings for the rows actually rendered to dodge per-row queries
         # from ``talk.get_video_link`` / ``talk.get_transcription_url`` in the template, and

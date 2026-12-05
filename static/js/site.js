@@ -103,7 +103,7 @@
   });
 
   // The success fragment marks the form it belongs to; reset it so the next question starts blank.
-  document.body.addEventListener('htmx:afterSwap', function () {
+  document.body.addEventListener('htmx:after:swap', function () {
     document.querySelectorAll('[data-reset-form]').forEach(function (marker) {
       var form = document.getElementById(marker.dataset.resetForm);
       if (form) { form.reset(); }
@@ -113,28 +113,26 @@
 
   // A Turnstile token is single-use, so after any submit, accepted or rejected, the widget has to
   // be reset or the next question fails with "timeout-or-duplicate". A no-op without the captcha.
-  document.body.addEventListener('htmx:afterRequest', function (event) {
-    if (event.detail.elt && event.detail.elt.id === 'question-form' && globalThis.turnstile) {
+  document.body.addEventListener('htmx:after:request', function (event) {
+    if (event.target.id === 'question-form' && globalThis.turnstile) {
       globalThis.turnstile.reset('#qa-turnstile');
     }
   });
 
   // ── HTMX error fragments ────────────────────────────────────────────────────────────────────
-  // HTMX discards the body of a 4xx or 5xx response by default, so a server-rendered error message
-  // never reaches the page and the form appears to do nothing. Swap the ones that carry a fragment
-  // meant for the page. Keyed on the header rather than on the status code: keyed on the code,
+  // htmx 4 swaps the body of every response, a 4xx or 5xx one too. Only swap an error that carries
+  // a fragment meant for the page. Keyed on the header rather than on the status code: otherwise
   // every htmx control would swap whatever an error returned (Django's full 404 page into a
   // bookmark button, the CSRF failure page into the rating widget). Only views that send this
   // header built a body worth showing, and they send HX-Retarget/HX-Reswap/HX-Reselect with it.
   // Any error status counts, because a view may report its own failure as a 500 (a rating that
   // could not be saved), and that message has to show up too.
-  document.body.addEventListener('htmx:beforeSwap', function (event) {
-    var xhr = event.detail.xhr;
+  document.body.addEventListener('htmx:before:swap', function (event) {
+    var response = event.detail.ctx.response;
     var hasErrorFragment =
-      xhr.getResponseHeader('HX-Qa-Error') || xhr.getResponseHeader('HX-Error-Fragment');
-    if (xhr.status >= 400 && hasErrorFragment) {
-      event.detail.shouldSwap = true;
-      event.detail.isError = false;
+      response.headers.get('HX-Qa-Error') || response.headers.get('HX-Error-Fragment');
+    if (response.status >= 400 && !hasErrorFragment) {
+      event.preventDefault();
     }
   });
 

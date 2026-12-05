@@ -37,7 +37,7 @@ from .forms_qa import QuestionForm
 from .models import Talk, is_qa_moderator, user_can_join_qa
 from .models_qa import Question, QuestionQuerySet, QuestionVote
 from .spam import spam_flag_reason
-from .utils import get_talk_by_id_or_pretalx, is_htmx_request
+from .utils import get_talk_by_id_or_pretalx, wants_htmx_fragment
 
 
 if TYPE_CHECKING:
@@ -68,15 +68,15 @@ def _get_status_filter(request: HttpRequest) -> str:
 
 
 # Marks a response as a Q&A error that HTMX should swap despite its 4xx status. The listener in
-# ``base.html`` keys on this header rather than on the status code alone: keyed on the code, every
-# HTMX control on the site would swap Django's 404 page, the bare 403 page or the CSRF failure
-# page into whatever small div happened to fire the request.
+# ``static/js/site.js`` keys on this header rather than on the status code alone: keyed on the
+# code, every HTMX control on the site would swap Django's 404 page, the bare 403 page or the CSRF
+# failure page into whatever small div happened to fire the request.
 QA_ERROR_HEADER = "HX-Qa-Error"
 
 # Where a Q&A error is delivered, whatever element triggered the request. The moderation and vote
-# buttons target ``#question-list`` with ``outerHTML``, and they inherit ``hx-select`` from the
-# fragment root, so without redirecting all three of those the error body would be filtered to
-# nothing and the swap would delete the whole thread along with its ten-second poller.
+# buttons target ``#question-list`` with ``outerHTML``, so without a new target and swap the error
+# body would replace the whole thread along with its ten-second poller. The new select keeps it
+# working for a control that carries its own ``hx-select``, which would filter the body to nothing.
 _QA_ERROR_TARGET = "#question-error"
 _QA_ERROR_SELECT = "#qa-error-body"
 
@@ -89,7 +89,7 @@ def _flash(request: HttpRequest, level: int, message: str | StrOrPromise) -> Non
     they piled up and all appeared on the next full page load: a moderator who approved fifteen
     questions then reloaded to fifteen banners.
     """
-    if not is_htmx_request(request):
+    if not wants_htmx_fragment(request):
         messages.add_message(request, level, message)
 
 
@@ -111,7 +111,7 @@ def _qa_error_response(
     regardless of which control was clicked, rather than in whatever that control happened to
     target.
     """
-    if is_htmx_request(request):
+    if wants_htmx_fragment(request):
         response = render(
             request,
             "talks/questions/question_error.html",
@@ -192,7 +192,7 @@ class QuestionListView(LoginRequiredMixin, ListView[Question]):
 
         Return a partial fragment for HTMX requests.
         """
-        if is_htmx_request(self.request):
+        if wants_htmx_fragment(self.request):
             return [self.fragment_template]
         return [cast("str", self.template_name)]  # type: ignore[redundant-cast]
 
@@ -394,7 +394,7 @@ class QuestionCreateView(LoginRequiredMixin, CreateView[Question, forms.ModelFor
             _flash(self.request, messages.SUCCESS, _("Your question has been posted."))
 
         # If this is an HTMX request, return to the question list
-        if is_htmx_request(self.request):
+        if wants_htmx_fragment(self.request):
             user_can_moderate = is_moderator(self.request.user, self.talk.event)
             status_filter = _get_status_filter(self.request)
             return render(
@@ -599,7 +599,7 @@ def vote_question(request: HttpRequest, question_id: int) -> HttpResponse:
     question.user_voted = created
 
     # Return HTML for HTMX to replace the question list with sorted questions
-    if is_htmx_request(request):
+    if wants_htmx_fragment(request):
         talk = question.talk
         return render_question_list_fragment(request, talk, _get_status_filter(request))
 
@@ -624,7 +624,7 @@ def delete_question(request: HttpRequest, question_id: int) -> HttpResponse:
     talk = question.talk
     question.delete()
     _flash(request, messages.SUCCESS, _("Your question has been deleted."))
-    if is_htmx_request(request):
+    if wants_htmx_fragment(request):
         return render_question_list_fragment(request, talk, _get_status_filter(request))
     return redirect("talk_questions", talk_id=talk.pk)
 
@@ -768,7 +768,7 @@ class QuestionUpdateView(
                 messages.WARNING,
                 _("Your question was updated and all previous votes were cleared."),
             )
-        if is_htmx_request(self.request):
+        if wants_htmx_fragment(self.request):
             talk = form.instance.talk
             return render_question_list_fragment(
                 self.request,
@@ -841,7 +841,7 @@ def _moderate_question(
     getattr(question, action)()
     _flash(request, messages.SUCCESS, success_message)
 
-    if is_htmx_request(request):
+    if wants_htmx_fragment(request):
         return render_question_list_fragment(
             request,
             question.talk,

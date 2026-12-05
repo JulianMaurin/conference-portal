@@ -85,7 +85,7 @@
               hx-target="#question-success"
               hx-swap="innerHTML"
               hx-indicator="#question-submit-indicator"
-              hx-disabled-elt="#question-submit-btn, #id_content">
+              hx-disable="#question-submit-btn, #id_content">
           {% csrf_token %}
           <div class="mb-4">
             <label for="id_content" class="block text-label mb-2">{% translate "Your Question" %}</label>

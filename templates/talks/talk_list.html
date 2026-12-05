@@ -147,7 +147,7 @@
     </details>
     <!-- Define the talks partial -->
     {% partialdef talk-list %}
-      {% if is_htmx_request %}
+      {% if wants_htmx_fragment %}
         {# Re-render the event-dependent dropdowns so a room or track from another event cannot #}
         {# stay selected. Same ids, so the sr-only labels above still apply. #}
         {# djlint:off H025 #}

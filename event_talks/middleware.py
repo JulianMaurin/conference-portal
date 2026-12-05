@@ -13,13 +13,13 @@ if TYPE_CHECKING:
 
 class VaryOnHtmxMiddleware:
     """
-    Mark every response as depending on the ``HX-Request`` header.
+    Mark every response as depending on the ``HX-Request`` and ``HX-Request-Type`` headers.
 
-    Many views answer the same URL with a full page or with a fragment, depending on whether HTMX
-    sent the request, and the talk and Q&A lists push those URLs into the browser history. Without
-    ``Vary: HX-Request`` the browser may cache the fragment under the page URL and later show it
-    alone, for example on a back navigation. Setting it here covers every view, including ones
-    written later, instead of relying on each view to remember it.
+    Many views answer the same URL with a full page or with a fragment, depending on these headers
+    (see ``talks.utils.wants_htmx_fragment``), and the talk and Q&A lists push those URLs into the
+    browser history. Without ``Vary`` the browser may cache the fragment under the page URL and
+    later show it alone, for example on a back navigation. Setting it here covers every view,
+    including ones written later, instead of relying on each view to remember it.
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
@@ -27,7 +27,7 @@ class VaryOnHtmxMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        """Add ``HX-Request`` to the response's ``Vary`` header."""
+        """Add the two HTMX request headers to the response's ``Vary`` header."""
         response = self.get_response(request)
-        patch_vary_headers(response, ("HX-Request",))
+        patch_vary_headers(response, ("HX-Request", "HX-Request-Type"))
         return response

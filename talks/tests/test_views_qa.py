@@ -110,8 +110,34 @@ class TestQuestionListView:
         response = client.get(url)
         content = response.content.decode()
         assert 'hx-trigger="every 10s"' in content
-        assert 'hx-swap="morph:outerHTML"' in content
-        assert 'hx-ext="morph"' in content
+        assert 'hx-swap="outerMorph"' in content
+        # The poll gets the fragment, which is the list itself, so nothing needs selecting.
+        assert "hx-select" not in content
+
+    def test_htmx_history_restore_returns_the_full_page(
+        self,
+        client: Client,
+        user: CustomUser,
+        talk: Talk,
+    ) -> None:
+        """
+        A history restore gets the whole page, because htmx 4 swaps it into the body.
+
+        It still carries ``HX-Request``, so a view that looked only at that header would answer with
+        the fragment and the restored page would lose its header and navigation.
+        """
+        client.force_login(user)
+        url = reverse("talk_questions", args=[talk.pk])
+        response = client.get(
+            url,
+            headers={
+                "HX-Request": "true",
+                "HX-Request-Type": "full",
+                "HX-History-Restore-Request": "true",
+            },
+        )
+        assert response.status_code == HTTPStatus.OK
+        assert "<html" in response.content.decode().lower()
 
     def test_question_list_polling_preserves_status_filter(
         self,

@@ -129,9 +129,9 @@ The Q&A page is almost entirely HTMX:
 
 - The ask form posts and swaps the success area, then refreshes the list.
 - Vote, edit, delete, and every moderation button target `#question-list` and swap it out.
-- The list polls every 10 seconds (`hx-trigger="every 10s"`) using a morph swap, so new questions
-    and vote changes from other attendees appear live without losing the user's scroll position or
-    focus.
+- The list polls every 10 seconds (`hx-trigger="every 10s"`) using the `outerMorph` swap, so new
+    questions and vote changes from other attendees appear live without losing the user's scroll
+    position or focus.
 - The active `status_filter` is threaded through every request via `hx-vals`, so an action taken
     while viewing "Answered" returns to the same filtered view.
 

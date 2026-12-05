@@ -16,11 +16,6 @@
           content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     {# Tints the browser UI to match the header on Android and installed web apps. #}
     <meta name="theme-color" content="#3778be" />
-    {# Eval off: no template uses hx-on, js: values or trigger filters, the only htmx features #}
-    {# that need it, so the CSP can leave unsafe-eval out. Script tags in swapped fragments #}
-    {# are off too: a fragment's nonce is not the page's, so they could never run anyway. #}
-    <meta name="htmx-config"
-          content='{"allowEval": false, "allowScriptTags": false}' />
     {# The one inline script that must stay: it has to run before first paint. #}
     <script nonce="{{ csp_nonce }}">
       // Prevent flash of wrong theme: runs synchronously before first paint.
@@ -64,8 +59,11 @@
         {{ brand_title }}
       {% endblock title %}
     </title>
-    <script src="{% static 'js/htmx.min.js' %}" defer></script>
-    <script src="{% static 'js/idiomorph-ext.min.js' %}" defer></script>
+    {# htmx 4 as django-htmx ships it. Not through its htmx_script tag: under DEBUG that tag adds #}
+    {# a helper that stops every 4xx and 5xx swap, which hides the Q&A and rating error #}
+    {# fragments in development only. The CSP has no unsafe-eval, so hx-on and js: values #}
+    {# cannot run: no template uses them. #}
+    <script src="{% static 'django_htmx/htmx-4.min.js' %}" defer></script>
     <script src="{% static 'js/saved-talks.js' %}" defer></script>
     <script src="{% static 'js/site.js' %}" defer></script>
     {% block extra_head %}

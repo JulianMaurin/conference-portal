@@ -19,16 +19,16 @@ def _vary(response: HttpResponseBase) -> list[str]:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("headers", [{}, {"HX-Request": "true"}], ids=["page", "fragment"])
-def test_talk_list_varies_on_hx_request(client: Client, headers: dict[str, str]) -> None:
+def test_talk_list_varies_on_the_htmx_headers(client: Client, headers: dict[str, str]) -> None:
     """
-    The full page and the fragment of the talk list both name ``HX-Request`` in ``Vary``.
+    The full page and the fragment of the talk list both name the HTMX headers in ``Vary``.
 
     The view answers one URL with either, so a browser cache keyed on the URL alone could show the
     fragment where the page belongs.
     """
     response = client.get(reverse("talk_list"), headers=headers)
 
-    assert "HX-Request" in _vary(response)
+    assert {"HX-Request", "HX-Request-Type"} <= set(_vary(response))
 
 
 def test_existing_vary_header_is_kept() -> None:
@@ -41,4 +41,4 @@ def test_existing_vary_header_is_kept() -> None:
 
     response = VaryOnHtmxMiddleware(view)(HttpRequest())
 
-    assert _vary(response) == ["Cookie", "HX-Request"]
+    assert _vary(response) == ["Cookie", "HX-Request", "HX-Request-Type"]

@@ -17,7 +17,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from .models import SavedTalk, Talk
-from .utils import htmx_details, is_htmx_request
+from .utils import htmx_target_id, wants_htmx_fragment
 
 
 if TYPE_CHECKING:
@@ -57,20 +57,24 @@ def toggle_save_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
         saved_talk.delete()
 
     is_saved = created
-    is_htmx = is_htmx_request(request)
+    is_htmx = wants_htmx_fragment(request)
 
     if is_htmx:
         # Schedule cards use a compact icon-only partial (no text label).
-        hx_target = htmx_details(request).target or ""
+        target_id = htmx_target_id(request)
         template = (
             "talks/partials/schedule_save_button.html"
-            if hx_target.startswith("sched-save-")
+            if target_id.startswith("sched-save-")
             else "talks/partials/save_button.html"
         )
+        # The schedule renders each talk twice, as an agenda row and as a grid card. The new
+        # button must point its next tap at the wrapper that held this one, so it keeps the
+        # agenda row's id prefix. Without it the second tap swapped the hidden grid card.
+        variant = "agenda-" if target_id.startswith("sched-save-agenda-") else ""
         return render(
             request,
             template,
-            {"talk": talk, "is_saved": is_saved},
+            {"talk": talk, "is_saved": is_saved, "variant": variant},
         )
 
     if is_saved:

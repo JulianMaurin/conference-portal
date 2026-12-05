@@ -28,7 +28,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from events.session import event_param
 from talks.models import Room
-from talks.utils import is_htmx_request, parse_iso_date
+from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id, parse_int
 
 from . import preferences
@@ -253,7 +253,7 @@ def _respond(
     *section* names the partial template and the anchor. *message* is shown in the section, or as a
     flash message after a redirect.
     """
-    if is_htmx_request(request):
+    if wants_htmx_fragment(request):
         context = _context(request, event)
         context["message"] = message
         context["message_is_error"] = is_error
@@ -358,7 +358,7 @@ def day_view(request: HttpRequest) -> HttpResponse:
     rows = _rows(request)
     if preset:
         ranges = _preset_ranges(preset, day, *span)
-    elif is_htmx_request(request) and _has_half_row(rows):
+    elif wants_htmx_fragment(request) and _has_half_row(rows):
         # Saved on every change, so leaving the start field of a new range would otherwise answer
         # with an error and redraw the day without what was just typed. Wait for the other end.
         return HttpResponse(status=HTTPStatus.NO_CONTENT)

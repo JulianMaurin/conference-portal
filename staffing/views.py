@@ -26,7 +26,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from events.session import ALL_EVENTS, event_param, resolve_default_event
 from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_name
-from talks.utils import is_htmx_request, parse_iso_date
+from talks.utils import parse_iso_date, wants_htmx_fragment
 from utils.params import parse_id
 
 from . import preferences, services
@@ -658,7 +658,7 @@ def respond_with_grid(request: HttpRequest, duty: Duty, outcome: Outcome) -> Htt
     # The day on screen, so a change made from the list above the grid does not jump to another.
     on_screen = parse_iso_date(request.POST.get("date"))
     selected_date = on_screen or timezone.localtime(duty.start).date()
-    if is_htmx_request(request):
+    if wants_htmx_fragment(request):
         event_id = parse_id(selected_event)
         context = _grid_context(user, event_id, selected_date, outcome)
         # The list above the grid changes too, so it comes along and HTMX swaps it out of band.

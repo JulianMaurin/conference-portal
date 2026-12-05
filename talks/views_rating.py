@@ -31,7 +31,7 @@ from .models import (
     Talk,
     user_can_rate,
 )
-from .utils import is_htmx_request
+from .utils import wants_htmx_fragment
 from .views import _can_see_rating_summary
 
 
@@ -100,7 +100,7 @@ def rate_talk(request: HttpRequest, talk_id: int) -> HttpResponse:
     """
     user = cast("CustomUser", request.user)
     talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
-    is_htmx = is_htmx_request(request)
+    is_htmx = wants_htmx_fragment(request)
     is_comment_save = request.POST.get("save_comment") == "1"
 
     # The page hides the widget in these cases, so only a stale page or a crafted request gets here.
@@ -172,7 +172,7 @@ def delete_rating(request: HttpRequest, talk_id: int) -> HttpResponse:
     """
     user = cast("CustomUser", request.user)
     talk = get_object_or_404(Talk.objects.accessible_to(user), pk=talk_id)
-    is_htmx = is_htmx_request(request)
+    is_htmx = wants_htmx_fragment(request)
     deleted_count, _detail = Rating.objects.filter(talk=talk, user=request.user).delete()
 
     if not is_htmx:

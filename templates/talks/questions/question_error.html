@@ -4,8 +4,8 @@
   failed captcha, invalid content.
 
   ``_qa_error_response`` sends HX-Retarget / HX-Reswap / HX-Reselect alongside this, so the id
-  below is part of that contract: it is what HX-Reselect names, and naming it is what stops the
-  inherited ``hx-select="#question-list"`` from filtering this body down to nothing.
+  below is part of that contract: it is what HX-Reselect names, and naming it is what stops a
+  control's own ``hx-select`` from filtering this body down to nothing.
 {% endcomment %}
 <div id="qa-error-body"
      class="alert-error flex items-start gap-2"

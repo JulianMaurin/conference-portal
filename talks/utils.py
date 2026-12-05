@@ -26,9 +26,27 @@ def htmx_details(request: HttpRequest) -> HtmxDetails:
     return cast("HtmxHttpRequest", request).htmx
 
 
-def is_htmx_request(request: HttpRequest) -> bool:
-    """Return True when *request* was issued by HTMX."""
-    return bool(htmx_details(request))
+def wants_htmx_fragment(request: HttpRequest) -> bool:
+    """
+    Return True when HTMX sent *request* and will swap the answer into part of the page.
+
+    htmx 4 also sends ``HX-Request`` when it needs a whole page: to restore a history entry, which
+    it swaps into the body, and for a control with ``hx-select``, which picks its part out of the
+    page. It marks those with ``HX-Request-Type: full``, and a fragment there would replace the
+    whole body or leave nothing to select.
+    """
+    details = htmx_details(request)
+    return bool(details) and details.request_type != "full"
+
+
+def htmx_target_id(request: HttpRequest) -> str:
+    """
+    Return the id of the element that HTMX will swap the response into, or an empty string.
+
+    htmx 4 names the target as ``tag#id`` in ``HX-Target``, for example ``button#sched-save-12``.
+    """
+    target = htmx_details(request).target or ""
+    return target.partition("#")[2]
 
 
 def parse_iso_date(value: str | None) -> date | None:

@@ -1,12 +1,57 @@
 """Tests for talks.utils."""
 
+from typing import cast
+
 import pytest
+from django.test import RequestFactory
+from django_htmx.middleware import HtmxDetails
 from model_bakery import baker
 
 from events.models import Event
 from talks.models import Talk
-from talks.utils import get_talk_by_id_or_pretalx, pretalx_code_q
+from talks.utils import (
+    HtmxHttpRequest,
+    get_talk_by_id_or_pretalx,
+    htmx_target_id,
+    pretalx_code_q,
+    wants_htmx_fragment,
+)
 from users.models import CustomUser
+
+
+def _htmx_request(headers: dict[str, str]) -> HtmxHttpRequest:
+    """Return a GET request with *headers*, parsed the way ``HtmxMiddleware`` parses them."""
+    request = cast("HtmxHttpRequest", RequestFactory().get("/", headers=headers))
+    request.htmx = HtmxDetails(request)
+    return request
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({}, False),
+        ({"HX-Request": "true", "HX-Request-Type": "partial"}, True),
+        # A history restore or an hx-select control: htmx 4 needs the whole page.
+        ({"HX-Request": "true", "HX-Request-Type": "full"}, False),
+        # htmx 2 sends no request type, and always swaps into part of the page.
+        ({"HX-Request": "true"}, True),
+    ],
+    ids=["plain", "partial", "full", "no-type"],
+)
+def test_wants_htmx_fragment(headers: dict[str, str], *, expected: bool) -> None:
+    """Only an HTMX request that swaps into part of the page gets a fragment."""
+    assert wants_htmx_fragment(_htmx_request(headers)) is expected
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [("span#sched-save-12", "sched-save-12"), ("div", ""), (None, "")],
+    ids=["tag-and-id", "no-id", "no-header"],
+)
+def test_htmx_target_id(target: str | None, expected: str) -> None:
+    """Htmx 4 names the target as ``tag#id``; only the id is useful to a view."""
+    headers = {"HX-Request": "true"} | ({"HX-Target": target} if target else {})
+    assert htmx_target_id(_htmx_request(headers)) == expected
 
 
 def _superuser() -> CustomUser:

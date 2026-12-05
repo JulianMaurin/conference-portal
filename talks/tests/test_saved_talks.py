@@ -177,6 +177,50 @@ class TestToggleSaveTalkView:
         content = response.content.decode()
         assert "Save" in content
 
+    def test_htmx_save_from_schedule_returns_icon_partial(
+        self,
+        client: Client,
+        user: CustomUser,
+        talk: Talk,
+    ) -> None:
+        """A schedule card's button gets the icon-only partial, found by the htmx 4 HX-Target."""
+        client.force_login(user)
+        url = reverse("toggle_save_talk", args=[talk.pk])
+        response = client.post(
+            url,
+            headers={"HX-Request": "true", "HX-Target": f"span#sched-save-{talk.pk}"},
+        )
+        assert response.status_code == HTTPStatus.OK
+        assert b"save-btn-" not in response.content
+        assert b'data-save-muted-class="text-gray-400"' in response.content
+
+    @pytest.mark.parametrize(
+        ("target", "expected_wrapper"),
+        [
+            ("div#sched-save-agenda-{pk}", "#sched-save-agenda-{pk}"),
+            ("span#sched-save-{pk}", "#sched-save-{pk}"),
+        ],
+    )
+    def test_htmx_swap_keeps_the_calling_wrappers_target(
+        self,
+        client: Client,
+        user: CustomUser,
+        talk: Talk,
+        target: str,
+        expected_wrapper: str,
+    ) -> None:
+        """The swapped-in button must aim its next tap at the wrapper that held the last one."""
+        client.force_login(user)
+        url = reverse("toggle_save_talk", args=[talk.pk])
+        for _tap in range(2):
+            response = client.post(
+                url,
+                headers={"HX-Request": "true", "HX-Target": target.format(pk=talk.pk)},
+            )
+            assert f'hx-target="{expected_wrapper.format(pk=talk.pk)}"'.encode() in (
+                response.content
+            )
+
     def test_requires_login(self, client: Client, talk: Talk) -> None:
         """Unauthenticated users are redirected to login."""
         url = reverse("toggle_save_talk", args=[talk.pk])

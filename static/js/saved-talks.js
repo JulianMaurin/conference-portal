@@ -13,9 +13,9 @@
 // Two things make that harder than it sounds. HTMX replaces button markup wholesale when a
 // signed-in user toggles one, and it re-renders whole lists when filters change or a poll
 // fires, so nothing may be bound to a button directly: the click handler is delegated from
-// document.body, and state is re-applied on every htmx:load. And the translated labels and the
-// unsaved-state color come from data attributes rather than being written here, so this file
-// stays language-agnostic and does not need to know each variant's Tailwind classes.
+// document.body, and state is re-applied on every htmx:after:process. And the translated labels
+// and the unsaved-state color come from data attributes rather than being written here, so this
+// file stays language-agnostic and does not need to know each variant's Tailwind classes.
 (function() {
   'use strict';
 
@@ -160,7 +160,7 @@
     // HTMX fires this on every newly-inserted fragment, so a swapped-in talk list gets its
     // bookmark state back. Scoped to the inserted node to avoid re-walking the whole page on
     // each ten-second poll.
-    document.body.addEventListener('htmx:load', function(evt) { paint(evt.detail.elt); });
+    document.body.addEventListener('htmx:after:process', function(evt) { paint(evt.target); });
     paint();
   }
 })();

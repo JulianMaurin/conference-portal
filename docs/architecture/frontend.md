@@ -55,21 +55,39 @@ The compiled output is served as a regular static file, linked from `base.html`.
 
 ## HTMX
 
-[HTMX](https://htmx.org/) drives every dynamic interaction. The script is vendored under
-[`static/js/htmx.min.js`](https://github.com/PioneersHub/conference-portal/blob/main/static/js/htmx.min.js)
-and loaded in `base.html`, alongside `idiomorph-ext.min.js` for morph-style swaps.
+[HTMX](https://four.htmx.org/) 4 drives every dynamic interaction. The script comes from
+[django-htmx](https://django-htmx.readthedocs.io/), which ships it as a static file, so a package
+upgrade also upgrades htmx. `base.html` loads `django_htmx/htmx-4.min.js` with a plain script tag,
+not with the `htmx_script` template tag. Under `DEBUG` that tag adds a helper script that stops the
+swap of every 4xx and 5xx response, and that would hide the error fragments below in development
+only.
 
-On the server, [django-htmx](https://django-htmx.readthedocs.io/) parses the HTMX request headers.
-Its middleware attaches them to the request as `request.htmx`. The helpers `htmx_details()` and
-`is_htmx_request()` in
+On the server, django-htmx's middleware attaches the HTMX request headers to the request as
+`request.htmx`. The helpers in
 [`talks/utils.py`](https://github.com/PioneersHub/conference-portal/blob/main/talks/utils.py) read
-that object with the right type. Views branch on `is_htmx_request()` to return either a full page or
-only the fragment that changed. Responses set HTMX headers with the `django_htmx.http` helpers, for
-example `retarget()` and `reswap()`, not by hand.
+that object:
+
+- `wants_htmx_fragment()` decides between a full page and a fragment. It is true for an HTMX
+    request, except when htmx 4 sends `HX-Request-Type: full`. htmx does that to restore a history
+    entry into the body and for a control with `hx-select`, and both need the whole page.
+- `htmx_target_id()` returns the id of the swap target. htmx 4 sends the target as `tag#id`.
+- `htmx_details()` returns `request.htmx` with the right type for anything else.
+
+Responses set HTMX headers with the `django_htmx.http` helpers, for example `retarget()` and
+`reswap()`, not by hand.
 
 Because one URL can return two different bodies, `event_talks.middleware.VaryOnHtmxMiddleware` adds
-`Vary: HX-Request` to every response. Without it, the browser can cache a fragment under the page
-URL and show the fragment alone on a back navigation.
+`Vary: HX-Request, HX-Request-Type` to every response. Without it, the browser can cache a fragment
+under the page URL and show the fragment alone on a back navigation.
+
+htmx 4 swaps the body of every response, a 4xx or 5xx one too. A listener in `static/js/site.js`
+cancels the swap of an error response, unless the view marked the body as a fragment for the page
+with the `HX-Qa-Error` or `HX-Error-Fragment` header. Without the listener, a 404 page or the CSRF
+failure page would land inside a small part of the page.
+
+Attributes are not inherited in htmx 4. Put each `hx-*` attribute on the element that makes the
+request, or add the `:inherited` suffix on the ancestor when inheritance is the intent. Events use
+the htmx 4 names, for example `htmx:after:swap` and `htmx:after:process`.
 
 ### Common patterns
 

@@ -141,7 +141,6 @@ httpx2
 hxxp
 icontains
 idempotently
-idiomorph
 inkscape
 inlinehilite
 ipython

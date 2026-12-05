@@ -572,10 +572,10 @@ class TestQaErrorsAreDeliveredSafely:
         """
         The marker plus the three placement headers, which are one contract.
 
-        Retarget/reswap/reselect matter because the moderation and vote buttons all target
-        ``#question-list`` with ``outerHTML`` and inherit ``hx-select`` from the fragment root:
-        without redirecting all three, the error body is filtered to nothing and the swap deletes
-        the whole thread and its poller.
+        Retarget and reswap matter because the moderation and vote buttons all target
+        ``#question-list`` with ``outerHTML``: without them the error body replaces the whole thread
+        and its poller. Reselect covers a control with its own ``hx-select``, which would otherwise
+        filter the error body to nothing.
         """
         talk = _talk_with_qa(Event.QAMode.FROZEN)
         client.force_login(_member_of(talk, "asker@example.com"))
