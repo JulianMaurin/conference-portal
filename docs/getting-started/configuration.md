@@ -33,6 +33,11 @@ if READ_VARS_FILE:
     make the matching change in the other in the same commit. They are intentionally kept aligned so a
     setting that exists in dev is not silently missing in production.
 
+    Both files list the same variables in the same order. A variable that only one of them needs is
+    still listed in the other, commented out. `event_talks/tests/test_env_files.py` fails if the two
+    lists differ, if `settings.py` reads a variable that neither file lists, or if a file lists one that
+    nothing reads.
+
 !!! warning "Never commit real secrets"
 
     `django-vars.env` and `docker/.env` are tracked, so they must contain only placeholders or safe
@@ -188,6 +193,10 @@ validation API. The API tells whether that address bought a ticket. An event can
     different: `AUTHORIZED_EMAILS_WHITELIST=` gives an empty whitelist and does not fall back. Decide
     which one you want. `ADMIN_EMAILS` also decides who receives exception mail.
 
+    `docker/.env` leaves the line commented out, so a server copied from it gets the `ADMIN_EMAILS`
+    fallback. A server `.env` copied from an older template may still have the empty
+    `AUTHORIZED_EMAILS_WHITELIST=` line, which means no one bypasses the check.
+
 ## Q&A anti-spam
 
 Public events accept any email at registration, so the Q&A has several floors under it. See
@@ -223,12 +232,13 @@ under a specific ongoing campaign rather than something to maintain speculativel
 Optional. If either key is unset, the app skips the captcha, so local development and CI need no
 extra variables.
 
-| Variable               | Default | Purpose                                                |
-| ---------------------- | ------- | ------------------------------------------------------ |
-| `TURNSTILE_SITE_KEY`   | empty   | Public widget key. Blank disables the captcha.         |
-| `TURNSTILE_SECRET_KEY` | empty   | Server-side key. Blank disables the captcha.           |
-| `TURNSTILE_TIMEOUT`    | `5`     | Seconds to wait for Cloudflare.                        |
-| `TURNSTILE_FAIL_OPEN`  | `True`  | If Cloudflare is unreachable, let submissions through. |
+| Variable               | Default                       | Purpose                                                |
+| ---------------------- | ----------------------------- | ------------------------------------------------------ |
+| `TURNSTILE_SITE_KEY`   | empty                         | Public widget key. Blank disables the captcha.         |
+| `TURNSTILE_SECRET_KEY` | empty                         | Server-side key. Blank disables the captcha.           |
+| `TURNSTILE_VERIFY_URL` | Cloudflare's `siteverify` URL | Verification endpoint. Change it only for testing.     |
+| `TURNSTILE_TIMEOUT`    | `5`                           | Seconds to wait for Cloudflare.                        |
+| `TURNSTILE_FAIL_OPEN`  | `True`                        | If Cloudflare is unreachable, let submissions through. |
 
 `TURNSTILE_FAIL_OPEN` is on by default. A conference Q&A that goes down during another company's
 outage is worse than a few minutes without a captcha. If you prefer to refuse submissions over
@@ -359,6 +369,25 @@ and validation API URL, and users are linked to the events they have access to.
 
 For how events relate to talks, users, and the rest of the data model, see
 [Architecture](../architecture/index.md).
+
+## Docker Compose only
+
+Docker Compose, the deploy script, and `manage.py` read these. Django does not, so `django-vars.env`
+lists them commented out.
+
+| Variable                 | Example                           | Purpose                                                                     |
+| ------------------------ | --------------------------------- | --------------------------------------------------------------------------- |
+| `COMPOSE_BAKE`           | `true`                            | Make `docker compose build` use Bake.                                       |
+| `DOCKER_PLATFORM`        | `linux/amd64`                     | Platform of the `django` service.                                           |
+| `CONTAINER_PREFIX`       | the site's domain                 | Prefix of the container, volume, and network names. The deploy uses it.     |
+| `IMAGE_NAME`             | `ghcr.io/pioneershub/event-talks` | Image of the `django` service. The deploy script sets it.                   |
+| `IMAGE_TAG`              | a git sha                         | Tag of that image. The deploy script sets it and rolls back to the old one. |
+| `POSTGRES_USER`          | placeholder                       | Database user created by the `db` service. Must match `DATABASE_URL`.       |
+| `POSTGRES_PASSWORD`      | placeholder                       | That user's password. Must match `DATABASE_URL`.                            |
+| `POSTGRES_DB`            | placeholder                       | Database created by the `db` service. Must match `DATABASE_URL`.            |
+| `MOUNT_MEDIA_ROOT`       | `/var/opt/<domain>/media/`        | Host directory mounted at `DJANGO_MEDIA_ROOT`.                              |
+| `MOUNT_LOGS_DIR`         | `/var/log/<domain>/`              | Host directory mounted at `DJANGO_LOGS_DIR`.                                |
+| `DJANGO_SETTINGS_MODULE` | `event_talks.settings`            | Settings module. `manage.py`, `asgi.py`, and `wsgi.py` default to it.       |
 
 [django-anymail]: https://anymail.dev/
 [django-environ]: https://django-environ.readthedocs.io/

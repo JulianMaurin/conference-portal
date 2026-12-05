@@ -259,6 +259,7 @@ sdist
 seekable
 shelldre
 signups
+siteverify
 skipif
 skopeo
 slido
