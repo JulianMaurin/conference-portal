@@ -90,6 +90,11 @@ WORKDIR /app
 # Copy dependency files first (for better layer caching)
 COPY uv.lock pyproject.toml /app/
 
+# How many files uv downloads at once; 50 is uv's own default. Behind a VPN, or any slow DNS
+# forwarder, that burst of lookups can fail with "dns error". Lower it for such a build with
+# `docker buildx bake --set '*.args.UV_CONCURRENT_DOWNLOADS=4'`. uv.lock fixes what is installed.
+ARG UV_CONCURRENT_DOWNLOADS=50
+
 # Install dependencies
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-build --no-install-project --no-default-groups --group prod
