@@ -169,6 +169,10 @@ rolls back cleanly and the download does not hold a transaction open while it ru
     delete is global. A slug that does not resolve to an existing event is treated as an operator error
     and aborts the run rather than silently widening the delete.
 
+    A sheet that yields no usable rows also aborts the run, with nothing changed, when the target
+    already has streamings. Pass `--allow-empty` to clear them on purpose. The Vimeo column matches
+    without regard to case or surrounding spaces.
+
 ### Flags
 
 | Flag                           | Default                              | What it does                                                                                                |
@@ -177,6 +181,7 @@ rolls back cleanly and the download does not hold a transaction open while it ru
 | `--livestreams-worksheet-name` | `LIVESTREAMS_WORKSHEET_NAME` setting | Name of the worksheet within the sheet.                                                                     |
 | `--event-slug`                 | `DEFAULT_EVENT` setting              | Scope rooms and replaced streamings to this event. Required when a room name exists in more than one event. |
 | `--dry-run`                    | off                                  | Report what would be imported without touching the database.                                                |
+| `--allow-empty`                | off                                  | Let a sheet with no usable rows delete every existing streaming session. Without it, the import stops.      |
 
 ### Required configuration
 

@@ -54,6 +54,11 @@ class Command(BaseCommand):
             action="store_true",
             help="Perform a dry run without making database changes",
         )
+        parser.add_argument(
+            "--allow-empty",
+            action="store_true",
+            help="Allow a sheet with no usable rows to delete every existing streaming session",
+        )
 
     def fetch_spreadsheet_data(self, sheet_id: str, worksheet_name: str) -> pd.DataFrame:
         """Fetch and process data from Google Sheets."""
@@ -87,7 +92,9 @@ class Command(BaseCommand):
         ``AttributeError`` and took the whole import down over one blank cell in a spreadsheet
         humans edit during the conference.
         """
-        s_df = s_df[(s_df[COL_VIMEO_RESTREAM] == "Vimeo") & (s_df[COL_EMBED_LINK].notna())]
+        # Humans edit this column: "Vimeo ", "vimeo" and "Vimeo" all mean the same thing.
+        is_vimeo = s_df[COL_VIMEO_RESTREAM].astype(str).str.strip().str.casefold() == "vimeo"
+        s_df = s_df[is_vimeo & (s_df[COL_EMBED_LINK].notna())]
         s_df = s_df[[COL_ROOM, COL_START_TIME, COL_END_TIME, COL_EMBED_LINK]]
 
         for col in (COL_START_TIME, COL_END_TIME):
@@ -131,8 +138,21 @@ class Command(BaseCommand):
             qs = qs.filter(event=event)
         return qs.first()
 
-    def _import_streams(self, s_df: pd.DataFrame, event: Event | None = None) -> None:
-        """Replace existing streams with the ones in the DataFrame, scoped to *event*."""
+    def _import_streams(
+        self,
+        s_df: pd.DataFrame,
+        event: Event | None = None,
+        *,
+        allow_empty: bool = False,
+    ) -> None:
+        """
+        Replace existing streams with the ones in the DataFrame, scoped to *event*.
+
+        Refuses to replace existing streams with nothing unless *allow_empty* is set. A sheet that
+        yields no usable rows (an emptied tab, a renamed column value, room names that all miss) is
+        far more likely a mistake than an intent to remove every livestream mid-conference, and it
+        is not a parse error, so the transaction alone would not have stopped it.
+        """
         # Only wipe the target event's streamings (or all of them when no event is set),
         # so importing one event's sheet can't clear another event's livestreams.
         existing = (
@@ -140,11 +160,36 @@ class Command(BaseCommand):
             if event is None
             else Streaming.objects.filter(room__event=event)
         )
+        streams_to_create, skipped_count = self._build_streams(s_df, event)
+        if not streams_to_create and not allow_empty and existing.exists():
+            msg = (
+                "The sheet has no usable livestream rows, so the import would delete every "
+                "existing streaming session and create none. Nothing was changed. Pass "
+                "--allow-empty to clear them on purpose."
+            )
+            raise CommandError(msg)
+
         deleted_count = existing.delete()[0]
         self.stdout.write(
             self.style.WARNING(f"Deleted {deleted_count} existing streaming sessions"),
         )
 
+        if streams_to_create:
+            Streaming.objects.bulk_create(streams_to_create, batch_size=100)
+            for stream in streams_to_create:
+                self.stdout.write(self.style.SUCCESS(f"Created {stream}"))
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Successfully imported {len(streams_to_create)} streaming sessions "
+                f"(skipped: {skipped_count}).",
+            ),
+        )
+
+    def _build_streams(
+        self, s_df: pd.DataFrame, event: Event | None
+    ) -> tuple[list[Streaming], int]:
+        """Return the unsaved streams for the rows whose room exists, and how many rows missed."""
         streams_to_create: list[Streaming] = []
         skipped_count = 0
 
@@ -167,17 +212,7 @@ class Command(BaseCommand):
                 ),
             )
 
-        if streams_to_create:
-            Streaming.objects.bulk_create(streams_to_create, batch_size=100)
-            for stream in streams_to_create:
-                self.stdout.write(self.style.SUCCESS(f"Created {stream}"))
-
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"Successfully imported {len(streams_to_create)} streaming sessions "
-                f"(skipped: {skipped_count}).",
-            ),
-        )
+        return streams_to_create, skipped_count
 
     def _report_dry_run(self, s_df: pd.DataFrame, event: Event | None = None) -> None:
         """Print what would be imported without touching the database."""
@@ -242,7 +277,7 @@ class Command(BaseCommand):
                 self._report_dry_run(s_df, event)
             else:
                 with transaction.atomic():
-                    self._import_streams(s_df, event)
+                    self._import_streams(s_df, event, allow_empty=options.get("allow_empty", False))
         except Exception as exc:
             self.stderr.write(self.style.ERROR(f"Command failed: {exc!s}"))
             logger.exception("Error importing streaming sessions")

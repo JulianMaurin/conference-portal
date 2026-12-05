@@ -136,6 +136,30 @@ class TestFetchSpreadsheetData:
         result = command.fetch_spreadsheet_data("sheet-id", "Sheet1")
         assert len(result) == 1
 
+    @patch("pandas.read_excel")
+    @patch("httpx2.get")
+    def test_vimeo_match_ignores_case_and_spaces(
+        self,
+        mock_get: MagicMock,
+        mock_read: MagicMock,
+        command: Command,
+    ) -> None:
+        """A hand-typed "vimeo" or "Vimeo " still counts as a Vimeo row."""
+        mock_response = MagicMock(spec=httpx2.Response)
+        mock_response.content = b"fake"
+        mock_get.return_value = mock_response
+        mock_read.return_value = pd.DataFrame(
+            {
+                "Room": ["Titanium", "Helium", "Neon"],
+                "Start Time": [datetime(2025, 6, 1, 9, 0)] * 3,
+                "End Time": [datetime(2025, 6, 1, 12, 0)] * 3,
+                "Embed Link": ["https://v/1", "https://v/2", "https://v/3"],
+                "Vimeo / Restream": ["vimeo", "Vimeo ", "Restream"],
+            },
+        )
+        result = command.fetch_spreadsheet_data("sheet-id", "Sheet1")
+        assert list(result["Room"]) == ["Titanium", "Helium"]
+
     @patch("httpx2.get")
     def test_raises_on_error(self, mock_get: MagicMock, command: Command) -> None:
         """Propagate exceptions from the underlying HTTP request."""
@@ -230,6 +254,61 @@ class TestHandleCommand:
         )
         output = stdout.getvalue()
         assert "Deleted" in output
+
+    @patch.object(Command, "fetch_spreadsheet_data")
+    def test_empty_sheet_keeps_existing_streams(
+        self,
+        mock_fetch: MagicMock,
+        sample_dataframe: pd.DataFrame,
+    ) -> None:
+        """A sheet with no usable rows aborts instead of deleting every livestream."""
+        room = baker.make(Room, name="Titanium")
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=sample_dataframe["Start Time"].iloc[0],
+            end_time=sample_dataframe["End Time"].iloc[0],
+            video_link="https://old.link",
+        )
+        mock_fetch.return_value = sample_dataframe.iloc[0:0]
+
+        with pytest.raises(CommandError, match="no usable livestream rows"):
+            call_command(
+                "import_livestream_urls",
+                "--livestreams-sheet-id=test-id",
+                "--livestreams-worksheet-name=Sheet1",
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+
+        assert Streaming.objects.count() == 1
+
+    @patch.object(Command, "fetch_spreadsheet_data")
+    def test_allow_empty_clears_on_purpose(
+        self,
+        mock_fetch: MagicMock,
+        sample_dataframe: pd.DataFrame,
+    ) -> None:
+        """With --allow-empty, an empty sheet clears the streams as asked."""
+        room = baker.make(Room, name="Titanium")
+        baker.make(
+            Streaming,
+            room=room,
+            start_time=sample_dataframe["Start Time"].iloc[0],
+            end_time=sample_dataframe["End Time"].iloc[0],
+            video_link="https://old.link",
+        )
+        mock_fetch.return_value = sample_dataframe.iloc[0:0]
+
+        call_command(
+            "import_livestream_urls",
+            "--livestreams-sheet-id=test-id",
+            "--livestreams-worksheet-name=Sheet1",
+            "--allow-empty",
+            stdout=StringIO(),
+        )
+
+        assert Streaming.objects.count() == 0
 
     def test_unknown_event_slug_aborts_without_deleting(
         self,
