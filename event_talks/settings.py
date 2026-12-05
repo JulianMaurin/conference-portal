@@ -385,12 +385,13 @@ ACCOUNT_LOGIN_BY_CODE_ENABLED = True
 ACCOUNT_LOGIN_BY_CODE_TIMEOUT = env.int("ACCOUNT_LOGIN_BY_CODE_TIMEOUT", default=300)
 ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
 ACCOUNT_PREVENT_ENUMERATION = True
-# Number of trusted reverse-proxy hops so allauth derives the real client IP from
-# X-Forwarded-For. This is for correct IP attribution in logs/Sentry only: the auth rate limits
-# below are deliberately NOT keyed on IP (see ACCOUNT_RATE_LIMITS). Default 0 for local/dev
-# (no proxy); the Docker/nginx deployment sets it to 1 (see docker/.env).
+# Number of trusted reverse-proxy hops so allauth derives the real client IP from X-Forwarded-For.
+# The per-IP ceiling on request_login_code below depends on it (see ACCOUNT_RATE_LIMITS), and so
+# does the client IP in the auth log. The other auth rate limits are keyed per account. Default 0
+# for local/dev (no proxy); the Docker/nginx deployment sets it to 1 (see docker/.env).
 ALLAUTH_TRUSTED_PROXY_COUNT = env.int("ALLAUTH_TRUSTED_PROXY_COUNT", default=0)
-# Authentication rate limits, keyed PER ACCOUNT / PER EMAIL ("key"), never per IP.
+# Authentication rate limits, keyed PER ACCOUNT / PER EMAIL ("key"), with one loose per-IP
+# exception for request_login_code, explained below.
 #
 # At the conference venue ~2000 attendees reach the site through a single NAT public IP, so a
 # per-IP limit there is collective punishment: one attacker, or merely the opening-session login

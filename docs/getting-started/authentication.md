@@ -111,18 +111,21 @@ with `valid` alone, and then the app copies nothing.
 
 ### Code lifetime and rate limits
 
-| Behaviour          | Setting / value                                        |
-| ------------------ | ------------------------------------------------------ |
-| Code validity      | `ACCOUNT_LOGIN_BY_CODE_TIMEOUT` (default 300 seconds). |
-| Code attempts      | `ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS` (3).              |
-| Failed logins      | 5 per 5 minutes, per IP and per account.               |
-| Email confirmation | 3 per 3 minutes, per IP and per account.               |
+| Behaviour          | Setting / value                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| Code validity      | `ACCOUNT_LOGIN_BY_CODE_TIMEOUT` (default 300 seconds).                                       |
+| Code attempts      | `ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS` (3).                                                    |
+| Code requests      | 5 per 5 minutes per email, and `LOGIN_CODE_IP_RATE_LIMIT` per IP (default 60 per 5 minutes). |
+| Failed logins      | 5 per 5 minutes, per account.                                                                |
+| Email confirmation | 3 per 3 minutes, per account.                                                                |
 
-The rate limits keep both a per-IP and a per-account bucket, which is why
+Most limits count per account only. At the venue, thousands of attendees share one public IP, and a
+per-IP limit would lock all of them out at once. Code requests are the exception. They also have a
+loose per-IP limit, so one host cannot sign up a long list of addresses. That limit is why
 `ALLAUTH_TRUSTED_PROXY_COUNT` must be set correctly behind a reverse proxy (see
-[Configuration](configuration.md)). Email confirmation is mandatory
-(`ACCOUNT_EMAIL_VERIFICATION = "mandatory"`), and account enumeration protection is on
-(`ACCOUNT_PREVENT_ENUMERATION = True`).
+[Configuration](configuration.md)). The auth log also uses it to find the client IP. Email
+confirmation is mandatory (`ACCOUNT_EMAIL_VERIFICATION = "mandatory"`), and account enumeration
+protection is on (`ACCOUNT_PREVENT_ENUMERATION = True`).
 
 !!! warning "Open question: the authorization check reveals who has a ticket"
 
