@@ -706,6 +706,27 @@ def test_needs_attention_lists_flags_and_mismatches(
 
 
 @pytest.mark.django_db
+def test_a_coming_duty_of_a_deactivated_account_needs_attention(
+    client: Client,
+    admin_user: CustomUser,
+    moderator: CustomUser,
+    make_talk: TalkFactory,
+    put: Callable[..., Assignment],
+) -> None:
+    """That person cannot log in to see the duty; one that is over is history and not listed."""
+    put(moderator, make_talk("Coming", offset=24 * 60))
+    put(moderator, make_talk("Over", offset=-24 * 60))
+    moderator.is_active = False
+    moderator.save(update_fields=["is_active"])
+    client.force_login(admin_user)
+
+    response = client.get(reverse("staffing_allocation"))
+
+    reasons = [(item.duty.title, item.reason) for item in response.context["attention"]]
+    assert reasons == [("Coming", "The account is deactivated.")]
+
+
+@pytest.mark.django_db
 def test_a_role_ruled_out_needs_attention(
     client: Client,
     admin_user: CustomUser,

@@ -252,7 +252,8 @@ The edges of a range are strict. A volunteer who leaves at 17:00 is not free for
 A superuser opens "Automatic allocation" at `/staffing/allocation/`. The page shows how many slots
 of each role are filled, what each volunteer declared, and "Needs your attention": spots a volunteer
 gave up that are still open, and duties that no longer match what the volunteer declared since (free
-time they took back, a place or role they ruled out, or a talk they will attend). It also starts a
+time they took back, a place or role they ruled out, or a talk they will attend). Coming duties held
+by a deactivated account are listed too, since someone else has to do them. The page also starts a
 run.
 
 A run has two choices:

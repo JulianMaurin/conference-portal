@@ -164,10 +164,11 @@ def _needs_attention(event: Event, assignments: list[Assignment]) -> list[Attent
     """
     Return the assignments an administrator should look at, in time order.
 
-    A spot a volunteer gave up is listed while it stays open, with their reason. A flag means the
-    volunteer's free time no longer covers the duty. A mismatch comes from comparing the assignment
-    with what they declared since: a place or role they ruled out, or a talk they will sit in the
-    audience of.
+    A spot a volunteer gave up is listed while it stays open, with their reason. A coming duty held
+    by a deactivated account needs someone else, since that person can no longer log in to see it.
+    A flag means the volunteer's free time no longer covers the duty. A mismatch comes from
+    comparing the assignment with what they declared since: a place or role they ruled out, or a
+    talk they will sit in the audience of.
     """
     profiles = {
         p.user_id: p
@@ -179,27 +180,40 @@ def _needs_attention(event: Event, assignments: list[Assignment]) -> list[Attent
     duties = [duty_of(a) for a in assignments]
     known = preferences.declarations(profiles.values(), duties)
     found = []
+    now = timezone.now()
     for assignment, duty in zip(assignments, duties, strict=True):
         reason = ""
-        if assignment.flag:
+        if not assignment.user.is_active and duty.end > now:
+            reason = _("The account is deactivated.")
+        elif assignment.flag:
             reason = _("No longer free at this time.")
         elif assignment.user_id in profiles:
-            profile = profiles[assignment.user_id]
-            fit = known.fit(profile.pk, duty)
-            # An ask covers only the role asked for, so it is checked against the role held.
-            asked = fit.choice(assignment.role_id) is not None
-            if fit.attending:
-                reason = _("Plans to be in an audience at this time.")
-            elif not asked and fit.duty_level == Level.NEVER:
-                reason = _("Ruled out this duty.")
-            elif not asked and fit.place_level == Level.NEVER:
-                reason = _("Ruled out this place.")
-            elif not asked and known.role_level(profile.pk, assignment.role_id) == Level.NEVER:
-                reason = _("Ruled out this role.")
+            reason = _mismatch(known, profiles[assignment.user_id], assignment, duty)
         if reason:
             found.append(Attention(assignment.user, duty, assignment.role, reason))
     found += _given_up_and_open(event)
     return sorted(found, key=lambda item: (item.duty.start, item.duty.place_name))
+
+
+def _mismatch(
+    known: preferences.Declarations,
+    profile: VolunteerProfile,
+    assignment: Assignment,
+    duty: Duty,
+) -> str:
+    """Return how *assignment* goes against what the volunteer declared, or "" when it does not."""
+    fit = known.fit(profile.pk, duty)
+    # An ask covers only the role asked for, so it is checked against the role held.
+    asked = fit.choice(assignment.role_id) is not None
+    if fit.attending:
+        return _("Plans to be in an audience at this time.")
+    if not asked and fit.duty_level == Level.NEVER:
+        return _("Ruled out this duty.")
+    if not asked and fit.place_level == Level.NEVER:
+        return _("Ruled out this place.")
+    if not asked and known.role_level(profile.pk, assignment.role_id) == Level.NEVER:
+        return _("Ruled out this role.")
+    return ""
 
 
 def _given_up_and_open(event: Event) -> list[Attention]:
