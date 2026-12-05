@@ -152,7 +152,8 @@ def youtube_embed_url(url: str) -> str:
     }
 
     start = str(original.args.get("t", "") or "").removesuffix("s")
-    if start.isdigit():
+    # isascii too: isdigit() alone lets "²" through into the embed URL.
+    if start.isascii() and start.isdigit():
         embed.args["start"] = start
     embed.args["enablejsapi"] = "1"
 

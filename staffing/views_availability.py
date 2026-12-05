@@ -29,6 +29,7 @@ from django.views.decorators.http import require_POST, require_safe
 from events.session import event_param
 from talks.models import Room
 from talks.utils import is_htmx_request, parse_iso_date
+from utils.params import parse_id, parse_int
 
 from . import preferences
 from .access import (
@@ -287,9 +288,9 @@ def _rows(request: HttpRequest) -> list[tuple[str, str]]:
     "Remove" on a row submits its number, so a range goes in one tap instead of clearing two fields.
     """
     rows = list(zip(request.POST.getlist("start"), request.POST.getlist("end"), strict=False))
-    removed = request.POST.get("remove", "")
-    if removed.isdigit() and int(removed) < len(rows):
-        del rows[int(removed)]
+    removed = parse_int(request.POST.get("remove"), high=len(rows) - 1)
+    if removed is not None:
+        del rows[removed]
     return rows
 
 
@@ -389,11 +390,10 @@ def level_view(request: HttpRequest) -> HttpResponse:
     require_volunteer(user)
     event = resolve_single_event(request)
     kind = request.POST.get("kind", "")
-    raw_level = request.POST.get("level", "")
-    raw_id = request.POST.get("id", "")
-    if not (raw_level.isdigit() and int(raw_level) in Level.values and raw_id.isdigit()):
+    level = parse_int(request.POST.get("level"))
+    pk = parse_id(request.POST.get("id"))
+    if level not in Level.values or pk is None:
         raise Http404
-    level, pk = int(raw_level), int(raw_id)
 
     profile = preferences.get_or_create_profile(user, event)
     if kind == "role":

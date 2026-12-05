@@ -512,6 +512,19 @@ class TestScheduleView:
         response = client.get(reverse("schedule"), {"event": "not-a-number"})
         assert response.status_code == HTTPStatus.OK
 
+    @pytest.mark.parametrize("raw", ["²", "9" * 30], ids=["superscript", "huge"])
+    def test_crafted_numeric_event_param_does_not_crash(
+        self,
+        client: pytest.fixture,  # type: ignore[type-arg,valid-type]
+        user: CustomUser,
+        today_talks: list[Talk],
+        raw: str,
+    ) -> None:
+        """A value isdigit() accepts but int() or the database refuses is no choice, not a 500."""
+        client.force_login(user)
+        response = client.get(reverse("schedule"), {"event": raw})
+        assert response.status_code == HTTPStatus.OK
+
     def test_schedule_no_n_plus_one(
         self,
         client: pytest.fixture,  # type: ignore[type-arg,valid-type]

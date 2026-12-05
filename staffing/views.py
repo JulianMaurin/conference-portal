@@ -27,6 +27,7 @@ from django.views.decorators.http import require_POST, require_safe
 from events.session import ALL_EVENTS, event_param, resolve_default_event
 from talks.grid_utils import build_grid_slices, build_time_labels, grid_line_name
 from talks.utils import is_htmx_request, parse_iso_date
+from utils.params import parse_id
 
 from . import preferences, services
 from .access import (
@@ -658,7 +659,7 @@ def respond_with_grid(request: HttpRequest, duty: Duty, outcome: Outcome) -> Htt
     on_screen = parse_iso_date(request.POST.get("date"))
     selected_date = on_screen or timezone.localtime(duty.start).date()
     if is_htmx_request(request):
-        event_id = int(selected_event) if selected_event.isdigit() else None
+        event_id = parse_id(selected_event)
         context = _grid_context(user, event_id, selected_date, outcome)
         # The list above the grid changes too, so it comes along and HTMX swaps it out of band.
         context["refresh_my_list"] = True
@@ -669,7 +670,7 @@ def respond_with_grid(request: HttpRequest, duty: Duty, outcome: Outcome) -> Htt
     if outcome.warning:
         messages.warning(request, outcome.warning)
     params = {"date": selected_date.isoformat()}
-    if selected_event.isdigit() or selected_event == ALL_EVENTS:
+    if parse_id(selected_event) is not None or selected_event == ALL_EVENTS:
         params["event"] = selected_event
     return redirect(f"{reverse('staffing_grid')}?{urlencode(params)}")
 
@@ -692,11 +693,11 @@ def assign_view(
     require_staffing_admin(user)
     duty, role = duty_and_role(user, kind, duty_id, role_id)
 
-    raw_id = request.POST.get("user_id", "")
+    target_id = parse_id(request.POST.get("user_id"))
     target: CustomUser | None = None
-    if raw_id.isdigit():
+    if target_id is not None:
         UserModel = cast("type[CustomUser]", get_user_model())  # noqa: N806  # NOSONAR(S117)
-        target = get_object_or_404(UserModel, pk=int(raw_id))
+        target = get_object_or_404(UserModel, pk=target_id)
     return respond_with_grid(request, duty, services.assign(user, duty, role, slot_index, target))
 
 
@@ -765,7 +766,7 @@ def _back_to_grid(request: HttpRequest, outcome: services.Outcome) -> HttpRespon
         messages.info(request, outcome.warning)
     event, day = request.POST.get("event", ""), request.POST.get("date", "")
     params = {}
-    if event.isdigit() or event == ALL_EVENTS:
+    if parse_id(event) is not None or event == ALL_EVENTS:
         params["event"] = event
     if parse_iso_date(day):
         params["date"] = day

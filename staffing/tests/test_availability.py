@@ -444,6 +444,10 @@ class TestLevels:
         for kind, pk, level in (
             ("room", room.pk, 9),
             ("room", "abc", 1),
+            # isdigit() is True for "²" and an id past bigint, which used to answer 500.
+            ("room", "²", 1),
+            ("room", "9" * 30, 1),
+            ("room", room.pk, "²"),
             ("planet", room.pk, 1),
             ("room", foreign_room.pk, 1),
             ("role", foreign_role.pk, 1),

@@ -16,6 +16,11 @@ from events.session import ALL_EVENTS, event_param
         ("abc", None),
         ("-1", None),
         ("1.5", None),
+        # isdigit() is True for all three: int() refuses "²", no row has id 0, and the database
+        # refuses an id past bigint.
+        ("²", None),
+        ("0", None),
+        ("9" * 30, None),
     ],
 )
 def test_event_param(raw: str, expected: object) -> None:

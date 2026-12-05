@@ -904,9 +904,16 @@ class TestAdminAssignment:
 
         attendee = client.post(_assign_url(talk, chair_role), {"user_id": regular_user.pk})
         unknown = client.post(_assign_url(talk, chair_role), {"user_id": "999999"})
+        # isdigit() is True for both, but int() refuses one and the database the other. Neither
+        # names anyone, so the slot stays empty instead of the request answering 500.
+        crafted = [
+            client.post(_assign_url(talk, chair_role), {"user_id": raw, "event": raw})
+            for raw in ("²", "9" * 30)
+        ]
 
         assert attendee.status_code == HTTPStatus.FORBIDDEN
         assert unknown.status_code == HTTPStatus.NOT_FOUND
+        assert [response.status_code for response in crafted] == [HTTPStatus.FOUND] * 2
         assert not Assignment.objects.exists()
 
     def test_slot_beyond_the_count_is_refused(

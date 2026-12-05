@@ -105,6 +105,32 @@ class TestTalkListEventFiltering:
         response = client.get(reverse("talk_list"), {"event": "not-a-number"})
         assert response.status_code == HTTPStatus.OK
 
+    @pytest.mark.parametrize("raw", ["²", "9" * 30, "0"], ids=["superscript", "huge", "zero"])
+    def test_crafted_numeric_params_fall_back_to_default(
+        self,
+        client: Client,
+        superuser: CustomUser,
+        event_a: Event,
+        event_b: Event,
+        settings: pytest.fixture,  # type: ignore[type-arg,valid-type]
+        raw: str,
+    ) -> None:
+        """
+        A Unicode digit, an id past bigint, or zero is no choice, for ?event= and ?room= alike.
+
+        ``"²".isdigit()`` is True but int() refuses it, and a huge id raises DataError on
+        PostgreSQL, so both used to answer 500. Zero gave an empty list here.
+        """
+        settings.DEFAULT_EVENT = event_a.slug
+        default_talk = baker.make(Talk, title="Default Event Talk", event=event_a)
+        baker.make(Talk, title="Other Event Talk", event=event_b)
+        client.force_login(superuser)
+        response = client.get(reverse("talk_list"), {"event": raw, "room": raw})
+        content = response.content.decode()
+        assert response.status_code == HTTPStatus.OK
+        assert default_talk.title in content
+        assert "Other Event Talk" not in content
+
     def test_non_digit_event_param_falls_back_to_default(
         self,
         client: Client,

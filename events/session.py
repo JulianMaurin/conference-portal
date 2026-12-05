@@ -14,6 +14,7 @@ from django.conf import settings
 from django.db.models import Q
 
 from events.models import PUBLICLY_LISTED_VISIBILITIES, Event
+from utils.params import parse_id
 
 
 if TYPE_CHECKING:
@@ -40,11 +41,14 @@ def event_param(request: HttpRequest) -> int | Literal["all"] | None:
     showed the default event on the talk list but every event on the schedule and the staffing grid.
     An empty or malformed value now means the same everywhere: no choice, so the view uses its
     default. Whether the id names an event the user may see is still the view's question.
+
+    ``?event=0`` and ids too large for the database are malformed too. Zero used to give the talk
+    list an empty page but the schedule every event, and a huge id raised DataError on PostgreSQL.
     """
     raw = request.GET.get("event", "").strip()
     if raw == ALL_EVENTS:
         return ALL_EVENTS
-    return int(raw) if raw.isdigit() else None
+    return parse_id(raw)
 
 
 def get_selected_event_slug(request: HttpRequest) -> str:

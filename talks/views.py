@@ -25,6 +25,7 @@ from staffing.access import is_staffing_admin, is_volunteer_for
 from staffing.duties import Duty
 from staffing.services import staffing_for
 from staffing.views import staffing_grid_url
+from utils.params import parse_id
 
 from .models import (
     TIMING_MARGIN,
@@ -235,12 +236,12 @@ class TalkListView(ListView[Talk]):
         """
         active: dict[str, str] = {}
 
-        room_id = self.request.GET.get("room")
-        # Guard isdigit so a non-numeric ?room= doesn't raise ValueError from the filter.
-        # A valid id from another event is harmless: the queryset is already event-scoped,
-        # so .exists() is False and the stale param is dropped.
-        if room_id and room_id.isdigit() and queryset.filter(room_id=room_id).exists():
-            active["room_id"] = room_id
+        # parse_id, so a non-numeric, Unicode-digit or oversized ?room= is dropped instead of
+        # raising from the filter. A valid id from another event is harmless: the queryset is
+        # already event-scoped, so .exists() is False and the stale param is dropped.
+        room_id = parse_id(self.request.GET.get("room"))
+        if room_id is not None and queryset.filter(room_id=room_id).exists():
+            active["room_id"] = str(room_id)
 
         date_value = self.request.GET.get("date")
         if (
