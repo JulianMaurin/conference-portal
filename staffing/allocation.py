@@ -444,13 +444,15 @@ def execute_run(run_id: int) -> None:
     """
     run = AllocationRun.objects.select_related("event").get(pk=run_id)
     try:
-        problem = build_problem(run.event, run.mode)
+        now = _now()
+        problem = build_problem(run.event, run.mode, now=now)
         solution = solver.solve(
             problem,
             effort=run.effort,
             workers=settings.STAFFING_SOLVER_WORKERS,
         )
         run.input_hash = fingerprint(problem)
+        run.planned_at = now
         run.solver_status = solution.status
         run.seconds = solution.seconds
         run.proposal = _proposal(problem, solution, run.event)
@@ -518,8 +520,48 @@ def has_timed_out(run: AllocationRun) -> bool:
 
 
 def is_stale(run: AllocationRun) -> bool:
-    """Return whether the schedule, the staffing, or the preferences changed since the preview."""
-    return fingerprint(build_problem(run.event, run.mode)) != run.input_hash
+    """
+    Return whether the schedule, staffing, or preferences changed since the preview.
+
+    Evaluates the problem at ``run.planned_at``, the moment the plan was built at, so unrelated
+    wall-clock ticks (another talk ending or entering its take window) do not invalidate a preview
+    while an admin is reviewing it. The clock still matters for the duties the plan changes: see
+    ``_removes_a_duty_about_to_start`` and ``_adds_a_finished_duty``.
+    """
+    # Runs from before ``planned_at`` existed were planned moments after they were created.
+    planned_at = run.planned_at or run.created_at
+    if fingerprint(build_problem(run.event, run.mode, now=planned_at)) != run.input_hash:
+        return True
+    proposal = run.proposal or {}
+    return _removes_a_duty_about_to_start(run, proposal) or _adds_a_finished_duty(proposal)
+
+
+def _removes_a_duty_about_to_start(run: AllocationRun, proposal: dict[str, Any]) -> bool:
+    """Return whether the plan takes someone off a duty that has entered its take window."""
+    removed_ids = [item["assignment"] for item in proposal.get("remove", [])]
+    if not removed_ids:
+        return False
+    soon = _now() + timedelta(minutes=services.take_window_minutes(run.event))
+    return any(
+        duty_of(assignment).start <= soon
+        for assignment in with_duty(Assignment.objects.filter(pk__in=removed_ids))
+    )
+
+
+def _adds_a_finished_duty(proposal: dict[str, Any]) -> bool:
+    """
+    Return whether the plan puts someone on a duty that has ended since it was planned.
+
+    The planner leaves ended duties alone, so a fresh run would not propose these. Applying would
+    hand out work that is already over.
+    """
+    added = proposal.get("add", [])
+    talk_ids = {item["id"] for item in added if item["duty"] == "talk"}
+    shift_ids = {item["id"] for item in added if item["duty"] == "shift"}
+    duties = [Duty(talk) for talk in Talk.objects.filter(pk__in=talk_ids)]
+    duties += [Duty(shift) for shift in Shift.objects.filter(pk__in=shift_ids)]
+    now = _now()
+    return any(duty.end <= now for duty in duties)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -550,10 +592,11 @@ def apply_run(run: AllocationRun, user: CustomUser | None) -> AllocationRun:
         # it discards the other previews.
         services.lock_staffing(run.event_id)
         run = AllocationRun.objects.select_for_update().select_related("event").get(pk=run.pk)
+        proposal = run.proposal
+        services.lock_users(item["user"] for item in (proposal or {}).get("add", []))
         if run.status != AllocationRun.Status.PREVIEW or is_stale(run):
             raise RunNotApplicableError
 
-        proposal = run.proposal
         removed = [item["assignment"] for item in proposal["remove"]]
         kept = [item["assignment"] for item in proposal["keep"]]
         Assignment.objects.filter(pk__in=removed).delete()

@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from events.models import Event
+from users.models import CustomUser
 
 from . import preferences
 from .access import is_volunteer_for, staffable_shifts, staffable_talks, staffing_events
@@ -40,8 +41,6 @@ from .models import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-    from users.models import CustomUser
 
     from .models import Ask
 
@@ -490,6 +489,18 @@ def lock_staffing(event_id: int) -> None:
     Event.objects.select_for_update().filter(pk=event_id).first()
 
 
+def lock_users(user_ids: Iterable[int]) -> None:
+    """
+    Lock the given user rows in ascending primary-key order inside a transaction.
+
+    Called after ``lock_staffing`` so concurrent writes across overlapping events for the same
+    volunteer serialize cleanly without deadlocking.
+    """
+    ids = sorted(set(user_ids))
+    if ids:
+        list(CustomUser.objects.select_for_update().filter(pk__in=ids).order_by("pk"))
+
+
 def assign(
     actor: CustomUser,
     duty: Duty,
@@ -504,6 +515,8 @@ def assign(
     """
     with transaction.atomic():
         lock_staffing(duty.event_id)
+        if target is not None:
+            lock_users([target.pk])
         return _assign(actor, duty, role, slot_index, target)
 
 
@@ -575,6 +588,7 @@ def take(user: CustomUser, duty: Duty, role: StaffRole, slot_index: int) -> Outc
         return Outcome(error=_("This spot can be taken only shortly before the start. Ask for it."))
     with transaction.atomic():
         lock_staffing(duty.event_id)
+        lock_users([user.pk])
         taken = Assignment.objects.filter(role=role, slot_index=slot_index, **duty.filter())  # type: ignore[misc]
         if taken.exists():
             return Outcome(error=_("Someone took this spot a moment ago."))

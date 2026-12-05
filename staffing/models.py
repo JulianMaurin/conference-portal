@@ -897,6 +897,9 @@ class AllocationRun(models.Model):
     # Search budget per day, in the solver's deterministic work units.
     effort = models.PositiveSmallIntegerField(default=30)
     input_hash = models.CharField(max_length=64, blank=True)
+    # The moment the plan treated as now: talks before it were over. The staleness check rebuilds
+    # the problem at this same moment, so only a real change can alter the fingerprint.
+    planned_at = models.DateTimeField(null=True, blank=True)
     # "optimal" when proven best, "feasible" when the budget ran out first.
     solver_status = models.CharField(max_length=10, blank=True)
     seconds = models.FloatField(default=0)

@@ -601,3 +601,42 @@ class TestChairLinks:
         response = client.get(reverse("user_profile"))
 
         assert reverse("staffing_grid").encode() not in response.content
+
+
+@pytest.mark.django_db
+class TestHiddenEventWithoutMembership:
+    """Staff of a hidden event see its talks even when nobody made them a member of it."""
+
+    @pytest.fixture
+    def staff(self) -> CustomUser:
+        """Return a user who is staff, and not a member, of no event yet."""
+        return CustomUser.objects.create_user(email="hidden-staff@example.com")
+
+    @pytest.mark.parametrize(("is_active", "visible"), [(True, True), (False, False)])
+    def test_lists_the_talks_of_an_active_event(
+        self,
+        staff: CustomUser,
+        is_active: bool,  # noqa: FBT001
+        visible: bool,  # noqa: FBT001
+    ) -> None:
+        """An inactive event is off the site for staff too, as it is for members."""
+        event = Event.objects.create(
+            slug="hidden", name="Hidden", visibility=Event.Visibility.HIDDEN, is_active=is_active
+        )
+        talk = baker.make(Talk, event=event)
+        staff.staff_events.add(event)
+
+        assert Talk.objects.accessible_to(staff).filter(pk=talk.pk).exists() is visible
+        assert staff.visible_events().filter(pk=event.pk).exists() is visible
+
+    def test_opens_the_talk_and_its_questions(self, client: Client, staff: CustomUser) -> None:
+        """The event picker offers the event, so its talk and Q&A pages must not 404."""
+        event = Event.objects.create(
+            slug="hidden", name="Hidden", visibility=Event.Visibility.HIDDEN
+        )
+        talk = baker.make(Talk, event=event)
+        staff.staff_events.add(event)
+        client.force_login(staff)
+
+        assert client.get(reverse("talk_detail", args=[talk.pk])).status_code == HTTPStatus.OK
+        assert client.get(reverse("talk_questions", args=[talk.pk])).status_code == HTTPStatus.OK

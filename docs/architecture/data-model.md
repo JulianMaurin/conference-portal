@@ -397,6 +397,8 @@ Key fields:
 - `status` - `running`, `preview`, `applied`, `discarded`, or `failed`.
 - `input_hash` - a fingerprint of everything the plan was computed from. Applying is refused if it
     no longer matches the current state.
+- `planned_at` - the moment the plan treated as now. The staleness check rebuilds the problem at
+    this moment, so the clock moving on does not change the fingerprint.
 - `proposal` - the plan as JSON: what to add, keep, and remove, each naming its duty.
 - `report` - the explanations as JSON: open spots, wishes not granted, and loads.
 

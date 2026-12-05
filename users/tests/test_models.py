@@ -277,3 +277,27 @@ def test_ticket_str_includes_id_and_event() -> None:
     user = CustomUser.objects.create_user(email="holder@example.com")
     ticket = Ticket.objects.create(user=user, event=event, ticket_id="ABC123")
     assert str(ticket) == f"ABC123 ({event})"
+
+
+@pytest.mark.django_db
+def test_staff_event_ids_skips_inactive_and_visible_events_includes_staff_events() -> None:
+    """Exclude inactive staff events from staff_event_ids; show active ones in visible_events."""
+    active_hidden = Event.objects.create(
+        slug="staff-hidden",
+        name="Staff Hidden",
+        year=2031,
+        is_active=True,
+        visibility=Event.Visibility.HIDDEN,
+    )
+    inactive_event = Event.objects.create(
+        slug="staff-inactive",
+        name="Staff Inactive",
+        year=2030,
+        is_active=False,
+        visibility=Event.Visibility.HIDDEN,
+    )
+    user = CustomUser.objects.create_user(email="chair-only@example.com")
+    user.staff_events.add(active_hidden, inactive_event)
+
+    assert user.staff_event_ids == frozenset({active_hidden.pk})
+    assert list(user.visible_events()) == [active_hidden]

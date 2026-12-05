@@ -1185,3 +1185,95 @@ class TestDutiesOutsideThePlan:
         declare(moderator, talk)
 
         assert (moderator.pk, talk.pk) in self._placed(event)
+
+
+@pytest.mark.django_db
+def test_preview_survives_unrelated_clock_tick_but_stales_when_removed_duty_starts(
+    event: Event,
+    admin_user: CustomUser,
+    moderator: CustomUser,
+    other_moderator: CustomUser,
+    make_talk: TalkFactory,
+    declare: Declare,
+    put: Callable[..., Assignment],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep a preview valid on unrelated clock ticks; stale it if a removed duty starts."""
+    unrelated = make_talk("Unrelated", offset=45)
+    target = make_talk("Target", offset=180)
+    put(moderator, target, source=Assignment.Source.AUTO)
+    # Nobody is free for the unrelated talk, so the plan leaves it alone. A plan that staffed it
+    # would go stale once it ended, because applying would hand out finished work.
+    declare(moderator, target)
+    profile = declare(other_moderator, target)
+    preferences.add_ask(profile, Duty(target), _chair(event))
+
+    run = _run(event, admin_user)
+    assert run.proposal["remove"]
+    assert all(item["id"] != unrelated.pk for item in run.proposal["add"])
+
+    # Advance past the unrelated talk's start and end: preview stays valid.
+    after_unrelated = unrelated.start_time + unrelated.duration + timedelta(minutes=5)
+    monkeypatch.setattr(allocation, "_now", lambda: after_unrelated)
+    assert allocation.is_stale(run) is False
+
+    # Advance into the target duty's take window: removing moderator is unsafe, so stale.
+    monkeypatch.setattr(allocation, "_now", lambda: target.start_time - timedelta(minutes=5))
+    assert allocation.is_stale(run) is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("stored", [True, False], ids=["planned_at", "created_at_fallback"])
+def test_staleness_rebuilds_the_problem_at_the_moment_the_plan_was_built(
+    stored: bool,  # noqa: FBT001
+    event: Event,
+    admin_user: CustomUser,
+    moderator: CustomUser,
+    make_talk: TalkFactory,
+    declare: Declare,
+) -> None:
+    """A preview stays valid even when its row was saved after a talk in the plan ended."""
+    talk = make_talk("Talk")
+    declare(moderator, talk)
+    run = _run(event, admin_user)
+    assert run.planned_at == EARLIER
+
+    # Without a stored moment, an old run falls back to its creation time.
+    after_talk = talk.start_time + talk.duration + timedelta(hours=1)
+    runs = AllocationRun.objects.filter(pk=run.pk)
+    if stored:
+        runs.update(created_at=after_talk)
+    else:
+        runs.update(created_at=EARLIER, planned_at=None)
+    run.refresh_from_db()
+
+    assert allocation.is_stale(run) is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind", ["talk", "shift"])
+def test_preview_is_stale_once_a_duty_it_adds_has_ended(
+    kind: str,
+    event: Event,
+    admin_user: CustomUser,
+    moderator: CustomUser,
+    make_talk: TalkFactory,
+    make_shift: Any,
+    declare: Declare,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Applying would give out work that is already over, which a fresh run would never plan."""
+    duty = make_talk("Talk") if kind == "talk" else make_shift(slots=1)
+    declare(moderator, duty)
+    run = _run(event, admin_user)
+    assert [item["duty"] for item in run.proposal["add"]] == [kind]
+    end = Duty(duty).end
+
+    monkeypatch.setattr(allocation, "_now", lambda: end - timedelta(minutes=1))
+    assert allocation.is_stale(run) is False
+
+    monkeypatch.setattr(allocation, "_now", lambda: end)
+    assert allocation.is_stale(run) is True
+    with pytest.raises(RunNotApplicableError):
+        allocation.apply_run(run, admin_user)
+    assert not Assignment.objects.exists()

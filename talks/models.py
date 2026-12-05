@@ -494,6 +494,11 @@ class TalkQuerySet(models.QuerySet["Talk"]):  # type: ignore[call-arg]
             member_events = getattr(user, "events", None)
             if member_events is not None:
                 visible |= Q(event__in=member_events.all())
+            # Staff of a hidden event moderate its Q&A, so they need its talks even without a
+            # membership. ``visible_events`` offers them the event, and this has to agree.
+            staff_events = getattr(user, "staff_events", None)
+            if staff_events is not None:
+                visible |= Q(event__in=staff_events.all())
 
         return self.filter(visible, event__is_active=True).exclude(hide=True)
 

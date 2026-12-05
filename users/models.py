@@ -273,14 +273,14 @@ class CustomUser(AbstractUser):
     @cached_property
     def staff_event_ids(self) -> frozenset[int]:
         """
-        Return the ids of the events this user is staff for, fetched once per instance.
+        Return the ids of the active events this user is staff for, fetched once per instance.
 
         Cached because one request asks several times (the header link, the Q&A queue, each
         moderation check), and a query per question would add up on a page polled every ten seconds.
         The cache lives as long as the instance, which for ``request.user`` is one request. Code
         that changes ``staff_events`` and then checks again on the same instance has to reload it.
         """
-        return frozenset(self.staff_events.values_list("pk", flat=True))
+        return frozenset(self.staff_events.filter(is_active=True).values_list("pk", flat=True))
 
     @property
     def moderates_any_event(self) -> bool:
@@ -306,6 +306,7 @@ class CustomUser(AbstractUser):
         else:
             base = event_model.objects.filter(
                 models.Q(pk__in=self.events.values("pk"))
+                | models.Q(pk__in=self.staff_events.values("pk"))
                 | models.Q(visibility__in=PUBLICLY_LISTED_VISIBILITIES),
             )
         return base.filter(is_active=True).order_by("name")
