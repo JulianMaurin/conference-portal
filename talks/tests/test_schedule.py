@@ -2,8 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
+import time_machine
 from django.urls import reverse
 from django.utils import timezone
 from model_bakery import baker
@@ -13,6 +15,10 @@ from talks.grid_utils import build_grid_slices as _build_grid_slices
 from talks.models import Room, SavedTalk, Talk
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
+
+
+if TYPE_CHECKING:
+    from django.test import Client
 
 
 # ---------------------------------------------------------------------------
@@ -620,6 +626,82 @@ class TestScheduleView:
         # Each in a different grid column
         assert "/ 2 /" in content
         assert "/ 3 /" in content
+
+    def test_jump_to_now_rendered_for_active_day_only(
+        self,
+        client: pytest.fixture,  # type: ignore[type-arg,valid-type]
+        user: CustomUser,
+        rooms: list[Room],
+        event: Event,
+    ) -> None:
+        """Render Jump to Now anchor on today's schedule when a slot is live or upcoming."""
+        now = timezone.now()
+        baker.make(
+            Talk,
+            title="Live Now Talk",
+            event=event,
+            room=rooms[0],
+            start_time=now - timedelta(minutes=5),
+            duration=timedelta(minutes=30),
+        )
+        tomorrow = now + timedelta(days=1)
+        baker.make(
+            Talk,
+            title="Tomorrow Talk",
+            event=event,
+            room=rooms[0],
+            start_time=tomorrow,
+            duration=timedelta(minutes=30),
+        )
+        client.force_login(user)
+
+        today_html = client.get(reverse("schedule")).content.decode()
+        assert 'href="#schedule-now"' in today_html
+        assert 'id="schedule-now"' in today_html
+
+        tomorrow_str = timezone.localtime(tomorrow).date().isoformat()
+        tomorrow_html = client.get(reverse("schedule"), {"date": tomorrow_str}).content.decode()
+        assert 'href="#schedule-now"' not in tomorrow_html
+        assert 'id="schedule-now"' not in tomorrow_html
+
+    def test_jump_to_now_skips_finished_morning_talk_and_hides_in_grid_layout(
+        self,
+        client: Client,
+        user: CustomUser,
+        event: Event,
+        rooms: list[Room],
+    ) -> None:
+        """Jump to Now skips finished morning talks and stays hidden in grid view."""
+        with time_machine.travel(
+            datetime(2026, 4, 15, 12, 0, tzinfo=UTC),
+            tick=False,
+        ):
+            morning_start = datetime(2026, 4, 15, 9, 0, tzinfo=UTC)
+            afternoon_start = datetime(2026, 4, 15, 13, 0, tzinfo=UTC)
+            baker.make(
+                Talk,
+                title="Finished Morning Talk",
+                event=event,
+                room=rooms[0],
+                start_time=morning_start,
+                duration=timedelta(minutes=30),
+            )
+            baker.make(
+                Talk,
+                title="Upcoming Afternoon Talk",
+                event=event,
+                room=rooms[0],
+                start_time=afternoon_start,
+                duration=timedelta(minutes=30),
+            )
+            client.force_login(user)
+
+            agenda_resp = client.get(reverse("schedule"))
+            assert agenda_resp.context["now_slot_time"] == afternoon_start
+            assert 'href="#schedule-now"' in agenda_resp.content.decode()
+
+            grid_resp = client.get(reverse("schedule"), {"view": "grid"})
+            assert 'href="#schedule-now"' not in grid_resp.content.decode()
 
 
 # ---------------------------------------------------------------------------

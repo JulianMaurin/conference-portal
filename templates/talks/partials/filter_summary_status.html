@@ -1,0 +1,14 @@
+{% load i18n %}
+{# Rendered inside the Filters summary on full loads, and out-of-band on HTMX filter swaps. #}
+<span id="filters-active-badge"
+      {% if oob %}hx-swap-oob="outerHTML"{% endif %}
+      class="{% if filters_active %}badge badge-blue{% else %}hidden{% endif %}">
+  {% if filters_active %}
+    {% trans "active" %}
+  {% endif %}
+</span>
+<span id="talks-count"
+      {% if oob %}hx-swap-oob="outerHTML"{% endif %}
+      data-singular="{% trans 'talk' %}"
+      data-plural="{% trans 'talks' %}"
+      class="ml-auto text-sm text-subtle">{% blocktrans count counter=talks|length %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}</span>

@@ -185,14 +185,12 @@
             </summary>
             <iframe src="{{ talk.get_transcription_url }}"
                     title="{% blocktrans with title=talk.title %}Transcription for {{ title }}{% endblocktrans %}"
-                    class="w-full"
-                    style="height: 500px;
-                           border: 0">
+                    class="w-full h-[55dvh] min-h-[240px] max-h-[520px] border-0">
             </iframe>
           </details>
         {% endif %}
         <!-- Description -->
-        <div class="prose max-w-none mb-8">{{ talk.description|render_markdown }}</div>
+        <div class="prose max-w-none break-words overflow-x-auto mb-8">{{ talk.description|render_markdown }}</div>
         {% if has_speaker_profiles %}
           <!-- Speakers -->
           <section class="mb-8" aria-labelledby="speakers-heading">
@@ -219,7 +217,7 @@
                       {% endif %}
                     </div>
                     {% if speaker.biography %}
-                      <div class="prose prose-sm max-w-none mt-2">{{ speaker.biography|render_markdown }}</div>
+                      <div class="prose prose-sm max-w-none break-words overflow-x-auto mt-2">{{ speaker.biography|render_markdown }}</div>
                     {% endif %}
                   </div>
                 </div>
@@ -397,7 +395,7 @@
                               {{ answer.created_at|date:"M j, Y g:i A" }}
                             </time>
                           </div>
-                          <div class="prose prose-sm max-w-none">{{ answer.content|render_markdown }}</div>
+                          <div class="prose prose-sm max-w-none break-words overflow-x-auto">{{ answer.content|render_markdown }}</div>
                         </div>
                       {% endfor %}
                     </div>

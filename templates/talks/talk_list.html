@@ -49,10 +49,7 @@
       <summary class="filter-summary">
         {% svg 'funnel' "h-5 w-5 shrink-0 text-subtle" %}
         <span>{% trans "Filters" %}</span>
-        {% if filters_active %}
-          <span class="badge badge-blue">{% trans "active" %}</span>
-        {% endif %}
-        <span class="ml-auto text-sm text-subtle">{% blocktrans count counter=talks|length %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}</span>
+        {% include "talks/partials/filter_summary_status.html" %}
       </summary>
       <form id="filters-form"
             hx-get="{% url 'talk_list' %}"
@@ -158,6 +155,7 @@
         {# djlint:off H025 #}
         {% include "talks/partials/filter_selects.html" with oob=True %}
         {# djlint:on #}
+        {% include "talks/partials/filter_summary_status.html" with oob=True %}
       {% endif %}
       {% comment %}
         The fingerprint of this list. Only the container's poll includes it, and the view answers

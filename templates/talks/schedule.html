@@ -146,11 +146,18 @@
         desktop therefore changes nothing, which is why the parameter is allowed to survive in
         shared links and in the day and filter navigation below.
       {% endcomment %}
-      <div class="flex justify-end mb-3 md:hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        {% if now_slot_time and schedule_layout != "grid" %}
+          <a href="#schedule-now"
+             class="btn-secondary inline-flex items-center gap-1.5 min-h-11 text-sm rounded-lg md:hidden">
+            {% svg 'clock' "h-4 w-4" %}
+            {% translate "Jump to Now" %}
+          </a>
+        {% endif %}
         {# A labelled nav element, not a div with role="group": two links that reload the page #}
         {# are navigation, and the native landmark says so without an ARIA role (Web:S6819). #}
         {% translate "Schedule layout" as layout_label %}
-        <nav class="segmented" aria-label="{{ layout_label }}">
+        <nav class="segmented ml-auto md:hidden" aria-label="{{ layout_label }}">
           <a href="{% querystring view=None %}"
              class="segmented-item"
              {% if schedule_layout != "grid" %}aria-current="page"{% endif %}>
@@ -170,7 +177,8 @@
            data-view="{% if schedule_layout == 'grid' %}grid{% endif %}">
         <div class="schedule-agenda">
           {% for slot in time_slots %}
-            <section class="mb-4">
+            <section class="mb-4 scroll-mt-4"
+                     {% if now_slot_time and slot.grouper == now_slot_time %}id="schedule-now"{% endif %}>
               <h2 class="agenda-slot">{{ slot.grouper|date:"g:i A" }}</h2>
               <ul class="mt-2 space-y-2 list-none p-0 m-0">
                 {% for item in slot.list %}

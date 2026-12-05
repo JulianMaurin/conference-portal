@@ -9,7 +9,7 @@
      hx-swap="outerMorph"
      data-poll-when-visible
      data-poll-pause-while-editing>
-  <div class="flex items-center justify-between mb-4">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
     <h2 class="text-xl font-semibold">
       {% if questions %}
         {% translate "Questions" %} ({{ questions|length }})
@@ -18,8 +18,8 @@
       {% endif %}
     </h2>
     <!-- Filter dropdown and refresh -->
-    <div class="relative">
-      <div class="flex items-center gap-2">
+    <div class="relative max-w-full">
+      <div class="flex flex-wrap items-center gap-2">
         <label for="filter" class="text-sm text-muted">{% translate "Filter:" %}</label>
         <select id="filter"
                 name="status_filter"
@@ -99,7 +99,7 @@
                       {{ answer.created_at|date:"M j, Y g:i A" }}
                     </time>
                   </div>
-                  <div class="prose prose-sm max-w-none">{{ answer.content|render_markdown }}</div>
+                  <div class="prose prose-sm max-w-none break-words overflow-x-auto">{{ answer.content|render_markdown }}</div>
                 </div>
               {% endfor %}
             </div>

@@ -16,7 +16,7 @@ from .utils import parse_iso_date
 
 
 if TYPE_CHECKING:
-    from datetime import date
+    from datetime import date, datetime
 
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
@@ -198,6 +198,25 @@ def _resolve_selected_date(
     return available_dates[0] if available_dates else None
 
 
+def _find_now_slot_time(
+    selected_date: date | None,
+    schedule_items: list[dict[str, Any]],
+) -> datetime | None:
+    """
+    Return the start_time of the active or next slot on today's schedule, or None.
+
+    Drives the mobile "Jump to Now" anchor on active conference days so attendees do not have to
+    scroll past finished morning sessions.
+    """
+    if selected_date is None or selected_date != timezone.localdate():
+        return None
+    for item in schedule_items:
+        talk: Talk = item["talk"]
+        if talk.is_current() or talk.is_upcoming():
+            return talk.start_time
+    return None
+
+
 @require_safe
 def schedule_view(request: HttpRequest) -> HttpResponse:
     """
@@ -258,10 +277,13 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
     years = {d.year for d in available_dates}
     has_multiple_years = len(years) > 1
 
+    now_slot_time = _find_now_slot_time(selected_date, schedule_items)
+
     context = {
         "available_dates": available_dates,
         "selected_date": selected_date,
         "has_multiple_years": has_multiple_years,
+        "now_slot_time": now_slot_time,
         "rooms": rooms,
         "has_schedule": bool(talks),
         "schedule_items": schedule_items,

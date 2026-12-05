@@ -396,6 +396,9 @@ class TestTalkListView:
         assert response.status_code == HTTPStatus.OK
         content = response.content.decode()
         assert "<html>" not in content.lower()
+        assert 'id="talks-count"' in content
+        assert 'id="filters-active-badge"' in content
+        assert 'hx-swap-oob="outerHTML"' in content
 
     def test_context_has_filter_options(
         self, client: Client, user: CustomUser, event: Event
