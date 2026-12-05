@@ -118,20 +118,16 @@
             <span>{% trans "Case sensitive" %}</span>
           </label>
         </fieldset>
-        {% comment %}
-            Saved talks live against the user account, so the filter has nothing to match on
-            for an anonymous visitor and the view ignores it. Hide it rather than offer a
-            control that silently does nothing.
-        {% endcomment %}
+        {# Signed-in users filter server-side; anonymous visitors filter localStorage client-side. #}
+        <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
+          <input type="checkbox"
+                 name="saved"
+                 value="1"
+                 {% if filter_saved == "1" %}checked{% endif %} />
+          {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
+          <span>{% trans "Saved only" %}</span>
+        </label>
         {% if user.is_authenticated %}
-          <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
-            <input type="checkbox"
-                   name="saved"
-                   value="1"
-                   {% if filter_saved == "1" %}checked{% endif %} />
-            {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
-            <span>{% trans "Saved only" %}</span>
-          </label>
           <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
              class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
             {% svg 'calendar' "h-4 w-4" %}
@@ -165,14 +161,16 @@
              id="list-fingerprint"
              name="fp"
              value="{{ list_fingerprint }}">
-      <div class="space-y-3 sm:space-y-4">
+      <div class="space-y-3 sm:space-y-4"
+           {% if not user.is_authenticated and filter_saved == "1" %}data-filter-saved-local="1"{% endif %}>
         {% for talk in talks %}
           {% comment %}
             The card is one big tap target: the title link carries an ::after that stretches over
             the whole card, and the controls sit above it on the z axis. Anywhere that is not a
             button opens the talk.
           {% endcomment %}
-          <div class="relative rounded shadow overflow-hidden {% if talk.is_current %} ring-current {% elif talk.is_upcoming %} ring-upcoming {% endif %}">
+          <div data-talk-card="{{ talk.pk }}"
+               class="relative rounded shadow overflow-hidden {% if talk.is_current %} ring-current {% elif talk.is_upcoming %} ring-upcoming {% endif %}">
             <!-- Status indicator bar -->
             <div class="absolute left-0 top-0 bottom-0 w-1.5 {% if talk.is_current %} status-bar-current {% elif talk.is_upcoming %} status-bar-upcoming {% else %} status-bar-default {% endif %}">
             </div>
@@ -267,6 +265,13 @@
         {% empty %}
           <div class="bg-surface p-6 rounded text-center text-subtle">{% trans "No talks found" %}</div>
         {% endfor %}
+        {% if not user.is_authenticated and filter_saved == "1" %}
+          <div data-local-saved-empty
+               hidden
+               class="bg-surface p-6 rounded text-center text-subtle">
+            {% trans "No saved talks yet. Bookmark talks to build your personal list." %}
+          </div>
+        {% endif %}
       </div>
     {% endpartialdef %}
     <!-- Talks container that references the partial -->

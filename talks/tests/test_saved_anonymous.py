@@ -8,6 +8,7 @@ browser.
 """
 
 import json
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -17,7 +18,7 @@ from django.urls import reverse
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import SavedTalk, Talk
+from talks.models import Room, SavedTalk, Talk
 from talks.views_saved import MAX_MERGE_IDS
 from users.models import CustomUser
 
@@ -277,3 +278,25 @@ class TestMergeEndpoint:
             content_type="application/json",
         )
         assert response.status_code == HTTPStatus.FORBIDDEN
+
+    def test_anonymous_schedule_saved_filter_renders_local_empty_notice(
+        self,
+        client: Client,
+        event: Event,
+    ) -> None:
+        """Schedule ?saved=1 for anonymous visitors includes the local empty-state placeholder."""
+        room = baker.make(Room, event=event, name="Main Hall")
+        baker.make(
+            Talk,
+            event=event,
+            room=room,
+            title="Scheduled Talk",
+            start_time=datetime(2026, 4, 15, 10, 0, tzinfo=UTC),
+            duration=timedelta(minutes=30),
+        )
+        response = client.get(reverse("schedule"), {"event": event.pk, "saved": "1"})
+        assert response.status_code == HTTPStatus.OK
+        html = response.content.decode()
+        assert 'data-filter-saved-local="1"' in html
+        assert "data-local-saved-empty" in html
+        assert 'aria-label="Bookmark talk"' in html

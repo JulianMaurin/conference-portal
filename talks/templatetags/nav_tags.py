@@ -68,18 +68,21 @@ def _current_view_name(request: HttpRequest) -> str:
 
 def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[NavItem]:
     """
-    Build the tab list for this visitor.
+    Build the tab list for this visitor, capped at 5 tabs so 360px phones stay comfortable.
 
-    Talks and Schedule are hidden from a logged-out visitor when no event is public, for the same
-    reason the header hides them: both links would lead to an empty page. Saved needs an account,
-    because an anonymous visitor's bookmarks live in localStorage and the server cannot filter on
-    what it cannot see.
+    Talks, Schedule, and Saved are hidden from a logged-out visitor when no event is public, for
+    the same reason the header hides them: those links would lead to an empty page. Volunteers
+    replace Home with Staffing (Home stays one tap away via the navbar logo) so the bar never grows
+    to six cramped tabs.
     """
     view_name = _current_view_name(request)
     saved_only = request.GET.get("saved") == "1"
     authenticated = request.user.is_authenticated
+    is_volunteer = bool(getattr(request.user, "moderates_any_event", False))
 
-    items = [NavItem(_("Home"), reverse("home"), "home", view_name == "home")]
+    items: list[NavItem] = []
+    if not is_volunteer:
+        items.append(NavItem(_("Home"), reverse("home"), "home", view_name == "home"))
 
     if authenticated or has_public_event:
         items += [
@@ -92,9 +95,7 @@ def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[Nav
             NavItem(_("Schedule"), reverse("schedule"), "calendar", view_name == "schedule"),
         ]
 
-    if getattr(request.user, "moderates_any_event", False):
-        # Volunteers work from their phones during the event, so their pages get a tab of their
-        # own. Everyone else keeps five tabs.
+    if is_volunteer:
         items.append(
             NavItem(
                 _("Staffing"),
@@ -104,21 +105,25 @@ def build_nav_items(request: HttpRequest, *, has_public_event: bool) -> list[Nav
             ),
         )
 
-    if authenticated:
-        items += [
+    if authenticated or has_public_event:
+        items.append(
             NavItem(
                 _("Saved"),
                 f"{reverse('talk_list')}?saved=1",
                 "bookmark",
                 view_name == "talk_list" and saved_only,
             ),
+        )
+
+    if authenticated:
+        items.append(
             NavItem(
                 _("Profile"),
                 reverse("user_profile"),
                 "user-circle",
                 view_name in _ACCOUNT_VIEWS,
             ),
-        ]
+        )
     else:
         items.append(
             NavItem(

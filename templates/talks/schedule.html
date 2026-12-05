@@ -25,7 +25,11 @@
         {% if search_query or filter_saved or selected_track or selected_type %}
           <span class="badge badge-blue">{% trans "active" %}</span>
         {% endif %}
-        <span class="ml-auto text-sm text-subtle">{% blocktrans count counter=schedule_items|length %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}</span>
+        <span id="schedule-talks-count"
+              data-local-saved-count
+              data-singular="{% trans 'talk' %}"
+              data-plural="{% trans 'talks' %}"
+              class="ml-auto text-sm text-subtle">{% blocktrans count counter=schedule_items|length %}{{ counter }} talk{% plural %}{{ counter }} talks{% endblocktrans %}</span>
       </summary>
       <form id="schedule-filters"
             method="get"
@@ -99,17 +103,16 @@
               <span>{% trans "Case sensitive" %}</span>
             </label>
           </fieldset>
-          {# See talk_list.html: nothing to filter on without an account. #}
+          <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
+            <input type="checkbox"
+                   name="saved"
+                   value="1"
+                   {% if filter_saved == "1" %}checked{% endif %}
+                   data-autosubmit />
+            {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
+            <span>{% trans "Saved only" %}</span>
+          </label>
           {% if user.is_authenticated %}
-            <label class="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
-              <input type="checkbox"
-                     name="saved"
-                     value="1"
-                     {% if filter_saved == "1" %}checked{% endif %}
-                     data-autosubmit />
-              {% svg 'bookmark-solid' "h-4 w-4 text-yellow-500" %}
-              <span>{% trans "Saved only" %}</span>
-            </label>
             <a href="{% url 'saved_talks_ical' %}{% if selected_event and selected_event != 'all' %}?event={{ selected_event }}{% endif %}"
                class="btn-secondary inline-flex items-center justify-center gap-1.5 min-h-11 md:min-h-0 px-3 py-1.5 text-sm rounded">
               {% svg 'calendar' "h-4 w-4" %}
@@ -174,7 +177,8 @@
       </div>
       {% regroup schedule_items by talk.start_time as time_slots %}
       <div class="schedule-layout"
-           data-view="{% if schedule_layout == 'grid' %}grid{% endif %}">
+           data-view="{% if schedule_layout == 'grid' %}grid{% endif %}"
+           {% if not user.is_authenticated and filter_saved == "1" %}data-filter-saved-local="1"{% endif %}>
         <div class="schedule-agenda">
           {% for slot in time_slots %}
             <section class="mb-4 scroll-mt-4"
@@ -183,7 +187,8 @@
               <ul class="mt-2 space-y-2 list-none p-0 m-0">
                 {% for item in slot.list %}
                   {% with talk=item.talk %}
-                    <li class="agenda-card {% if talk.is_current %}border-orange-400 card-bg-current{% elif talk.is_upcoming %}border-blue-400{% else %}border-gray-300{% endif %}">
+                    <li data-talk-card="{{ talk.pk }}"
+                        class="agenda-card {% if talk.is_current %}border-orange-400 card-bg-current{% elif talk.is_upcoming %}border-blue-400{% else %}border-gray-300{% endif %}">
                       <div class="min-w-0 grow">
                         <div class="flex flex-wrap items-center gap-2 mb-1 text-sm">
                           <span class="badge badge-gray">
@@ -251,7 +256,8 @@
             {# ── Talk cards ──────────────────────────── #}
             {% for item in schedule_items %}
               {% with talk=item.talk %}
-                <div class="relative m-1 rounded-lg text-sm transition-shadow hover:shadow-md hover:ring-2 hover:ring-blue-300 overflow-hidden {% if talk.is_current %}bg-orange-50 border-l-4 border-orange-400{% elif talk.is_upcoming %}bg-blue-50 border-l-4 border-blue-400{% else %}bg-gray-50 border-l-4 border-gray-300{% endif %}"
+                <div data-talk-card="{{ talk.pk }}"
+                     class="relative m-1 rounded-lg text-sm transition-shadow hover:shadow-md hover:ring-2 hover:ring-blue-300 overflow-hidden {% if talk.is_current %}bg-orange-50 border-l-4 border-orange-400{% elif talk.is_upcoming %}bg-blue-50 border-l-4 border-blue-400{% else %}bg-gray-50 border-l-4 border-gray-300{% endif %}"
                      style="grid-area: {{ item.grid_area }};
                             z-index: 1">
                   <a href="{% url 'talk_detail' talk.pk %}"
@@ -277,6 +283,13 @@
             {% endfor %}
           </div>
         </div>
+        {% if not user.is_authenticated and filter_saved == "1" %}
+          <div data-local-saved-empty
+               hidden
+               class="bg-surface p-6 rounded text-center text-subtle">
+            {% trans "No saved talks yet. Bookmark talks to build your personal list." %}
+          </div>
+        {% endif %}
       </div>
     {% else %}
       <div class="bg-surface p-6 rounded text-center text-subtle">

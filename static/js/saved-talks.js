@@ -69,7 +69,9 @@
       // let Tailwind's emit order decide which wins. Variants without one name nothing here.
       const mutedClass = button.dataset.saveMutedClass;
       if (mutedClass) { button.classList.toggle(mutedClass, !isSaved); }
-      button.title = isSaved ? button.dataset.titleSaved : button.dataset.titleUnsaved;
+      const title = isSaved ? button.dataset.titleSaved : button.dataset.titleUnsaved;
+      button.title = title;
+      if (button.hasAttribute('aria-label')) { button.setAttribute('aria-label', title); }
     }
     node.dataset.saved = isSaved ? '1' : '0';
   }
@@ -82,8 +84,42 @@
     }
   }
 
+  function filterLocalSaved(ids) {
+    const containers = document.querySelectorAll('[data-filter-saved-local="1"]');
+    for (let c = 0; c < containers.length; c++) {
+      const container = containers[c];
+      const cards = container.querySelectorAll('[data-talk-card]');
+      const visibleIds = new Set();
+      for (let i = 0; i < cards.length; i++) {
+        const card = cards[i];
+        const talkId = Number.parseInt(card.dataset.talkCard, 10);
+        const keep = ids.indexOf(talkId) !== -1;
+        card.classList.toggle('hidden', !keep);
+        if (keep) { visibleIds.add(talkId); }
+      }
+      const sections = container.querySelectorAll('.schedule-agenda section');
+      for (let s = 0; s < sections.length; s++) {
+        const hasVisible = Boolean(sections[s].querySelector('[data-talk-card]:not(.hidden)'));
+        sections[s].classList.toggle('hidden', !hasVisible);
+      }
+      const gridWrap = container.querySelector('.schedule-grid-wrap');
+      if (gridWrap) { gridWrap.classList.toggle('hidden', visibleIds.size === 0); }
+      const emptyNotice = container.querySelector('[data-local-saved-empty]');
+      if (emptyNotice) { emptyNotice.hidden = visibleIds.size > 0; }
+      const countEl = container.closest('#talks-container')
+        ? document.getElementById('talks-count')
+        : document.querySelector('[data-local-saved-count]');
+      if (countEl) {
+        const unit = visibleIds.size === 1 ? countEl.dataset.singular : countEl.dataset.plural;
+        if (unit) { countEl.textContent = visibleIds.size + ' ' + unit; }
+      }
+    }
+  }
+
   function paint(root) {
-    paintFrom(read(), root);
+    const ids = read();
+    paintFrom(ids, root);
+    filterLocalSaved(ids);
   }
 
   function csrfToken() {
@@ -109,7 +145,7 @@
       if (!response.ok) { return null; }
       // Clear only on success, so a failed merge is retried on the next page view instead of
       // silently losing the visitor's picks.
-      localStorage.removeItem(KEY);
+      try { localStorage.removeItem(KEY); } catch (err) { /* ignore */ }
       const notice = document.getElementById('saved-merged-notice');
       if (notice) { notice.classList.remove('hidden'); }
       return response.json();
@@ -126,7 +162,9 @@
 
   function showLocalOnlyNotice() {
     const notice = document.getElementById('saved-local-notice');
-    if (!notice || localStorage.getItem(KEY + ':noticeSeen')) { return; }
+    let seen = false;
+    try { seen = Boolean(localStorage.getItem(KEY + ':noticeSeen')); } catch (err) { /* ignore */ }
+    if (!notice || seen) { return; }
     notice.classList.remove('hidden');
   }
 

@@ -258,7 +258,7 @@ def schedule_view(request: HttpRequest) -> HttpResponse:
     filter_track = request.GET.get("track", "")
     filter_type = request.GET.get("presentation_type", "")
     schedule_filters = {
-        "saved": filter_saved,
+        "saved": filter_saved if request.user.is_authenticated else "",
         "track": filter_track,
         "presentation_type": filter_type,
     }

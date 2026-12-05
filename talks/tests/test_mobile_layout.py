@@ -100,13 +100,13 @@ def _duplicate_ids(body: str) -> list[str]:
 class TestTabList:
     """The tab set depends on the visitor, for the same reasons the header links do."""
 
-    def test_anonymous_visitor_is_offered_browsing_and_sign_in(self) -> None:
-        """With a public event there is something to browse, and no account to have saved to."""
+    def test_anonymous_visitor_is_offered_browsing_saved_and_sign_in(self) -> None:
+        """With a public event anonymous visitors can browse and view localStorage bookmarks."""
         request = _request("home")
 
         labels = _tab_labels(build_nav_items(request, has_public_event=True))
 
-        assert labels == ["Home", "Talks", "Schedule", "Sign in"]
+        assert labels == ["Home", "Talks", "Schedule", "Saved", "Sign in"]
 
     def test_anonymous_visitor_without_a_public_event_gets_no_dead_links(self) -> None:
         """Both browsing tabs would lead to an empty page, so neither is offered."""
@@ -125,8 +125,12 @@ class TestTabList:
 
         assert labels == ["Home", "Talks", "Schedule", "Saved", "Profile"]
 
-    def test_volunteer_gets_a_staffing_tab(self, member: CustomUser, public_event: Event) -> None:
-        """Volunteers reach their pages from the tab bar, and the tab is current on all of them."""
+    def test_volunteer_gets_a_staffing_tab_within_five_tabs(
+        self,
+        member: CustomUser,
+        public_event: Event,
+    ) -> None:
+        """Volunteers replace Home with Staffing so mobile bottom nav stays capped at five tabs."""
         member.staff_events.add(public_event)
         volunteer = CustomUser.objects.get(pk=member.pk)
         on_home = _request("home")
@@ -136,9 +140,10 @@ class TestTabList:
 
         items = build_nav_items(on_home, has_public_event=False)
 
-        assert _tab_labels(items) == ["Home", "Talks", "Schedule", "Staffing", "Saved", "Profile"]
-        assert items[3].url == reverse("staffing_grid")
-        assert _active_label(items) == "Home"
+        assert _tab_labels(items) == ["Talks", "Schedule", "Staffing", "Saved", "Profile"]
+        assert len(items) == 5  # noqa: PLR2004
+        assert items[2].url == reverse("staffing_grid")
+        assert _active_label(items) is None
         assert _active_label(build_nav_items(on_availability, has_public_event=False)) == "Staffing"
 
     def test_saved_tab_points_at_the_saved_filter(self, member: CustomUser) -> None:
@@ -222,16 +227,20 @@ class TestRenderedTabBar:
         # The marked link is the one pointing at the talk list, inside the tab bar.
         assert re.search(r'href="/talks/"\s+class="bottom-nav-item"\s+aria-current="page"', body)
 
-    def test_saved_tab_is_hidden_from_anonymous_visitors(
+    def test_saved_tab_is_shown_to_anonymous_visitors_on_public_events(
         self,
         client: Client,
         public_event: Event,
     ) -> None:
-        """Their bookmarks are in localStorage, where the server cannot filter on them."""
+        """Anonymous visitors on public events can open ?saved=1 to filter localStorage picks."""
         body = client.get(reverse("home")).content.decode()
 
-        assert "?saved=1" not in body
+        assert "?saved=1" in body
         assert "Sign in" in body
+
+        saved_list = client.get(reverse("talk_list"), {"saved": "1"}).content.decode()
+        assert 'data-filter-saved-local="1"' in saved_list
+        assert "data-local-saved-empty" in saved_list
 
     def test_member_sees_the_saved_tab(self, client: Client, member: CustomUser) -> None:
         """Signed in, the filter has rows to match."""
