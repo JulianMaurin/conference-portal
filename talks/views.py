@@ -295,8 +295,11 @@ class TalkListView(ListView[Talk]):
         # Get unique rooms
         context["rooms"] = Room.objects.filter(talks__in=talk_qs).distinct().order_by("name")
         # Get unique days
+        # ``scheduled()``: a talk with no slot yet sits at the 2050 sentinel, which is not a real
+        # day to offer, and would also make the dropdown think the event spans several years.
         context["dates"] = (
-            talk_qs.annotate(date=TruncDate("start_time"))
+            talk_qs.scheduled()
+            .annotate(date=TruncDate("start_time"))
             .values_list("date", flat=True)
             .distinct()
             .order_by("date")
@@ -502,6 +505,7 @@ def upcoming_talks(request: HttpRequest) -> HttpResponse:
         Talk.objects.select_related("room", "event")
         .prefetch_related("speakers")
         .filter(start_time__gt=current_time)
+        .scheduled()
         .accessible_to(request.user)
     )
     # ``with_video_access`` avoids an N+1 when the template calls
@@ -562,7 +566,9 @@ def _apply_status_filter(queryset: TalkQuerySet, status: str) -> TalkQuerySet:
             end_time__gte=now - margin,
         )
     if status == "upcoming":
-        return queryset.filter(start_time__gt=now + margin)
+        # A talk with no slot yet starts at the 2050 sentinel, which is in the future but not
+        # upcoming in any sense a visitor means.
+        return queryset.filter(start_time__gt=now + margin).scheduled()
     if status == "completed":
         return queryset.filter(end_time__lt=now - margin)
 

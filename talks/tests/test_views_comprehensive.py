@@ -15,7 +15,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from events.models import Event
-from talks.models import Rating, Room, Speaker, Talk
+from talks.models import FAR_FUTURE, Rating, Room, Speaker, Talk
 from users.models import CustomUser
 from utils.test_perf import assert_no_n_plus_one
 
@@ -943,3 +943,52 @@ class TestRateTalkHTMX:
             HTTP_HX_REQUEST="true",
         )
         assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@pytest.mark.django_db
+class TestUnscheduledTalksAreNotUpcoming:
+    """A talk with no slot yet sits at the 2050 sentinel and must not pass as an upcoming talk."""
+
+    @pytest.fixture
+    def talks(self, event: Event) -> tuple[Talk, Talk]:
+        """One talk with a real slot tomorrow, one still at the ``FAR_FUTURE`` sentinel."""
+        scheduled = baker.make(
+            Talk, title="ScheduledTalk", event=event, start_time=timezone.now() + timedelta(days=1)
+        )
+        unscheduled = baker.make(Talk, title="UnscheduledTalk", event=event, start_time=FAR_FUTURE)
+        return scheduled, unscheduled
+
+    def test_upcoming_widget_skips_unscheduled(
+        self, client: Client, user: CustomUser, talks: tuple[Talk, Talk]
+    ) -> None:
+        """The home page widget lists only talks that have a real slot."""
+        client.force_login(user)
+        content = client.get(reverse("upcoming_talks")).content.decode()
+        assert "ScheduledTalk" in content
+        assert "UnscheduledTalk" not in content
+
+    def test_upcoming_status_filter_skips_unscheduled(
+        self, client: Client, user: CustomUser, talks: tuple[Talk, Talk]
+    ) -> None:
+        """``?status=upcoming`` on the talk list leaves out talks with no slot."""
+        client.force_login(user)
+        content = client.get(reverse("talk_list"), {"status": "upcoming"}).content.decode()
+        assert "ScheduledTalk" in content
+        assert "UnscheduledTalk" not in content
+
+    def test_unfiltered_list_still_shows_unscheduled(
+        self, client: Client, user: CustomUser, talks: tuple[Talk, Talk]
+    ) -> None:
+        """Before the schedule is out, the plain list is the only place to see accepted talks."""
+        client.force_login(user)
+        content = client.get(reverse("talk_list")).content.decode()
+        assert "UnscheduledTalk" in content
+
+    def test_date_dropdown_skips_sentinel(
+        self, client: Client, user: CustomUser, talks: tuple[Talk, Talk]
+    ) -> None:
+        """The sentinel is not a day to offer, and must not make the event look multi-year."""
+        client.force_login(user)
+        context = client.get(reverse("talk_list")).context
+        assert FAR_FUTURE.year not in {d.year for d in context["dates"]}
+        assert context["has_multiple_years"] is False
