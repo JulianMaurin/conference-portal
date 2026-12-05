@@ -114,6 +114,22 @@ class TestQuestionListView:
         # The poll gets the fragment, which is the list itself, so nothing needs selecting.
         assert "hx-select" not in content
 
+    def test_submit_indicator_relies_on_htmx_class_not_inline_display_none(
+        self,
+        client: Client,
+        user: CustomUser,
+        talk: Talk,
+    ) -> None:
+        """HTMX 4 toggles indicator opacity/visibility, so inline display:none would hide it."""
+        client.force_login(user)
+        response = client.get(reverse("talk_questions", args=[talk.pk]))
+        content = response.content.decode()
+        marker = 'id="question-submit-indicator"'
+        assert marker in content
+        span_tag = content[content.index(marker) :].split(">", maxsplit=1)[0]
+        assert "htmx-indicator" in span_tag
+        assert "display:none" not in span_tag.replace(" ", "").lower()
+
     def test_htmx_history_restore_returns_the_full_page(
         self,
         client: Client,
