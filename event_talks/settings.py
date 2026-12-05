@@ -731,7 +731,9 @@ LOG_EMAIL_HASH_KEY = env("LOG_EMAIL_HASH_KEY", default="")
 # Ensure log directory exists
 log_dir = Path(env("DJANGO_LOGS_DIR", default=BASE_DIR / "logs"))
 
-_TIMED_ROTATING_FILE_HANDLER = "logging.handlers.TimedRotatingFileHandler"
+# Every server process writes these files, and Python's own handler assumes it is the only writer at
+# midnight (see utils/log_rotation.py).
+_TIMED_ROTATING_FILE_HANDLER = "utils.log_rotation.SharedTimedRotatingFileHandler"
 
 # Records from the standard library (Django itself, allauth, ...) skip the structlog processors
 # configured further down, so they need their timestamp, level and logger name added here. Without

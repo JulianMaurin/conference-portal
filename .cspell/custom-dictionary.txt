@@ -337,3 +337,6 @@ proxieddb
 capsys
 geteuid
 strerror
+fstat
+CREAT
+RDWR
