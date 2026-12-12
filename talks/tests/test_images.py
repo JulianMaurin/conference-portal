@@ -6,7 +6,6 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import httpx
 import httpx2
 import pytest
 from django.db import transaction
@@ -33,7 +32,7 @@ from talks.models import Talk
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    import respx
+    import httpx2_respx
     from pytest_django import Settings
 
 
@@ -252,10 +251,12 @@ class TestEmojiInTitles:
         )
         return canvas
 
-    def test_a_stalled_cdn_is_asked_once_with_a_timeout(self, httpx2_mock: respx.Router) -> None:
+    def test_a_stalled_cdn_is_asked_once_with_a_timeout(
+        self, respx_mock: httpx2_respx.Router
+    ) -> None:
         """The title wrap measures every word, but a failed emoji is fetched only once per card."""
         stalled = httpx2.ReadTimeout("stalled")
-        route = httpx2_mock.get(host="emojicdn.elk.sh").mock(side_effect=stalled)
+        route = respx_mock.get(host="emojicdn.elk.sh").mock(side_effect=stalled)
 
         canvas = self._draw()
 
@@ -265,12 +266,12 @@ class TestEmojiInTitles:
         assert timeout["read"] == _EMOJI_TIMEOUT_SECONDS
 
     def test_a_fetched_emoji_is_drawn_and_reused_by_the_next_card(
-        self, httpx2_mock: respx.Router
+        self, respx_mock: httpx2_respx.Router
     ) -> None:
         """One download serves every word of this card and every later card in the process."""
         png = BytesIO()
         Image.new("RGBA", (72, 72), (255, 0, 0, 255)).save(png, "PNG")
-        route = httpx2_mock.get(host="emojicdn.elk.sh").respond(content=png.getvalue())
+        route = respx_mock.get(host="emojicdn.elk.sh").respond(content=png.getvalue())
 
         first = self._draw()
         self._draw()
@@ -281,19 +282,21 @@ class TestEmojiInTitles:
 
     @pytest.mark.parametrize(
         "response",
-        [httpx.Response(404), httpx.Response(200, content=b"Service unavailable, try later")],
+        [httpx2.Response(404), httpx2.Response(200, content=b"Service unavailable, try later")],
     )
     def test_a_missing_or_broken_image_falls_back_to_the_glyph(
-        self, httpx2_mock: respx.Router, response: httpx.Response
+        self, respx_mock: httpx2_respx.Router, response: httpx2.Response
     ) -> None:
         """A 404 or a body that is not an image gives a card with the font's own glyph."""
-        httpx2_mock.get(host="emojicdn.elk.sh").mock(return_value=response)
+        respx_mock.get(host="emojicdn.elk.sh").mock(return_value=response)
 
         canvas = self._draw()
 
         assert canvas.getbbox() is not None
 
-    def test_an_oversized_body_is_not_read_past_the_cap(self, httpx2_mock: respx.Router) -> None:
+    def test_an_oversized_body_is_not_read_past_the_cap(
+        self, respx_mock: httpx2_respx.Router
+    ) -> None:
         """
         The download stops soon after the cap, so a huge body is never held in memory.
 
@@ -308,23 +311,23 @@ class TestEmojiInTitles:
                 sent.append(len(chunk))
                 yield chunk
 
-        httpx2_mock.get(host="emojicdn.elk.sh").mock(
-            return_value=httpx.Response(200, content=body())
+        respx_mock.get(host="emojicdn.elk.sh").mock(
+            return_value=httpx2.Response(200, content=body())
         )
 
         assert _fetch_emoji("🐍") is None
         assert sum(sent) <= _MAX_EMOJI_BYTES + len(chunk)
 
     def test_an_oversized_or_bomb_image_is_not_used(
-        self, httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+        self, respx_mock: httpx2_respx.Router, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A huge body, or an image Pillow refuses as a bomb, falls back to the glyph."""
         png = BytesIO()
         Image.new("RGBA", (72, 72), (255, 0, 0, 255)).save(png, "PNG")
-        httpx2_mock.get(host="emojicdn.elk.sh").mock(
+        respx_mock.get(host="emojicdn.elk.sh").mock(
             side_effect=[
-                httpx.Response(200, content=b"x" * (_MAX_EMOJI_BYTES + 1)),
-                httpx.Response(200, content=png.getvalue()),
+                httpx2.Response(200, content=b"x" * (_MAX_EMOJI_BYTES + 1)),
+                httpx2.Response(200, content=png.getvalue()),
             ],
         )
         monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)  # so 72 x 72 counts as a bomb

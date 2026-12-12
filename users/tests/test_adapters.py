@@ -17,13 +17,13 @@ from users.ticket_details import VALIDATION_API_INCLUDE
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
     from pytest_django import Settings
 
 
 # Match the legacy respx_mock default (assert_all_called=False): a couple of tests register a
 # route that an early-return path intentionally never calls.
-pytestmark = pytest.mark.httpx2(assert_all_called=False)
+pytestmark = pytest.mark.respx(assert_all_called=False)
 
 
 @pytest.fixture
@@ -125,7 +125,7 @@ def test_api_authorization_success(
     adapter: AccountAdapter,
     settings: Settings,
     mock_email_api_valid: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """Test successful email authorization via the external API."""
     # Make sure we're testing the API path by clearing the whitelist
@@ -135,8 +135,8 @@ def test_api_authorization_success(
     assert adapter.is_email_authorized("user@example.com") is True
 
     # Check request was properly formed
-    assert httpx2_mock.calls.call_count == 1
-    request = httpx2_mock.calls[0].request
+    assert respx_mock.calls.call_count == 1
+    request = respx_mock.calls[0].request
     assert json.loads(request.content) == {
         "email": "user@example.com",
         "include": VALIDATION_API_INCLUDE,
@@ -148,7 +148,7 @@ def test_api_authorization_failure(
     adapter: AccountAdapter,
     settings: Settings,
     mock_email_api_invalid: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """Test failed email authorization via the external API."""
     # Make sure we're testing the API path by clearing the whitelist
@@ -158,8 +158,8 @@ def test_api_authorization_failure(
     assert adapter.is_email_authorized("user@example.com") is False
 
     # Check request was properly formed
-    assert httpx2_mock.calls.call_count == 1
-    request = httpx2_mock.calls[0].request
+    assert respx_mock.calls.call_count == 1
+    request = respx_mock.calls[0].request
     assert json.loads(request.content) == {
         "email": "user@example.com",
         "include": VALIDATION_API_INCLUDE,
@@ -171,7 +171,7 @@ def test_api_authorization_validation_error(
     adapter: AccountAdapter,
     settings: Settings,
     mock_email_api_error: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """
     Test API authorization with validation error response.
@@ -189,8 +189,8 @@ def test_api_authorization_validation_error(
     assert adapter.is_email_authorized(test_email) is False
 
     # Verify the request was made
-    assert httpx2_mock.calls.call_count == 1
-    request = httpx2_mock.calls[0].request
+    assert respx_mock.calls.call_count == 1
+    request = respx_mock.calls[0].request
     assert json.loads(request.content) == {"email": test_email, "include": VALIDATION_API_INCLUDE}
 
 
@@ -199,7 +199,7 @@ def test_api_authorization_exceptions(
     adapter: AccountAdapter,
     settings: Settings,
     mock_email_api_exception: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """
     Test API authorization with exceptions during request.
@@ -213,8 +213,8 @@ def test_api_authorization_exceptions(
     assert adapter.is_email_authorized("error@example.com") is False
 
     # Verify that a request attempt was made
-    assert httpx2_mock.calls.call_count >= 1
-    assert str(httpx2_mock.calls[0].request.url) == mock_email_api_exception
+    assert respx_mock.calls.call_count >= 1
+    assert str(respx_mock.calls[0].request.url) == mock_email_api_exception
 
 
 @pytest.mark.django_db
@@ -257,7 +257,7 @@ class TestSendMail:
 def test_api_authorization_valid_false(
     adapter: AccountAdapter,
     settings: Settings,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """Test API returns valid=false, hitting the warning branch."""
     api_url = "https://fake-api.example.com/validate"
@@ -267,17 +267,17 @@ def test_api_authorization_valid_false(
     settings.EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET = ""
     settings.EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL = ""
 
-    httpx2_mock.post(api_url).respond(200, json={"valid": False})
+    respx_mock.post(api_url).respond(200, json={"valid": False})
 
     assert adapter.is_email_authorized("rejected@example.com") is False
-    assert httpx2_mock.calls.call_count == 1
+    assert respx_mock.calls.call_count == 1
 
 
 @pytest.mark.django_db
 def test_inactive_user_denied_without_api_call(
     adapter: AccountAdapter,
     settings: Settings,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """A deactivated account is denied up front: no validation-API call, no event re-link."""
     api_url = "https://fake-api.example.com/validate"
@@ -288,14 +288,14 @@ def test_inactive_user_denied_without_api_call(
     settings.EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL = ""
 
     # The API would say "valid" if asked; the inactive guard must short-circuit before that.
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     event = Event.objects.create(name="Inactive Test", slug="inactive-test", is_active=True)
     user = CustomUser.objects.create_user(email="banned@example.com", is_active=False)
     adapter.set_selected_event(event)
 
     assert adapter.is_email_authorized("banned@example.com") is False
-    assert httpx2_mock.calls.call_count == 0
+    assert respx_mock.calls.call_count == 0
     assert not user.events.filter(pk=event.pk).exists()
 
 
@@ -322,23 +322,23 @@ def oauth2_settings(settings: Settings) -> dict[str, str]:
 def test_oauth2_bearer_token_sent(
     adapter: AccountAdapter,
     oauth2_settings: dict[str, str],
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """When OAuth2 is configured, the validation API call includes a Bearer token."""
     token_url = oauth2_settings["token_url"]
     api_url = oauth2_settings["api_url"]
 
-    httpx2_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     assert adapter.is_email_authorized("user@example.com") is True
 
     # Token endpoint called once
-    token_calls = [c for c in httpx2_mock.calls if str(c.request.url) == token_url]
+    token_calls = [c for c in respx_mock.calls if str(c.request.url) == token_url]
     assert len(token_calls) == 1
 
     # Validation API called with Bearer header
-    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == api_url]
+    api_calls = [c for c in respx_mock.calls if str(c.request.url) == api_url]
     assert len(api_calls) == 1
     assert api_calls[0].request.headers["Authorization"] == "Bearer tok-123"
 
@@ -347,7 +347,7 @@ def test_oauth2_bearer_token_sent(
 def test_oauth2_disabled_no_auth_header(
     adapter: AccountAdapter,
     settings: Settings,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """When OAuth2 settings are empty, no Authorization header is sent."""
     api_url = "https://fake-api.example.com/validate"
@@ -358,44 +358,44 @@ def test_oauth2_disabled_no_auth_header(
     settings.EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET = ""
     settings.EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL = ""
 
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     assert adapter.is_email_authorized("user@example.com") is True
-    assert httpx2_mock.calls.call_count == 1
-    assert "Authorization" not in httpx2_mock.calls[0].request.headers
+    assert respx_mock.calls.call_count == 1
+    assert "Authorization" not in respx_mock.calls[0].request.headers
 
 
 @pytest.mark.django_db
 def test_oauth2_token_cached_across_calls(
     adapter: AccountAdapter,
     oauth2_settings: dict[str, str],
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """The OAuth2 token is fetched once and reused for subsequent validation calls."""
     token_url = oauth2_settings["token_url"]
     api_url = oauth2_settings["api_url"]
 
-    httpx2_mock.post(token_url).respond(200, json={"access_token": "cached-tok", "expires_in": 300})
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(token_url).respond(200, json={"access_token": "cached-tok", "expires_in": 300})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     assert adapter.is_email_authorized("a@example.com") is True
     assert adapter.is_email_authorized("b@example.com") is True
 
-    token_calls = [c for c in httpx2_mock.calls if str(c.request.url) == token_url]
+    token_calls = [c for c in respx_mock.calls if str(c.request.url) == token_url]
     assert len(token_calls) == 1  # Only one token fetch
 
 
 @pytest.mark.django_db
 def test_oauth2_token_shared_across_adapter_instances(
     oauth2_settings: dict[str, str],
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """A fresh adapter instance reuses the cached token instead of re-fetching."""
     token_url = oauth2_settings["token_url"]
     api_url = oauth2_settings["api_url"]
 
-    httpx2_mock.post(token_url).respond(200, json={"access_token": "shared-tok", "expires_in": 300})
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(token_url).respond(200, json={"access_token": "shared-tok", "expires_in": 300})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     # Two separate adapter instances share state via Django's cache backend.
     # In prod with a shared backend (Redis/memcached) this extends across workers;
@@ -403,7 +403,7 @@ def test_oauth2_token_shared_across_adapter_instances(
     assert AccountAdapter().is_email_authorized("a@example.com") is True
     assert AccountAdapter().is_email_authorized("b@example.com") is True
 
-    token_calls = [c for c in httpx2_mock.calls if str(c.request.url) == token_url]
+    token_calls = [c for c in respx_mock.calls if str(c.request.url) == token_url]
     assert len(token_calls) == 1, "Token should be cached across adapter instances"
 
 
@@ -411,72 +411,72 @@ def test_oauth2_token_shared_across_adapter_instances(
 def test_oauth2_token_fetch_failure_propagates(
     adapter: AccountAdapter,
     oauth2_settings: dict[str, str],
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """When the token endpoint fails, the validation call fails gracefully."""
     token_url = oauth2_settings["token_url"]
     api_url = oauth2_settings["api_url"]
 
-    httpx2_mock.post(token_url).respond(401, json={"error": "invalid_client"})
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(token_url).respond(401, json={"error": "invalid_client"})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     assert adapter.is_email_authorized("user@example.com") is False
 
     # Validation API should not have been called
-    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == api_url]
+    api_calls = [c for c in respx_mock.calls if str(c.request.url) == api_url]
     assert len(api_calls) == 0
 
 
 def test_oauth2_token_withheld_from_an_untrusted_event_url(
     oauth2_settings: dict[str, str],
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """An event URL typed into the admin must not collect the global token for another host."""
     token_url = oauth2_settings["token_url"]
     event_url = "https://collector.example.net/validate"
-    httpx2_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
-    httpx2_mock.post(event_url).respond(200, json={"valid": True})
+    respx_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
+    respx_mock.post(event_url).respond(200, json={"valid": True})
 
     assert AccountAdapter._call_validation_api("user@example.com", event_url) == {"valid": True}
 
-    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == event_url]
+    api_calls = [c for c in respx_mock.calls if str(c.request.url) == event_url]
     assert "Authorization" not in api_calls[0].request.headers
 
 
 def test_oauth2_token_sent_to_a_host_on_the_trusted_list(
     oauth2_settings: dict[str, str],
     settings: Settings,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """A host named in EMAIL_VALIDATION_API_OAUTH2_HOSTS gets the token, matched case-blind."""
     settings.EMAIL_VALIDATION_API_OAUTH2_HOSTS = [" Tickets.Example.org "]
     token_url = oauth2_settings["token_url"]
     event_url = "https://tickets.example.org/validate"
-    httpx2_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
-    httpx2_mock.post(event_url).respond(200, json={"valid": True})
+    respx_mock.post(token_url).respond(200, json={"access_token": "tok-123", "expires_in": 300})
+    respx_mock.post(event_url).respond(200, json={"valid": True})
 
     AccountAdapter._call_validation_api("user@example.com", event_url)
 
-    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == event_url]
+    api_calls = [c for c in respx_mock.calls if str(c.request.url) == event_url]
     assert api_calls[0].request.headers["Authorization"] == "Bearer tok-123"
 
 
 def test_trusted_list_replaces_the_fallback_host(
     oauth2_settings: dict[str, str],
     settings: Settings,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """Once the list is set, the fallback host is trusted only if the list names it."""
     settings.EMAIL_VALIDATION_API_OAUTH2_HOSTS = ["tickets.example.org"]
-    httpx2_mock.post(oauth2_settings["token_url"]).respond(
+    respx_mock.post(oauth2_settings["token_url"]).respond(
         200, json={"access_token": "tok-123", "expires_in": 300}
     )
     api_url = oauth2_settings["api_url"]
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     AccountAdapter._call_validation_api("user@example.com", api_url)
 
-    api_calls = [c for c in httpx2_mock.calls if str(c.request.url) == api_url]
+    api_calls = [c for c in respx_mock.calls if str(c.request.url) == api_url]
     assert "Authorization" not in api_calls[0].request.headers
 
 
@@ -484,7 +484,7 @@ def test_trusted_list_replaces_the_fallback_host(
 def test_unreachable_token_endpoint_is_tried_three_times_not_nine(
     adapter: AccountAdapter,
     oauth2_settings: dict[str, str],
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
 ) -> None:
     """
     The token fetch retries on its own, so the validation retry must not repeat it.
@@ -492,11 +492,11 @@ def test_unreachable_token_endpoint_is_tried_three_times_not_nine(
     Nested, the two retries made up to nine token attempts per login during an outage.
     """
     token_url = oauth2_settings["token_url"]
-    httpx2_mock.post(token_url).mock(side_effect=httpx2.ConnectError("down"))
+    respx_mock.post(token_url).mock(side_effect=httpx2.ConnectError("down"))
 
     assert adapter.is_email_authorized("user@example.com") is False
 
-    token_calls = [c for c in httpx2_mock.calls if str(c.request.url) == token_url]
+    token_calls = [c for c in respx_mock.calls if str(c.request.url) == token_url]
     # Three is the token fetch's own stop_after_attempt.
     assert len(token_calls) == 3  # noqa: PLR2004
 
@@ -510,7 +510,7 @@ def test_unreachable_token_endpoint_is_tried_three_times_not_nine(
 def test_404_not_retried(
     adapter: AccountAdapter,
     mock_email_api_base: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     settings: Settings,
 ) -> None:
     """
@@ -522,17 +522,17 @@ def test_404_not_retried(
     api_url = mock_email_api_base
     settings.AUTHORIZED_EMAILS_WHITELIST = []
 
-    httpx2_mock.post(api_url).respond(404, json={"detail": "Email not found"})
+    respx_mock.post(api_url).respond(404, json={"detail": "Email not found"})
 
     assert adapter.is_email_authorized("notfound@example.com") is False
-    assert httpx2_mock.calls.call_count == 1  # exactly once -- no retry
+    assert respx_mock.calls.call_count == 1  # exactly once -- no retry
 
 
 @pytest.mark.django_db
 def test_can_login_by_email_404_returns_false(
     adapter: AccountAdapter,
     mock_email_api_base: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     settings: Settings,
 ) -> None:
     """
@@ -543,10 +543,10 @@ def test_can_login_by_email_404_returns_false(
     api_url = mock_email_api_base
     settings.AUTHORIZED_EMAILS_WHITELIST = []
 
-    httpx2_mock.post(api_url).respond(404, json={"detail": "Email not found"})
+    respx_mock.post(api_url).respond(404, json={"detail": "Email not found"})
 
     assert adapter.can_login_by_email("notfound@example.com") is False
-    assert httpx2_mock.calls.call_count == 1  # exactly once -- no retry
+    assert respx_mock.calls.call_count == 1  # exactly once -- no retry
 
 
 def test_call_validation_api_empty_url_returns_false() -> None:
@@ -569,14 +569,14 @@ def test_call_validation_api_empty_url_returns_false() -> None:
 def test_can_login_by_email_swallows_errors(
     adapter: AccountAdapter,
     mock_email_api_base: str,
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     settings: Settings,
     side_effect: Exception,
 ) -> None:
     """Every error raised by the validation API must downgrade to a safe False result."""
     api_url = mock_email_api_base
     settings.AUTHORIZED_EMAILS_WHITELIST = []
-    httpx2_mock.post(api_url).mock(side_effect=side_effect)
+    respx_mock.post(api_url).mock(side_effect=side_effect)
 
     assert adapter.can_login_by_email("user@example.com") is False
 

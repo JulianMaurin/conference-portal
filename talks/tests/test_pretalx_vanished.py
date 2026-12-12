@@ -20,7 +20,7 @@ from users.models import CustomUser
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
     from pytest_django import Settings
 
 
@@ -354,12 +354,14 @@ class TestImportFlagsVanishedTalks:
         assert len(mail.outbox) == sent_before + 1
 
 
-def test_command_runs_the_check_on_a_live_fetch(httpx2_mock: respx.Router, event: Event) -> None:
+def test_command_runs_the_check_on_a_live_fetch(
+    respx_mock: httpx2_respx.Router, event: Event
+) -> None:
     """End to end: the command hands the live list to the check, so a missing talk is flagged."""
     event.pretalx_url = URL
     event.save(update_fields=["pretalx_url"])
     _talk(event, "GONE01")
-    httpx2_mock.get(host="pretalx.com", path="/api/events/evt/submissions/").respond(
+    respx_mock.get(host="pretalx.com", path="/api/events/evt/submissions/").respond(
         json={
             "count": 1,
             "next": None,

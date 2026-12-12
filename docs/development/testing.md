@@ -99,8 +99,8 @@ the plugins the suite relies on:
 - `pytest-cov` - coverage integration
 - `pytest-random-order` - the random test ordering enabled above
 - `pytest-mock` - the `mocker` fixture for patching
-- `pytest-httpx2` - mock the `httpx2` client used by the importers; provides the `httpx2_mock`
-    fixture and the `httpx2` marker (registered in `[tool.pytest.ini_options]`)
+- `httpx2-respx` - mock the `httpx2` client used by the importers; provides the `respx_mock` fixture
+    and the `respx` marker
 - `hypothesis` - property-based testing, for generating inputs across a wide range
 - `inline-snapshot` - snapshot assertions whose expected values are written back into the test
     source

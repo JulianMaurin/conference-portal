@@ -74,13 +74,13 @@ dev = [
     "zuban>=0.11.1",
 ]
 test = [
+    "httpx2-respx>=1.2.1",
     "hypothesis>=6.170.28",
     "inline-snapshot>=0.37.0",
     "model-bakery>=1.25.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
-    "pytest-httpx2>=1.0.0",
     "pytest-mock>=3.17.0",
     "pytest-random-order>=1.2.0",
     "time-machine>=3.6.0",
@@ -208,12 +208,6 @@ format-command = "ruff format --stdin-filename {filename}"
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "event_talks.settings"
 python_files = ["test_*.py"]
-# pytest-httpx2 defines this marker in its plugin, but its entry point only exposes the httpx2_mock
-# fixture (not pytest_configure), so the marker goes unregistered. Register it here to silence
-# PytestUnknownMarkWarning.
-markers = [
-    "httpx2: configure the pytest-httpx2 httpx2_mock fixture (e.g. assert_all_called=False)",
-]
 addopts = [
     "-ra",
     "--durations=10",

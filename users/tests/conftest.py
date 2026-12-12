@@ -11,7 +11,7 @@ from users.adapters import OAUTH_BEARER_CACHE_KEY
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
     from pytest_django import Settings
 
 
@@ -52,26 +52,26 @@ def mock_email_api_base(settings: Settings) -> str:
 
 
 @pytest.fixture
-def mock_email_api_valid(mock_email_api_base: str, httpx2_mock: respx.Router) -> str:
+def mock_email_api_valid(mock_email_api_base: str, respx_mock: httpx2_respx.Router) -> str:
     """
     Mock the email validation API to return valid=True for all emails.
 
     Args:
         mock_email_api_base: The base fixture that sets up infrastructure
-        httpx2_mock: The pytest-httpx2 router fixture
+        respx_mock: The httpx2-respx router fixture
 
     Returns:
         str: The fake API URL
     """
     api_url = mock_email_api_base
 
-    httpx2_mock.post(api_url).respond(200, json={"valid": True})
+    respx_mock.post(api_url).respond(200, json={"valid": True})
 
     return api_url
 
 
 @pytest.fixture
-def mock_email_api_invalid(mock_email_api_base: str, httpx2_mock: respx.Router) -> str:
+def mock_email_api_invalid(mock_email_api_base: str, respx_mock: httpx2_respx.Router) -> str:
     """
     Mock the email validation API to return 404 (email not found in the system).
 
@@ -80,20 +80,20 @@ def mock_email_api_invalid(mock_email_api_base: str, httpx2_mock: respx.Router) 
 
     Args:
         mock_email_api_base: The base fixture that sets up infrastructure
-        httpx2_mock: The pytest-httpx2 router fixture
+        respx_mock: The httpx2-respx router fixture
 
     Returns:
         str: The fake API URL
     """
     api_url = mock_email_api_base
 
-    httpx2_mock.post(api_url).respond(404, json={"detail": "Email not found"})
+    respx_mock.post(api_url).respond(404, json={"detail": "Email not found"})
 
     return api_url
 
 
 @pytest.fixture
-def mock_email_api_error(mock_email_api_base: str, httpx2_mock: respx.Router) -> str:
+def mock_email_api_error(mock_email_api_base: str, respx_mock: httpx2_respx.Router) -> str:
     """
     Mock the email validation API to return a 422 validation error.
 
@@ -101,14 +101,14 @@ def mock_email_api_error(mock_email_api_base: str, httpx2_mock: respx.Router) ->
 
     Args:
         mock_email_api_base: The base fixture that sets up infrastructure
-        httpx2_mock: The pytest-httpx2 router fixture
+        respx_mock: The httpx2-respx router fixture
 
     Returns:
         str: The fake API URL
     """
     api_url = mock_email_api_base
 
-    httpx2_mock.post(api_url).respond(
+    respx_mock.post(api_url).respond(
         422,
         json={
             "detail": [
@@ -134,7 +134,7 @@ def mock_email_api_error(mock_email_api_base: str, httpx2_mock: respx.Router) ->
 
 
 @pytest.fixture
-def mock_email_api_exception(mock_email_api_base: str, httpx2_mock: respx.Router) -> str:
+def mock_email_api_exception(mock_email_api_base: str, respx_mock: httpx2_respx.Router) -> str:
     """
     Mock the email validation API to raise an exception during the request.
 
@@ -142,14 +142,14 @@ def mock_email_api_exception(mock_email_api_base: str, httpx2_mock: respx.Router
 
     Args:
         mock_email_api_base: The base fixture that sets up infrastructure
-        httpx2_mock: The pytest-httpx2 router fixture
+        respx_mock: The httpx2-respx router fixture
 
     Returns:
         str: The fake API URL
     """
     api_url = mock_email_api_base
 
-    httpx2_mock.post(api_url).mock(side_effect=httpx2.ConnectError("Connection error"))
+    respx_mock.post(api_url).mock(side_effect=httpx2.ConnectError("Connection error"))
 
     return api_url
 

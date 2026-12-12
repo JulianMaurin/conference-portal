@@ -5,7 +5,7 @@ from datetime import timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-import httpx
+import httpx2
 import pytest
 from django.core.management import call_command
 from django.test import Client
@@ -23,7 +23,7 @@ from users.pending_access import PendingAccess
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
 
 
 @pytest.mark.django_db
@@ -176,7 +176,7 @@ class TestAttendeeAndOrganizerJourneys:
 
     def test_organizer_pretalx_detect_apply_and_public_schedule_render(
         self,
-        httpx2_mock: respx.Router,
+        respx_mock: httpx2_respx.Router,
     ) -> None:
         """Detect Pretalx submissions -> apply pending change -> verify talk on schedule/detail."""
         event = Event.objects.create(
@@ -193,11 +193,11 @@ class TestAttendeeAndOrganizerJourneys:
         )
         end_dt = start_dt + timedelta(minutes=30)
 
-        httpx2_mock.get(
+        respx_mock.get(
             host="pretalx.com",
             path="/api/events/pretalx-journey/submissions/",
         ).mock(
-            return_value=httpx.Response(
+            return_value=httpx2.Response(
                 200,
                 json={
                     "count": 1,

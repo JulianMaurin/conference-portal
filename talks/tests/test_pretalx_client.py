@@ -1,10 +1,9 @@
 """
 Unit tests for the in-repo Pretalx HTTP client.
 
-These mock the network with ``httpx2_mock`` (a respx router on the httpx2 backend) so the client's
-real behaviour is exercised: pagination, validation-skip, header construction, the ``expand`` query,
-throttling, retry/reraise, and the optional dev cache. respx bridges httpx -> httpx2 internally, so
-canned responses are built with ``httpx.Response`` while raised transport errors use ``httpx2``.
+These mock the network with httpx2-respx's ``respx_mock`` router so the client's real behaviour is
+exercised: pagination, validation-skip, header construction, the ``expand`` query, throttling,
+retry/reraise, and the optional dev cache.
 """
 
 # ruff: noqa: PLR2004
@@ -12,7 +11,6 @@ canned responses are built with ``httpx.Response`` while raised transport errors
 import time
 from typing import TYPE_CHECKING, Any
 
-import httpx
 import httpx2
 import pytest
 
@@ -32,7 +30,7 @@ from talks.management.commands._pretalx.types import UNKNOWN_CODE, VerbosityLeve
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import respx
+    import httpx2_respx
 
 
 _HOST = "pretalx.com"
@@ -73,13 +71,13 @@ def _client(max_retries: int = 3) -> PretalxClient:
     )
 
 
-def test_submissions_follows_pagination(httpx2_mock: respx.Router) -> None:
+def test_submissions_follows_pagination(respx_mock: httpx2_respx.Router) -> None:
     """PretalxClient.submissions() walks every page via ``next`` and returns validated models."""
     page2 = "https://pretalx.com/api/events/evt/submissions/?expand=x&page=2"
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(
         side_effect=[
-            httpx.Response(200, json=_page([_sub("A")], next_url=page2)),
-            httpx.Response(200, json=_page([_sub("B")])),
+            httpx2.Response(200, json=_page([_sub("A")], next_url=page2)),
+            httpx2.Response(200, json=_page([_sub("B")])),
         ],
     )
 
@@ -88,9 +86,9 @@ def test_submissions_follows_pagination(httpx2_mock: respx.Router) -> None:
     assert [s.code for s in submissions] == ["A", "B"]
 
 
-def test_submissions_skips_unparsable_records(httpx2_mock: respx.Router) -> None:
+def test_submissions_skips_unparsable_records(respx_mock: httpx2_respx.Router) -> None:
     """A record that fails validation is skipped; the rest are kept."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(
         json=_page([_sub("GOOD"), {"code": "BAD"}]),  # BAD lacks title/state
     )
 
@@ -99,9 +97,9 @@ def test_submissions_skips_unparsable_records(httpx2_mock: respx.Router) -> None
     assert [s.code for s in submissions] == ["GOOD"]
 
 
-def test_submissions_records_the_codes_it_skipped(httpx2_mock: respx.Router) -> None:
+def test_submissions_records_the_codes_it_skipped(respx_mock: httpx2_respx.Router) -> None:
     """Skipped codes are kept so the importer does not report those talks as vanished."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(
         json=_page([_sub("GOOD"), {"code": "BAD"}, {"title": "no code"}]),
     )
     client = _client()
@@ -114,10 +112,10 @@ def test_submissions_records_the_codes_it_skipped(httpx2_mock: respx.Router) -> 
 
 @pytest.mark.parametrize("code", [None, "", "   ", 42])
 def test_submissions_records_an_unreadable_code_as_unknown(
-    httpx2_mock: respx.Router, code: object
+    respx_mock: httpx2_respx.Router, code: object
 ) -> None:
     """A null, blank, or non-string code counts as unknown, so the vanished check stands down."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([{"code": code}]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([{"code": code}]))
     client = _client()
 
     client.submissions("evt")
@@ -125,38 +123,38 @@ def test_submissions_records_an_unreadable_code_as_unknown(
     assert client.unparsable_codes == [UNKNOWN_CODE]
 
 
-def test_submissions_sends_expand_query(httpx2_mock: respx.Router) -> None:
+def test_submissions_sends_expand_query(respx_mock: httpx2_respx.Router) -> None:
     """The submissions request asks for exactly the importer's expansions."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([]))
 
     _client().submissions("evt")
 
-    assert httpx2_mock.calls.last.request.url.params["expand"] == SUBMISSION_EXPAND
+    assert respx_mock.calls.last.request.url.params["expand"] == SUBMISSION_EXPAND
 
 
-def test_request_carries_auth_and_version_headers(httpx2_mock: respx.Router) -> None:
+def test_request_carries_auth_and_version_headers(respx_mock: httpx2_respx.Router) -> None:
     """A token client sends the version header and a ``Token`` Authorization header."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([]))
 
     _client().submissions("evt")
 
-    request = httpx2_mock.calls.last.request
+    request = respx_mock.calls.last.request
     assert request.headers["Pretalx-Version"] == "v1"
     assert request.headers["Authorization"] == "Token tok"
 
 
-def test_request_omits_auth_without_token(httpx2_mock: respx.Router) -> None:
+def test_request_omits_auth_without_token(respx_mock: httpx2_respx.Router) -> None:
     """A tokenless client sends no Authorization header."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([]))
 
     PretalxClient(api_token="", api_base_url="https://pretalx.com/").submissions("evt")
 
-    assert "Authorization" not in httpx2_mock.calls.last.request.headers
+    assert "Authorization" not in respx_mock.calls.last.request.headers
 
 
-def test_event_parses_payload(httpx2_mock: respx.Router) -> None:
+def test_event_parses_payload(respx_mock: httpx2_respx.Router) -> None:
     """PretalxClient.event() returns a parsed Event for a well-formed payload."""
-    httpx2_mock.get(host=_HOST, path=_EVENT_PATH).respond(
+    respx_mock.get(host=_HOST, path=_EVENT_PATH).respond(
         json={"name": {"en": "PyCon"}, "slug": "evt"},
     )
 
@@ -166,9 +164,9 @@ def test_event_parses_payload(httpx2_mock: respx.Router) -> None:
     assert event.name.en == "PyCon"
 
 
-def test_event_returns_none_on_bad_payload(httpx2_mock: respx.Router) -> None:
+def test_event_returns_none_on_bad_payload(respx_mock: httpx2_respx.Router) -> None:
     """PretalxClient.event() returns None when the payload fails validation, rather than raising."""
-    httpx2_mock.get(host=_HOST, path=_EVENT_PATH).respond(json={"slug": "evt"})  # missing name
+    respx_mock.get(host=_HOST, path=_EVENT_PATH).respond(json={"slug": "evt"})  # missing name
 
     assert _client().event("evt") is None
 
@@ -187,7 +185,7 @@ def test_throttle_spaces_successive_calls(monkeypatch: pytest.MonkeyPatch) -> No
     assert sleeps == [pytest.approx(0.5)]
 
 
-def test_submissions_skips_records_with_unexpanded_track(httpx2_mock: respx.Router) -> None:
+def test_submissions_skips_records_with_unexpanded_track(respx_mock: httpx2_respx.Router) -> None:
     """A record whose track is a bare id (not the expanded object) is skipped, not page-fatal."""
     bad: dict[str, Any] = {
         "code": "BAD001",
@@ -196,19 +194,19 @@ def test_submissions_skips_records_with_unexpanded_track(httpx2_mock: respx.Rout
         "speakers": [],
         "track": 7,  # bare id, not the expanded object
     }
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("GOOD"), bad]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("GOOD"), bad]))
 
     submissions = _client().submissions("evt")
 
     assert [s.code for s in submissions] == ["GOOD"]
 
 
-def test_fetch_submissions_retries_then_succeeds(httpx2_mock: respx.Router) -> None:
+def test_fetch_submissions_retries_then_succeeds(respx_mock: httpx2_respx.Router) -> None:
     """A transient transport error is retried, and the later success is returned."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(
         side_effect=[
             httpx2.ConnectError("boom"),
-            httpx.Response(200, json=_page([_sub("A")])),
+            httpx2.Response(200, json=_page([_sub("A")])),
         ],
     )
 
@@ -217,39 +215,39 @@ def test_fetch_submissions_retries_then_succeeds(httpx2_mock: respx.Router) -> N
     assert [s.code for s in submissions] == ["A"]
 
 
-def test_fetch_submissions_retries_on_http_status_error(httpx2_mock: respx.Router) -> None:
+def test_fetch_submissions_retries_on_http_status_error(respx_mock: httpx2_respx.Router) -> None:
     """A 5xx status is retried (HTTPStatusError leg) and the retry's success is returned."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(
         side_effect=[
-            httpx.Response(503),
-            httpx.Response(200, json=_page([_sub("A")])),
+            httpx2.Response(503),
+            httpx2.Response(200, json=_page([_sub("A")])),
         ],
     )
 
     submissions = fetch_submissions(_client(), "evt", _ctx(use_cache=False))
 
     assert [s.code for s in submissions] == ["A"]
-    assert len(httpx2_mock.calls) == 2
+    assert len(respx_mock.calls) == 2
 
 
 @pytest.mark.parametrize("status", [401, 403, 404])
 def test_fetch_submissions_does_not_retry_a_client_error(
-    httpx2_mock: respx.Router, status: int
+    respx_mock: httpx2_respx.Router, status: int
 ) -> None:
     """A wrong token or slug fails at once: no retry can fix it."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(return_value=httpx.Response(status))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(return_value=httpx2.Response(status))
     client, ctx = _client(), _ctx(use_cache=False)
 
     with pytest.raises(httpx2.HTTPStatusError):
         fetch_submissions(client, "evt", ctx)
 
-    assert len(httpx2_mock.calls) == 1
+    assert len(respx_mock.calls) == 1
 
 
-def test_fetch_submissions_retries_a_rate_limit(httpx2_mock: respx.Router) -> None:
+def test_fetch_submissions_retries_a_rate_limit(respx_mock: httpx2_respx.Router) -> None:
     """A 429 is transient, so it is retried."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(
-        side_effect=[httpx.Response(429), httpx.Response(200, json=_page([_sub("A")]))],
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(
+        side_effect=[httpx2.Response(429), httpx2.Response(200, json=_page([_sub("A")]))],
     )
 
     submissions = fetch_submissions(_client(), "evt", _ctx(use_cache=False))
@@ -257,9 +255,9 @@ def test_fetch_submissions_retries_a_rate_limit(httpx2_mock: respx.Router) -> No
     assert [s.code for s in submissions] == ["A"]
 
 
-def test_fetch_submissions_reraises_after_exhaustion(httpx2_mock: respx.Router) -> None:
+def test_fetch_submissions_reraises_after_exhaustion(respx_mock: httpx2_respx.Router) -> None:
     """When retries are exhausted the original transport error propagates (reraise=True)."""
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=httpx2.ConnectError("boom"))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=httpx2.ConnectError("boom"))
     client = _client(max_retries=2)
     ctx = _ctx(use_cache=False)
 
@@ -268,23 +266,23 @@ def test_fetch_submissions_reraises_after_exhaustion(httpx2_mock: respx.Router) 
 
 
 def test_a_rate_limit_on_a_late_page_retries_only_that_page(
-    httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+    respx_mock: httpx2_respx.Router, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A 429 on page 3 waits as Retry-After asks and fetches page 3 again, not pages 1 and 2."""
     sleeps: list[float] = []
     monkeypatch.setattr(client_mod, "_sleep_before_retry", sleeps.append)
     base = "https://pretalx.com/api/events/evt/submissions/?expand=x&page="
-    page2 = httpx2_mock.get(host=_HOST, path=_SUBS_PATH, params={"page": "2"}).respond(
+    page2 = respx_mock.get(host=_HOST, path=_SUBS_PATH, params={"page": "2"}).respond(
         json=_page([_sub("B")], next_url=f"{base}3"),
     )
-    page3 = httpx2_mock.get(host=_HOST, path=_SUBS_PATH, params={"page": "3"}).mock(
+    page3 = respx_mock.get(host=_HOST, path=_SUBS_PATH, params={"page": "3"}).mock(
         side_effect=[
-            httpx.Response(429, headers={"Retry-After": "7"}),
-            httpx.Response(200, json=_page([_sub("C")])),
+            httpx2.Response(429, headers={"Retry-After": "7"}),
+            httpx2.Response(200, json=_page([_sub("C")])),
         ],
     )
     # Routes match in order, so this one only gets the first page, which has no page parameter.
-    page1 = httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(
+    page1 = respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(
         json=_page([_sub("A")], next_url=f"{base}2"),
     )
 
@@ -305,7 +303,7 @@ def test_a_rate_limit_on_a_late_page_retries_only_that_page(
     ],
 )
 def test_retry_after_is_read_and_bounded(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     monkeypatch: pytest.MonkeyPatch,
     retry_after: bytes,
     expected: float,
@@ -313,10 +311,10 @@ def test_retry_after_is_read_and_bounded(
     """A past date, a huge delay, and an unreadable header each give a sane wait, never a crash."""
     sleeps: list[float] = []
     monkeypatch.setattr(client_mod, "_sleep_before_retry", sleeps.append)
-    httpx2_mock.get(host=_HOST, path=_EVENT_PATH).mock(
+    respx_mock.get(host=_HOST, path=_EVENT_PATH).mock(
         side_effect=[
-            httpx.Response(429, headers={b"Retry-After": retry_after}),
-            httpx.Response(200, json={"name": {"en": "PyCon"}, "slug": "evt"}),
+            httpx2.Response(429, headers={b"Retry-After": retry_after}),
+            httpx2.Response(200, json={"name": {"en": "PyCon"}, "slug": "evt"}),
         ],
     )
 
@@ -340,13 +338,13 @@ def _use_tmp_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 def test_fetch_submissions_uses_cache(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """With the cache on, a second fetch is served from disk without another request."""
     _use_tmp_cache(monkeypatch, tmp_path)
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
     ctx = _ctx(use_cache=True)
     client = _client()
 
@@ -355,20 +353,20 @@ def test_fetch_submissions_uses_cache(
 
     assert [s.code for s in first] == ["A"]
     assert [s.code for s in second] == ["A"]
-    assert len(httpx2_mock.calls) == 1  # second call hit the cache, not the network
+    assert len(respx_mock.calls) == 1  # second call hit the cache, not the network
 
 
 def test_fetch_submissions_cache_is_keyed_by_event(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A cached event does not leak into a different event's fetch."""
     _use_tmp_cache(monkeypatch, tmp_path)
-    httpx2_mock.get(host=_HOST, path="/api/events/evt1/submissions/").respond(
+    respx_mock.get(host=_HOST, path="/api/events/evt1/submissions/").respond(
         json=_page([_sub("A")])
     )
-    httpx2_mock.get(host=_HOST, path="/api/events/evt2/submissions/").respond(
+    respx_mock.get(host=_HOST, path="/api/events/evt2/submissions/").respond(
         json=_page([_sub("B")])
     )
     ctx = _ctx(use_cache=True)
@@ -382,14 +380,14 @@ def test_fetch_submissions_cache_is_keyed_by_event(
 
 
 def test_fetch_submissions_recovers_from_corrupt_cache(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A corrupt cache file is ignored and the data is fetched fresh."""
     _use_tmp_cache(monkeypatch, tmp_path)
     (tmp_path / ".pretalx_cache_evt").write_bytes(b"not a pickle")
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
 
     submissions = fetch_submissions(_client(), "evt", _ctx(use_cache=True))
 
@@ -397,14 +395,14 @@ def test_fetch_submissions_recovers_from_corrupt_cache(
 
 
 def test_fetch_submissions_recovers_from_empty_cache(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An empty/truncated cache (interrupted dump) is treated as a miss, not a crash."""
     _use_tmp_cache(monkeypatch, tmp_path)
     (tmp_path / ".pretalx_cache_evt").write_bytes(b"")  # EOFError on pickle.load
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
 
     submissions = fetch_submissions(_client(), "evt", _ctx(use_cache=True))
 
@@ -412,7 +410,7 @@ def test_fetch_submissions_recovers_from_empty_cache(
 
 
 def test_fetch_submissions_ignores_stale_format_cache(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -423,57 +421,57 @@ def test_fetch_submissions_ignores_stale_format_cache(
     (tmp_path / ".pretalx_cache_evt").write_bytes(
         pickle.dumps((1, ["stale"]))
     )  # old (count, list) tuple
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")]))
 
     submissions = fetch_submissions(_client(), "evt", _ctx(use_cache=True))
 
     assert [s.code for s in submissions] == ["A"]
 
 
-def test_a_next_link_back_to_the_same_page_stops_the_fetch(httpx2_mock: respx.Router) -> None:
+def test_a_next_link_back_to_the_same_page_stops_the_fetch(respx_mock: httpx2_respx.Router) -> None:
     """A broken API that loops its pagination must not keep the import going forever."""
     loop = "https://pretalx.com/api/events/evt/submissions/?expand=x&page=2"
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")], next_url=loop))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).respond(json=_page([_sub("A")], next_url=loop))
 
     client = _client()
 
     with pytest.raises(PaginationError):
         client.submissions("evt")
 
-    assert len(httpx2_mock.calls) == 2
+    assert len(respx_mock.calls) == 2
 
 
 def test_more_pages_than_any_event_fills_stops_the_fetch(
-    httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+    respx_mock: httpx2_respx.Router, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each page links to a new one: the page cap ends it."""
     monkeypatch.setattr(client_mod, "MAX_PAGES", 3)
     counter = iter(range(100))
 
-    def next_page(_request: httpx.Request) -> httpx.Response:
+    def next_page(_request: httpx2.Request) -> httpx2.Response:
         page = f"https://pretalx.com/api/events/evt/submissions/?page={next(counter)}"
-        return httpx.Response(200, json=_page([], next_url=page))
+        return httpx2.Response(200, json=_page([], next_url=page))
 
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=next_page)
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=next_page)
 
     client = _client()
 
     with pytest.raises(PaginationError):
         client.submissions("evt")
 
-    assert len(httpx2_mock.calls) == 4
+    assert len(respx_mock.calls) == 4
 
 
 def test_retries_stop_when_the_time_budget_is_spent(
-    httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+    respx_mock: httpx2_respx.Router, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """However many attempts are left, a request is not retried once the budget is used up."""
     monkeypatch.setattr(client_mod, "RETRY_BUDGET_SECONDS", 0)
-    httpx2_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=httpx2.ConnectError("down"))
+    respx_mock.get(host=_HOST, path=_SUBS_PATH).mock(side_effect=httpx2.ConnectError("down"))
 
     client = _client(max_retries=10)
 
     with pytest.raises(httpx2.ConnectError):
         client.submissions("evt")
 
-    assert len(httpx2_mock.calls) == 1
+    assert len(respx_mock.calls) == 1

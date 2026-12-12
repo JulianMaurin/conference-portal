@@ -21,7 +21,7 @@ from users.ticket_details import VALIDATION_API_INCLUDE, TicketDetails
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
     from pytest_django import Settings
 
 
@@ -30,7 +30,7 @@ EMAIL = "julio@example.com"
 
 
 @pytest.fixture
-def ticket_api(settings: Settings, httpx2_mock: respx.Router) -> respx.Router:
+def ticket_api(settings: Settings, respx_mock: httpx2_respx.Router) -> httpx2_respx.Router:
     """Point the fallback validation API at a mock, with no whitelist and no OAuth."""
     settings.AUTHORIZED_EMAILS_WHITELIST = []
     settings.EMAIL_VALIDATION_API_URL_FALLBACK = API_URL
@@ -38,7 +38,7 @@ def ticket_api(settings: Settings, httpx2_mock: respx.Router) -> respx.Router:
     settings.EMAIL_VALIDATION_API_OAUTH2_CLIENT_ID = ""
     settings.EMAIL_VALIDATION_API_OAUTH2_CLIENT_SECRET = ""
     settings.EMAIL_VALIDATION_API_OAUTH2_TOKEN_URL = ""
-    return httpx2_mock
+    return respx_mock
 
 
 @pytest.fixture
@@ -58,7 +58,9 @@ class TestFallbackApi:
         """Return an active ticketed event that relies on the fallback validation API."""
         return Event.objects.create(name="Other", slug="other", year=2026, is_active=True)
 
-    def test_staff_flags_are_ignored(self, ticket_api: respx.Router, fallback_event: Event) -> None:
+    def test_staff_flags_are_ignored(
+        self, ticket_api: httpx2_respx.Router, fallback_event: Event
+    ) -> None:
         """A volunteer flag from the fallback does not make anyone staff of this event."""
         _answer(ticket_api, name="Julio Batista Silva", ticket_id="P37N9-1", is_volunteer=True)
         user = _authorize_existing(fallback_event)
@@ -69,7 +71,7 @@ class TestFallbackApi:
         assert list(user.tickets.values_list("ticket_id", flat=True)) == ["P37N9-1"]
 
 
-def _answer(router: respx.Router, **payload: Any) -> None:
+def _answer(router: httpx2_respx.Router, **payload: Any) -> None:
     """Make the mocked validation API reply with ``valid=True`` plus *payload*."""
     router.post(API_URL).respond(200, json={"valid": True, **payload})
 
@@ -171,7 +173,9 @@ class TestFromValidation:
 class TestExistingUser:
     """An account that exists but is not yet linked to the event goes through the API."""
 
-    def test_request_asks_for_the_details(self, ticket_api: respx.Router, event: Event) -> None:
+    def test_request_asks_for_the_details(
+        self, ticket_api: httpx2_respx.Router, event: Event
+    ) -> None:
         """The API returns the details only when asked for them."""
         _answer(ticket_api)
         _authorize_existing(event)
@@ -179,7 +183,9 @@ class TestExistingUser:
         sent = json.loads(ticket_api.calls[0].request.content)
         assert sent == {"email": EMAIL, "include": VALIDATION_API_INCLUDE}
 
-    def test_details_land_on_the_account(self, ticket_api: respx.Router, event: Event) -> None:
+    def test_details_land_on_the_account(
+        self, ticket_api: httpx2_respx.Router, event: Event
+    ) -> None:
         """Name, ticket and staff rights all arrive once the ticket validates."""
         _answer(ticket_api, name="Julio Batista Silva", ticket_id="P37N9-1", is_organizer=True)
         user = _authorize_existing(event)
@@ -189,7 +195,9 @@ class TestExistingUser:
         assert user.staff_event_ids == {event.pk}
         assert user.events.filter(pk=event.pk).exists()
 
-    def test_chosen_display_name_is_kept(self, ticket_api: respx.Router, event: Event) -> None:
+    def test_chosen_display_name_is_kept(
+        self, ticket_api: httpx2_respx.Router, event: Event
+    ) -> None:
         """A name the user picked on the profile page is never overwritten."""
         _answer(ticket_api, name="Julio Batista Silva")
         user = CustomUser.objects.create_user(email=EMAIL)
@@ -200,7 +208,7 @@ class TestExistingUser:
 
     def test_plain_attendee_gets_no_staff_rights(
         self,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """A speaker or sponsor ticket is not an organizer or volunteer one."""
@@ -211,7 +219,7 @@ class TestExistingUser:
 
     def test_failed_validation_applies_nothing(
         self,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """A rejected ticket carries nothing worth trusting, even if the body has it."""
@@ -232,7 +240,7 @@ class TestExistingUser:
 
     def test_ticket_of_another_user_is_left_alone(
         self,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """A reassigned ticket stays with its first holder until an administrator moves it."""
@@ -247,7 +255,7 @@ class TestExistingUser:
 
     def test_same_ticket_again_is_not_duplicated(
         self,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """Validating the same ticket twice keeps one record."""
@@ -261,7 +269,7 @@ class TestExistingUser:
 
     def test_staff_rights_are_never_taken_away(
         self,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """An administrator's grant survives an answer that carries no staff flag."""
@@ -279,7 +287,7 @@ class TestNewUser:
     def test_new_account_gets_the_details(
         self,
         client: Any,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """End to end through the login form: name, ticket and staff rights on the new account."""
@@ -295,7 +303,7 @@ class TestNewUser:
     def test_old_api_answer_changes_nothing(
         self,
         client: Any,
-        ticket_api: respx.Router,
+        ticket_api: httpx2_respx.Router,
         event: Event,
     ) -> None:
         """An API that ignores ``include`` leaves the account as it was before this feature."""

@@ -19,14 +19,14 @@ from users.models import CustomUser
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
     from django.test import Client
     from pytest_django import Settings
 
 
 VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
-pytestmark = pytest.mark.httpx2(assert_all_called=False)
+pytestmark = pytest.mark.respx(assert_all_called=False)
 
 
 @pytest.fixture
@@ -75,10 +75,10 @@ class TestTurnstileDisabled:
         client: Client,
         talk: Talk,
         asker: CustomUser,
-        httpx2_mock: respx.Router,
+        respx_mock: httpx2_respx.Router,
     ) -> None:
         """Submitting works with no token, and Cloudflare is never contacted."""
-        route = httpx2_mock.post(VERIFY_URL)
+        route = respx_mock.post(VERIFY_URL)
         client.force_login(asker)
 
         client.post(
@@ -111,10 +111,10 @@ class TestTurnstileEnabled:
         client: Client,
         talk: Talk,
         asker: CustomUser,
-        httpx2_mock: respx.Router,
+        respx_mock: httpx2_respx.Router,
     ) -> None:
         """The ordinary path: challenge solved, question stored."""
-        httpx2_mock.post(VERIFY_URL).respond(json={"success": True})
+        respx_mock.post(VERIFY_URL).respond(json={"success": True})
         client.force_login(asker)
 
         client.post(
@@ -149,10 +149,10 @@ class TestTurnstileEnabled:
         client: Client,
         talk: Talk,
         asker: CustomUser,
-        httpx2_mock: respx.Router,
+        respx_mock: httpx2_respx.Router,
     ) -> None:
         """Cloudflare says no, so the question is not stored."""
-        httpx2_mock.post(VERIFY_URL).respond(
+        respx_mock.post(VERIFY_URL).respond(
             json={"success": False, "error-codes": ["invalid-input-response"]},
         )
         client.force_login(asker)

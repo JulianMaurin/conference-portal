@@ -12,10 +12,10 @@ from talks.management.commands._pretalx import avatars
 
 
 if TYPE_CHECKING:
-    import respx
+    import httpx2_respx
 
 
-pytestmark = pytest.mark.httpx2(assert_all_called=False)
+pytestmark = pytest.mark.respx(assert_all_called=False)
 
 _URL = "https://cdn.example.com/avatar.png"
 _CDN_URL = "https://media.example.com/avatar.png"
@@ -46,25 +46,25 @@ def _fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
 
 
-def test_download_returns_bytes_within_cap(httpx2_mock: respx.Router) -> None:
+def test_download_returns_bytes_within_cap(respx_mock: httpx2_respx.Router) -> None:
     """A normally-sized image is downloaded and returned."""
-    httpx2_mock.get(_URL).respond(200, content=b"tiny-image-bytes")
+    respx_mock.get(_URL).respond(200, content=b"tiny-image-bytes")
     assert avatars.download_avatar_bytes_sync(_URL) == b"tiny-image-bytes"
 
 
 def test_download_rejects_oversized_body(
-    httpx2_mock: respx.Router,
+    respx_mock: httpx2_respx.Router,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A body larger than the cap is rejected (returns None) instead of being buffered."""
     monkeypatch.setattr(avatars, "_MAX_AVATAR_BYTES", 4)
-    httpx2_mock.get(_URL).respond(200, content=b"way-too-large")
+    respx_mock.get(_URL).respond(200, content=b"way-too-large")
     assert avatars.download_avatar_bytes_sync(_URL) is None
 
 
-def test_download_returns_none_on_http_error(httpx2_mock: respx.Router) -> None:
+def test_download_returns_none_on_http_error(respx_mock: httpx2_respx.Router) -> None:
     """A non-2xx response yields None rather than raising."""
-    httpx2_mock.get(_URL).respond(404)
+    respx_mock.get(_URL).respond(404)
     assert avatars.download_avatar_bytes_sync(_URL) is None
 
 
@@ -87,32 +87,34 @@ def test_download_returns_none_on_http_error(httpx2_mock: respx.Router) -> None:
         "http://unknown.example.com/avatar.png",
     ],
 )
-def test_download_blocks_unsafe_avatar_urls(httpx2_mock: respx.Router, unsafe_url: str) -> None:
+def test_download_blocks_unsafe_avatar_urls(
+    respx_mock: httpx2_respx.Router, unsafe_url: str
+) -> None:
     """Loopback, private, link-local, and non-HTTP URLs are rejected before any request."""
     # A route that would answer, so the test fails if the URL gets through, not just on a refusal.
-    anything = httpx2_mock.route().respond(200, content=b"bytes")
+    anything = respx_mock.route().respond(200, content=b"bytes")
     assert avatars.download_avatar_bytes_sync(unsafe_url) is None
     assert not anything.called
 
 
-def test_download_follows_a_redirect_to_a_public_host(httpx2_mock: respx.Router) -> None:
+def test_download_follows_a_redirect_to_a_public_host(respx_mock: httpx2_respx.Router) -> None:
     """A redirect to a CDN is followed, so avatars served that way still download."""
-    httpx2_mock.get(_URL).respond(302, headers={"location": _CDN_URL})
-    httpx2_mock.get(_CDN_URL).respond(200, content=b"cdn-bytes")
+    respx_mock.get(_URL).respond(302, headers={"location": _CDN_URL})
+    respx_mock.get(_CDN_URL).respond(200, content=b"cdn-bytes")
     assert avatars.download_avatar_bytes_sync(_URL) == b"cdn-bytes"
 
 
-def test_download_refuses_a_redirect_to_an_internal_host(httpx2_mock: respx.Router) -> None:
+def test_download_refuses_a_redirect_to_an_internal_host(respx_mock: httpx2_respx.Router) -> None:
     """Each redirect target is checked, so a redirect cannot reach an internal address."""
-    httpx2_mock.get(_URL).respond(302, headers={"location": _INTERNAL_URL})
-    internal = httpx2_mock.get(_INTERNAL_URL).respond(200, content=b"secret")
+    respx_mock.get(_URL).respond(302, headers={"location": _INTERNAL_URL})
+    internal = respx_mock.get(_INTERNAL_URL).respond(200, content=b"secret")
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert not internal.called
 
 
-def test_download_gives_up_after_too_many_redirects(httpx2_mock: respx.Router) -> None:
+def test_download_gives_up_after_too_many_redirects(respx_mock: httpx2_respx.Router) -> None:
     """A redirect loop ends with None instead of running forever."""
-    httpx2_mock.get(_URL).respond(302, headers={"location": _URL})
+    respx_mock.get(_URL).respond(302, headers={"location": _URL})
     assert avatars.download_avatar_bytes_sync(_URL) is None
 
 
@@ -121,16 +123,16 @@ async def _download_async(url: str) -> bytes | None:
         return await avatars._download_avatar_bytes_async(client, url)
 
 
-def test_async_download_follows_a_redirect(httpx2_mock: respx.Router) -> None:
+def test_async_download_follows_a_redirect(respx_mock: httpx2_respx.Router) -> None:
     """The async path follows redirects the same way."""
-    httpx2_mock.get(_URL).respond(301, headers={"location": _CDN_URL})
-    httpx2_mock.get(_CDN_URL).respond(200, content=b"cdn-bytes")
+    respx_mock.get(_URL).respond(301, headers={"location": _CDN_URL})
+    respx_mock.get(_CDN_URL).respond(200, content=b"cdn-bytes")
     assert asyncio.run(_download_async(_URL)) == b"cdn-bytes"
 
 
-def test_async_download_blocks_an_internal_host(httpx2_mock: respx.Router) -> None:
+def test_async_download_blocks_an_internal_host(respx_mock: httpx2_respx.Router) -> None:
     """The async check resolves through the event loop and still refuses internal addresses."""
-    internal = httpx2_mock.get(_INTERNAL_URL).respond(200, content=b"secret")
+    internal = respx_mock.get(_INTERNAL_URL).respond(200, content=b"secret")
     assert asyncio.run(_download_async(_INTERNAL_URL)) is None
     assert not internal.called
 
@@ -149,9 +151,9 @@ def test_empty_lookup_result_is_refused() -> None:
 
 @pytest.mark.parametrize("status", [302, 307])
 def test_redirect_status_without_location_returns_none(
-    httpx2_mock: respx.Router, status: int
+    respx_mock: httpx2_respx.Router, status: int
 ) -> None:
     """A redirect status with no Location header is a failed download, not a KeyError."""
-    httpx2_mock.get(_URL).respond(status)
+    respx_mock.get(_URL).respond(status)
     assert avatars.download_avatar_bytes_sync(_URL) is None
     assert asyncio.run(_download_async(_URL)) is None
